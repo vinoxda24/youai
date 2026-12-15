@@ -444,7 +444,7 @@ fun NfdTheme(content: @Composable () -> Unit) {
             bgEnd = if (dark) dyn.surfaceContainerLow else dyn.surfaceContainer,
             glass = if (dark) dyn.surfaceContainer else dyn.surfaceContainerLow,
             glassStrong = if (dark) dyn.surfaceContainerHigh else dyn.surfaceContainerLowest,
-            glassSoft = if (dark) dyn.surfaceContainerLow else dyn.surfaceContainer,
+            glassSoft = if (dark) dyn.surfaceContainer else dyn.surfaceContainerLow, // pil jangan sama bg utama
             field = if (dark) dyn.surfaceContainer else dyn.surfaceContainerLow,
             bubbleThem = if (dark) dyn.surfaceContainerHigh else dyn.surfaceContainerLowest,
             glow1 = accent.copy(alpha = 0f),
