@@ -421,11 +421,6 @@ fun AktivitasPage(
         // v0.4.61 (Bos: "Seharusnya alat bantu tols di atas"):
         // Alat bantu paling atas, di atas kartu statistik.
         // Alat bantu (spek drawer): grid 2, kartu radius 22.
-        Text(
-            text = "Alat bantu",
-            fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
-            fontSize = 15.2.sp, color = p.ink,
-        )
         // Youai (Bos): Sinkron kuota, Obrolan agen, Glass Lab
         // dihapus dari Tools — tinggal Backup + Restore.
         val tools = listOf(
