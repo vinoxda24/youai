@@ -14,15 +14,15 @@ val keystoreProperties = Properties().apply {
 }
 
 android {
-    namespace = "com.elixir.ai"
+    namespace = "com.you.ai"
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.elixir.ai"
+        applicationId = "com.you.ai"
         minSdk = 26
         targetSdk = 34
-        versionCode = 197
-        versionName = "0.4.83"
+        versionCode = 1
+        versionName = "0.1.0"
     }
 
     signingConfigs {
