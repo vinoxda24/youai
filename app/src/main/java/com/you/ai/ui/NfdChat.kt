@@ -1941,10 +1941,53 @@ fun NfdGroupChat(
             // v0.3.5 (Bos: "@Anggota itu ikut muncul"): label
             // "Anggota" bukan nama — jangan tampil di saran
             // mention; yang ada @all + nama anggota saja.
-            val mentionOptions = (listOf("all") + memberLabels).filter {
-                !it.equals("Anggota", ignoreCase = true) &&
-                    (mentionQuery.isBlank() || canonicalMemberKey(it).contains(canonicalMemberKey(mentionQuery)))
+            // v0.1.30 (Bos: ketik @s, @sby/soekarno/soeharto
+            // ngga muncul): jangan saring pakai kunci kanonis —
+            // kunci itu memetakan nama presiden ke nama akun
+            // lama (sby->blackxda, soekarno->experimid) jadi
+            // huruf yang diketik tidak cocok nama tampilnya.
+            // Saring pakai nama tampil presiden + semua varian
+            // nama lama orang yang sama; urut paling relevan
+            // (awalan nama tampil dulu, lalu mengandung).
+            // Anggota relay tanpa akun lokal ikut dari pengirim
+            // yang pernah berkirim di grup ini.
+            val mentionQueryNorm = mentionQuery.lowercase().filter { it.isLetterOrDigit() }
+            val mentionCandidates = (listOf("all") +
+                (memberLabels + messages.map { it.senderLabel }
+                    .filter {
+                        !it.equals("Kamu", ignoreCase = true) &&
+                            !it.equals("Bos", ignoreCase = true)
+                    })
+                    .map { displayMemberLabel(it) })
+                .filter {
+                    it.isNotBlank() &&
+                        !it.equals("Anggota", ignoreCase = true) &&
+                        !it.equals("Kamu", ignoreCase = true) &&
+                        !it.equals("Bos", ignoreCase = true)
+                }
+                .distinctBy { it.lowercase().filter { c -> c.isLetterOrDigit() } }
+            fun mentionRank(label: String): Int {
+                if (mentionQueryNorm.isBlank()) return 0
+                val displayNorm = label.lowercase().filter { it.isLetterOrDigit() }
+                val variants = com.you.ai.MemberIdentity.variantKeys(label)
+                return when {
+                    displayNorm == mentionQueryNorm -> 0
+                    displayNorm.startsWith(mentionQueryNorm) -> 1
+                    variants.any { it.startsWith(mentionQueryNorm) } -> 2
+                    displayNorm.contains(mentionQueryNorm) -> 3
+                    variants.any { it.contains(mentionQueryNorm) } -> 4
+                    else -> -1
+                }
             }
+            val mentionOptions = mentionCandidates
+                .map { it to mentionRank(it) }
+                .filter { it.second >= 0 }
+                .sortedWith(
+                    if (mentionQueryNorm.isBlank()) compareBy { 0 }
+                    else compareBy<Pair<String, Int>> { it.second }
+                        .thenBy { it.first.lowercase() }
+                )
+                .map { it.first }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
