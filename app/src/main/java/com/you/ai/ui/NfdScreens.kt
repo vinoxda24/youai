@@ -2914,6 +2914,7 @@ private fun MemberAvatarStack(members: List<MuseAccount>, compact: Boolean = fal
                     .offset(x = step * shown.size)
                     .size(size)
                     // v0.1.12: "+N" ikut Glass Lab.,
+                    .clip(CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
