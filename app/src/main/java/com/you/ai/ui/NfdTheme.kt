@@ -138,15 +138,15 @@ object NfdThemes {
             edge = Color(0xFF12242F).copy(alpha = 0.12f),
             edgeSoft = Color(0xFF12242F).copy(alpha = 0.10f),
             shadow = Color(0xFF12242F).copy(alpha = 0.16f),
-            gold = Color.White,
-            gold2 = Color.White,
-            sage = Color.White,
+            gold = accent,
+            gold2 = accent,
+            sage = accent,
             rose = Color(0xFFE11D48),
             field = Color(0xFFFFFFFF).copy(alpha = 0.55f),
             track = Color(0xFF12242F).copy(alpha = 0.12f),
-            btn = Color.White,
+            btn = accent,
             btnInk = Color(0xFFFFFFFF),
-            bubbleMe = Color.White.copy(alpha = 0.14f),
+            bubbleMe = accent,
             bubbleThem = Color(0xFFFFFFFF).copy(alpha = 0.70f),
             ok = Color.White,
             warn = Color(0xFF92600F),
@@ -466,7 +466,7 @@ fun NfdTheme(content: @Composable () -> Unit) {
     }
     CompositionLocalProvider(
         LocalNfdPalette provides paletteNoYellow,
-        LocalHazeState provides hazeState,
+        LocalHazeState provides null, // Youai: tidak ada blur kaca di mana pun
         LocalGlassLab provides GlassLabState.current,
     ) {
         // v0.1.5: semua teks SemiBold — tipografi default pun pakai
@@ -927,15 +927,8 @@ fun glassShape(radius: Dp = 16.dp): Shape = RoundedCornerShape(radius)
  * window terpisah seperti dialog/menu — Haze tidak bisa blur di sana).
  * Pada nilai slider default, hasilnya IDENTIK dengan sebelumnya.
  */
-fun GlassLab.scaledGlassAlpha(base: Color, minAlpha: Float = 0f): Color {
-    val factor = (glassAlpha / GlassLab.Default.glassAlpha).coerceIn(0f, 1.25f) *
-        materialTintFactor
-    // v0.2.6: lantai alpha opsional — bubble pesan sendiri tidak
-    // boleh jadi nyaris tembus oleh Material Kaca Transparan
-    // (faktor tint 0,35) sementara teksnya mengasumsikan latar
-    // aksen pekat; itulah akar teks Bos gelap-di-atas-gelap.
-    return base.copy(alpha = maxOf(base.alpha * factor, minAlpha).coerceIn(0f, 1f))
-}
+fun GlassLab.scaledGlassAlpha(base: Color, minAlpha: Float = 0f): Color =
+    base.copy(alpha = 1f) // Youai: solid penuh, tidak ada tembus kaca
 
 /** Permukaan kaca standar v0.1.12: blur "Besar blur" + tint yang
  *  opasitasnya ngikut "Opasitas kaca". Tanpa Haze = tint saja. */
@@ -946,7 +939,7 @@ fun Modifier.nfdGlass(shape: Shape, tint: Color, minTintAlpha: Float = 0f): Modi
     val hazeState = LocalHazeState.current
     val materialBlur = lab.materialBlur()
     return shadow(
-        elevation = 6.dp,
+        elevation = 0.dp,
         shape = shape,
         ambientColor = p.gold.copy(alpha = 0.075f * lab.yellowAlpha),
         spotColor = p.gold.copy(alpha = 0.094f * lab.yellowAlpha),
