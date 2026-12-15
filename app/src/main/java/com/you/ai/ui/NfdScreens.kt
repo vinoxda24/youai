@@ -628,10 +628,9 @@ private fun ElixirDrawer(
         cardSizes.forEachIndexed { cardIndex, size ->
             if (cardIndex > 0) Spacer(modifier = Modifier.height(12.dp))
             Column(
+                // Youai (Bos): bg panel putih drawer dibuang, rata.
                 modifier = Modifier
                     .fillMaxWidth()
-                    .nfdGlass(RoundedCornerShape(16.dp), p.glass)
-                    .border(1.dp, p.edge, RoundedCornerShape(16.dp))
                     .padding(4.dp),
             ) {
                 repeat(size) { indexInCard ->
@@ -674,19 +673,14 @@ private fun ElixirDrawer(
                                 // ketuk/seret tetap sebesar baris.
                                 .drawBehind {
                                     val pillColor = when {
-                                        dragging -> p.gold.copy(alpha = 0.28f)
-                                        selected -> p.gold.copy(alpha = 0.18f)
+                                        dragging -> p.ok
+                                        selected -> p.ok
                                         else -> null
                                     }
                                     if (pillColor != null) {
                                         val insetY = 7.dp.toPx()
                                         drawRoundRect(
-                                            brush = androidx.compose.ui.graphics.Brush.linearGradient(
-                                                listOf(
-                                                    Color.White.copy(alpha = 0.10f),
-                                                    pillColor,
-                                                )
-                                            ),
+                                            color = pillColor,
                                             topLeft = Offset(0f, insetY),
                                             size = Size(
                                                 this.size.width,
