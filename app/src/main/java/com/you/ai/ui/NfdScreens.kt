@@ -1359,7 +1359,7 @@ private fun SettingRadioRow(label: String, selected: Boolean, modifier: Modifier
             modifier = Modifier
                 .size(20.dp)
                 .clip(CircleShape)
-                .border(2.dp, if (selected) p.btn else p.edge, CircleShape),
+                .border(2.dp, if (selected) p.ok else p.edge, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             if (selected) {
@@ -1367,7 +1367,7 @@ private fun SettingRadioRow(label: String, selected: Boolean, modifier: Modifier
                     modifier = Modifier
                         .size(10.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.14f)),
+                        .background(p.ok),
                 )
             }
         }

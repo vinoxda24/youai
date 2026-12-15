@@ -149,7 +149,7 @@ fun PillSwitch(
             .alpha(if (enabled) 1f else 0.38f)
             .nfdGlass(
                 RoundedCornerShape(999.dp),
-                if (checked) p.glassStrong else p.glassSoft,
+                if (checked) p.ok else p.glassSoft,
             )
             .clickable(enabled = enabled) { onCheckedChange(!checked) },
     ) {
@@ -160,12 +160,7 @@ fun PillSwitch(
                 .offset(x = knobX.dp, y = 3.dp)
                 .size(21.dp)
                 .clip(CircleShape)
-                .background(
-                    lab.scaledGlassAlpha(
-                        Color.White.copy(alpha = if (checked) 0.35f else 0f),
-                    ),
-                )
-                .border(1.dp, Color.White.copy(alpha = 0.85f), CircleShape),
+                .background(if (checked) p.btnInk else p.inkSoft),
         )
     }
 }
