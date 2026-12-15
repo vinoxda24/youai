@@ -487,7 +487,6 @@ private fun ElixirDrawer(
                     }
                 } else Modifier.background(p.solidBackground.copy(alpha = 0.72f))
             )
-            .border(1.dp, p.edgeSoft, RoundedCornerShape(ElixirSpec.DrawerRadius))
             .padding(top = 16.dp, start = 8.dp, end = 8.dp, bottom = 14.dp),
     ) {
         // Head drawer: avatar + nama + sub.
@@ -519,7 +518,6 @@ private fun ElixirDrawer(
                 Image(
                     bitmap = logoBitmap.asImageBitmap(),
                     contentDescription = "Logo Elixir",
-                    modifier = Modifier.size(38.dp).clip(CircleShape).border(1.dp, p.edgeSoft, CircleShape)
                         .combinedClickable(onClick = {}, onLongClick = { pickLogo.launch("image/*") }),
                     contentScale = ContentScale.Crop,
                 )
@@ -529,7 +527,6 @@ private fun ElixirDrawer(
                 Box(
                     modifier = Modifier.size(38.dp)
                         .nfdGlass(CircleShape, p.glassStrong)
-                        .border(1.dp, p.edgeSoft, CircleShape)
                         .combinedClickable(onClick = {}, onLongClick = { pickLogo.launch("image/*") }),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -786,8 +783,7 @@ private fun ElixirDrawer(
                                 Box(
                                     modifier = Modifier
                                         .size(22.dp)
-                                        .clip(CircleShape)
-                                        .border(1.dp, p.edgeSoft, CircleShape),
+                                        .clip(CircleShape),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
@@ -936,7 +932,6 @@ private fun ElixirTopBar(
                                 }
                             } else Modifier.background(lab.scaledGlassAlpha(p.glass), RoundedCornerShape(999.dp))
                         )
-                        .border(1.dp, p.edge, RoundedCornerShape(999.dp))
                         .padding(start = 16.dp, end = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -966,7 +961,6 @@ private fun ElixirTopBar(
                             modifier = Modifier
                                 .size(18.dp)
                                 .clip(CircleShape)
-                                .border(1.dp, p.edgeSoft, CircleShape)
                                 .clickable { onSearchChange("") },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -1152,7 +1146,6 @@ private fun PengaturanPage(
                                     RoundedCornerShape(999.dp),
                                     if (on) p.glassStrong else p.glassSoft,
                                 )
-                                .border(1.dp, p.edgeSoft, RoundedCornerShape(999.dp))
                                 .clickable { serverType = type },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -1409,7 +1402,6 @@ private fun WideButton(text: String, primary: Boolean, onClick: () -> Unit) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(999.dp))
             .nfdGlass(RoundedCornerShape(999.dp), if (primary) p.glassStrong else p.glassSoft)
-            .border(1.dp, p.edgeSoft, RoundedCornerShape(999.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 13.dp),
         contentAlignment = Alignment.Center,
@@ -1446,7 +1438,6 @@ private fun ServerField(
                 .sizeIn(minHeight = 44.dp)
                 .clip(RoundedCornerShape(16.dp))
                 .nfdGlass(RoundedCornerShape(16.dp), p.glassSoft)
-                .border(1.dp, p.edgeSoft, RoundedCornerShape(16.dp))
                 .padding(start = 14.dp, end = 6.dp, top = 11.dp, bottom = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1531,7 +1522,6 @@ private fun GridDock(gridCols: Int, onPick: (Int) -> Unit, modifier: Modifier = 
             // glassSoft + border edgeSoft.
             .clip(RoundedCornerShape(999.dp))
             .nfdGlass(RoundedCornerShape(999.dp), p.glassSoft)
-            .border(1.dp, p.edgeSoft, RoundedCornerShape(999.dp))
             .padding(3.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -1544,7 +1534,7 @@ private fun GridDock(gridCols: Int, onPick: (Int) -> Unit, modifier: Modifier = 
                     .clip(RoundedCornerShape(999.dp))
                     .then(
                         if (on) Modifier.nfdGlass(RoundedCornerShape(999.dp), p.glassStrong).border(1.dp, p.edge, RoundedCornerShape(999.dp))
-                        else Modifier.border(1.dp, p.edgeSoft, RoundedCornerShape(999.dp))
+                        else Modifier
                     )
                     .clickable { onPick(cols) },
                 contentAlignment = Alignment.Center,
@@ -1635,7 +1625,6 @@ private fun AgenPage(
                     .height(40.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .nfdGlass(RoundedCornerShape(999.dp), p.glassSoft)
-                    .border(1.dp, p.edgeSoft, RoundedCornerShape(999.dp))
                     .padding(start = 12.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1937,7 +1926,6 @@ private fun AgentCard(
                         .clip(RoundedCornerShape(999.dp))
                         // v0.1.12: chip akun ikut Glass Lab.
                         .nfdGlass(RoundedCornerShape(999.dp), p.glassSoft)
-                        .border(1.dp, p.edgeSoft, RoundedCornerShape(999.dp))
                         .padding(horizontal = 9.dp, vertical = 1.dp),
                 ) {
                     Text(
@@ -1983,7 +1971,6 @@ fun AccountDropdown(
                 .fillMaxWidth()
                 // v0.1.12: kolom dropdown ikut Glass Lab.
                 .nfdGlass(RoundedCornerShape(999.dp), p.field)
-                .border(1.dp, p.edgeSoft, RoundedCornerShape(999.dp))
                 .clickable { expanded = true }
                 .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -2022,7 +2009,6 @@ fun AccountDropdown(
                                 .then(
                                     if (account.label == selectedLabel) {
                                         Modifier.nfdGlass(RoundedCornerShape(12.dp), p.glassSoft)
-                                            .border(1.dp, p.edgeSoft, RoundedCornerShape(12.dp))
                                     } else Modifier
                                 )
                                 .clickable {
@@ -2258,7 +2244,6 @@ private fun AkunPage(
                                     .height(if (gridCols >= 3) 30.dp else 34.dp)
                                     .clip(RoundedCornerShape(999.dp))
                                     .nfdGlass(RoundedCornerShape(999.dp), p.glassStrong)
-                                    .border(1.dp, p.edge, RoundedCornerShape(999.dp))
                                     .clickable { onOpenAccount(account) },
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -2646,8 +2631,7 @@ private fun UnreadBadge(count: Int) {
     Box(
         modifier = Modifier
             .size(24.dp)
-            .clip(CircleShape)
-            .border(1.dp, p.edge, CircleShape),
+            .clip(CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -2768,7 +2752,6 @@ private fun GroupCard(
             if (gridCols < 3) {
                 Box(modifier = Modifier.clip(RoundedCornerShape(999.dp))
                     .nfdGlass(RoundedCornerShape(999.dp), p.glassSoft)
-                    .border(1.dp, p.edgeSoft, RoundedCornerShape(999.dp))
                     .padding(horizontal = 9.dp, vertical = 3.dp)) {
                     Text(text = when {
                             relayRunning -> "Rotasi jalan"
@@ -2888,8 +2871,7 @@ private fun DefaultGroupLogo(size: androidx.compose.ui.unit.Dp) {
     val p = NfdColors
     Box(
         modifier = Modifier
-            .size(size)
-            .border(1.dp, p.edgeSoft, CircleShape),
+            .size(size),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
@@ -2930,8 +2912,7 @@ private fun MemberAvatarStack(members: List<MuseAccount>, compact: Boolean = fal
                 modifier = Modifier
                     .offset(x = step * shown.size)
                     .size(size)
-                    // v0.1.12: "+N" ikut Glass Lab.
-                    .border(1.dp, p.edge, CircleShape),
+                    // v0.1.12: "+N" ikut Glass Lab.,
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -2962,7 +2943,6 @@ private fun GroupFilterPill(
                 if (on) Modifier.nfdGlass(RoundedCornerShape(999.dp), p.glassStrong).border(1.dp, p.edge, RoundedCornerShape(999.dp))
                 // v0.1.12: pil filter (off) ikut Glass Lab.
                 else Modifier.nfdGlass(RoundedCornerShape(999.dp), p.glassSoft)
-                    .border(1.dp, p.edgeSoft, RoundedCornerShape(999.dp))
             )
             .clickable(onClick = onClick)
             .heightIn(min = 40.dp).padding(horizontal = 12.dp, vertical = 8.dp),
@@ -2987,9 +2967,7 @@ private fun GroupFilterPill(
                         .clip(CircleShape)
                         .then(
                             if (on) Modifier
-                                .border(1.dp, p.edgeSoft, CircleShape)
                             else Modifier
-                                .border(1.dp, p.edgeSoft, CircleShape)
                         ),
                     contentAlignment = Alignment.Center,
                 ) {

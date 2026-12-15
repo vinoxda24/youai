@@ -106,7 +106,6 @@ fun NfdButton(
                 // latarnya datar p.glassStrong tanpa Haze, jadi slider
                 // blur/opasitas tidak pernah mengubah pil ini.
                 else Modifier.nfdGlass(RoundedCornerShape(999.dp), p.glassStrong)
-                    .border(1.dp, p.edge, RoundedCornerShape(999.dp))
             )
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 7.dp),
@@ -143,7 +142,6 @@ fun NfdChip(
                 // blur tidak pernah mengubah pil apa pun.
                 // v0.1.12: opasitasnya juga ngikut "Opasitas kaca".
                 else Modifier.nfdGlass(RoundedCornerShape(999.dp), p.glassSoft)
-                    .border(1.dp, p.edgeSoft, RoundedCornerShape(999.dp))
             )
             .clickable(onClick = onClick)
             .heightIn(min = 40.dp).padding(horizontal = 12.dp, vertical = 8.dp),
@@ -190,7 +188,6 @@ fun NfdField(
                     inputScale = dev.chrisbanes.haze.HazeInputScale.Fixed(0.5f)
                 } else Modifier.background(lab.scaledGlassAlpha(p.field), RoundedCornerShape(if (singleLine) 999.dp else 16.dp))
             )
-            .border(1.dp, p.edgeSoft, RoundedCornerShape(if (singleLine) 999.dp else 16.dp))
             .padding(horizontal = 14.dp, vertical = if (singleLine) 8.dp else 12.dp),
     ) {
         BasicTextField(
@@ -297,7 +294,6 @@ fun StatusPill(status: String, modifier: Modifier = Modifier) {
             // v0.1.12: pil status ikut Glass Lab — dulu latarnya datar
             // p.glassSoft tanpa Haze.
             .nfdGlass(RoundedCornerShape(999.dp), p.glassSoft)
-            .border(1.dp, p.edgeSoft, RoundedCornerShape(999.dp))
             .padding(horizontal = 9.dp, vertical = 3.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -512,13 +508,6 @@ fun MessageBubble(
                 else Modifier.nfdGlass(shape, p.glass) // Youai (Bos): bubble lebih gelap, kutip lebih terang
             )
             .then(
-                when {
-                    highlighted -> Modifier.border(2.dp, p.gold, shape)
-                    !me -> Modifier.border(1.dp, p.edgeSoft, shape)
-                    else -> Modifier.border(1.dp, p.edgeSoft, shape)
-                }
-            )
-            .then(
                 if (pulseAlpha != null && taskPulseColor != null) {
                     Modifier.drawWithContent {
                         drawContent()
@@ -556,7 +545,6 @@ fun MessageBubble(
                             if (me) meText.copy(alpha = 0.14f)
                             else lab.scaledGlassAlpha(p.glassStrong)
                         )
-                        .border(1.dp, quoteAccent.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
                         .then(if (onQuoteClick != null) Modifier.clickable(onClick = onQuoteClick) else Modifier)
                         .padding(horizontal = 8.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -671,7 +659,6 @@ fun MessageBubble(
                     )
                 }
             } else if (me) {
-                Box(modifier = Modifier.align(Alignment.End).padding(top = 4.dp).size(7.dp).clip(CircleShape).background(Color(0xFF22C55E)).border(1.dp, p.edge, CircleShape))
             }
             if (!reaction.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(5.dp))
@@ -816,7 +803,6 @@ private fun BubbleAttachments(attachments: List<MessageAttachment>, me: Boolean)
                             .height(if (images.size == 1) 126.dp else 96.dp)
                             .clip(RoundedCornerShape(16.dp))
                             .background(lab.scaledGlassAlpha(p.glassSoft))
-                            .border(1.dp, p.edgeSoft, RoundedCornerShape(16.dp))
                             .clickable { open(att) },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -847,7 +833,6 @@ private fun BubbleAttachments(attachments: List<MessageAttachment>, me: Boolean)
                 modifier = Modifier
                     .clip(RoundedCornerShape(16.dp))
                     .background(lab.scaledGlassAlpha(p.glassSoft))
-                    .border(1.dp, p.edgeSoft, RoundedCornerShape(16.dp))
                     .clickable { open(att) }
                     .padding(horizontal = 10.dp, vertical = 7.dp),
             ) {
