@@ -477,7 +477,7 @@ private fun ElixirDrawer(
             // mode material — drawer tidak hijau/teal lagi.
             .then(
                 if (lab.materialBlur() == null) {
-                    Modifier.background(p.solidBackground.copy(alpha = 0.96f))
+                    Modifier.background(p.glass) // Youai (Bos): bg panel drawer disamain panel lain
                 } else if (hazeState != null) {
                     Modifier.hazeChild(state = hazeState) {
                         blurRadius = lab.materialBlur()!!.dp
