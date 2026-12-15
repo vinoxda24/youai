@@ -949,11 +949,8 @@ fun Modifier.nfdGlass(shape: Shape, tint: Color, minTintAlpha: Float = 0f): Modi
             // tetap warna aksennya sendiri, bukan glassStrong —
             // kalau tidak, teks btnInk gelap di atas glassStrong
             // gelap dan bubble sendiri kehilangan pembeda.
-            if (minTintAlpha > 0f) {
-                Modifier.background(tint.copy(alpha = maxOf(minTintAlpha, 0.96f)), shape)
-            } else {
-                Modifier.background(p.solidSurface, shape)
-            }
+            // Youai: pil/tombol solid warna tint-nya sendiri.
+            Modifier.background(tint.copy(alpha = 1f), shape)
         } else if (hazeState != null) {
             // v0.4.82 (Bos: kotak tipis masih kelihatan di AKUN/
             // AGEN/Pengaturan): pil/tombol/switch bersarang di

@@ -137,7 +137,7 @@ fun NfdChip(
         modifier = modifier
             .clip(RoundedCornerShape(999.dp))
             .then(
-                if (on) Modifier.nfdGlass(RoundedCornerShape(999.dp), p.glassStrong).border(1.dp, p.edge, RoundedCornerShape(999.dp))
+                if (on) Modifier.nfdGlass(RoundedCornerShape(999.dp), p.ok).border(1.dp, p.edge, RoundedCornerShape(999.dp))
                 // v0.1.8: pil kaca (off) ikut "Besar blur" — dulu
                 // latarnya datar p.glassSoft tanpa Haze, jadi slider
                 // blur tidak pernah mengubah pil apa pun.
@@ -154,7 +154,7 @@ fun NfdChip(
             fontFamily = NeueEinstellung,
             fontWeight = FontWeight.SemiBold,
             fontSize = 13.sp,
-            color = if (on) p.ink else p.ink,
+            color = if (on) p.btnInk else p.ink,
             // v0.1.1: teks chip satu baris, tidak wrap di tengah kata.
             maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
         )
