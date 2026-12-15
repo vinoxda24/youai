@@ -493,7 +493,9 @@ private fun ElixirDrawer(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 4.dp, end = 4.dp, bottom = 16.dp),
+                .clip(RoundedCornerShape(16.dp))
+                .background(p.glass)
+                .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
