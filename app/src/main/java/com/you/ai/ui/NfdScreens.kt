@@ -518,6 +518,7 @@ private fun ElixirDrawer(
                 Image(
                     bitmap = logoBitmap.asImageBitmap(),
                     contentDescription = "Logo Elixir",
+                    modifier = Modifier.size(38.dp).clip(CircleShape)
                         .combinedClickable(onClick = {}, onLongClick = { pickLogo.launch("image/*") }),
                     contentScale = ContentScale.Crop,
                 )
