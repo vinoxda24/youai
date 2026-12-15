@@ -14,6 +14,18 @@ object MemberIdentity {
             "xpermind" -> "experimid"
             "ferrdo" -> "ferdo"
             "rocky" -> "skyzthz"
+            // v0.1.23 (Bos: nama+PP ngga keliatan di Youai):
+            // registri presiden = orang yang sama dengan akunnya,
+            // supaya chip/nama pengirim/PP nyambung walau alias
+            // rename tidak ikut backup.
+            "soekarno" -> "experimid"
+            "soeharto" -> "denzxda"
+            "bjhabibie" -> "vinoxda9"
+            "gusdur" -> "eosxda"
+            "megawati" -> "skyzthz"
+            "sby" -> "blackxda"
+            "jokowidodo" -> "ferdo"
+            "prabowo" -> "nfd"
             else -> k
         }
 
@@ -22,9 +34,14 @@ object MemberIdentity {
         val raw = label.lowercase().filter { it.isLetterOrDigit() }
         val canon = canonicalKey(label)
         val aliases = mapOf(
-            "experimid" to listOf("experimid", "xpermind"),
-            "ferdo" to listOf("ferdo", "ferrdo"),
-            "skyzthz" to listOf("skyzthz", "rocky"),
+            "skyzthz" to listOf("skyzthz", "rocky", "megawati"),
+            "experimid" to listOf("experimid", "xpermind", "soekarno"),
+            "denzxda" to listOf("denzxda", "soeharto"),
+            "vinoxda9" to listOf("vinoxda9", "bjhabibie"),
+            "eosxda" to listOf("eosxda", "gusdur"),
+            "blackxda" to listOf("blackxda", "sby"),
+            "ferdo" to listOf("ferdo", "ferrdo", "jokowidodo"),
+            "nfd" to listOf("nfd", "prabowo"),
         )[canon].orEmpty()
         return (listOf(canon, raw) + aliases).distinct()
     }

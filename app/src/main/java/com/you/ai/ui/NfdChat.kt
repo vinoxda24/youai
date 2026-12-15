@@ -126,8 +126,14 @@ internal fun accountForMemberLabel(
             canonicalMemberKey(it.label) == canonicalMemberKey(agent.accountLabel)
         }?.let { return it }
     }
-    val aliasKey = mapOf("rocky" to "skyzthz", "skyzthz" to "rocky", "experimid" to "xpermind", "xpermind" to "experimid")[key] ?: return null
-    return accounts.firstOrNull { canonicalMemberKey(it.label) == aliasKey }
+    val aliasKeys = mapOf(
+        "rocky" to listOf("skyzthz"), "skyzthz" to listOf("rocky", "megawati"),
+        "experimid" to listOf("xpermind", "soekarno"), "xpermind" to listOf("experimid"),
+        "denzxda" to listOf("soeharto"), "vinoxda9" to listOf("bjhabibie"),
+        "eosxda" to listOf("gusdur"), "blackxda" to listOf("sby"),
+        "ferdo" to listOf("jokowidodo"), "nfd" to listOf("prabowo"),
+    )[key] ?: return null
+    return accounts.firstOrNull { canonicalMemberKey(it.label) in aliasKeys }
 }
 
 // ======================================================================
@@ -920,7 +926,13 @@ fun NfdGroupChat(
     }
     fun displayMemberLabel(raw: String): String =
         if (raw == "Kamu") bosLabel
-        else accountForMemberLabel(accounts, raw, agents, memberAliases)?.label ?: raw
+        else mapOf(
+            "experimid" to "soekarno", "denzxda" to "soeharto",
+            "vinoxda9" to "bjhabibie", "eosxda" to "gusdur",
+            "skyzthz" to "megawati", "blackxda" to "sby",
+            "ferdo" to "jokowidodo", "nfd" to "prabowo",
+        )[canonicalMemberKey(raw)]
+            ?: accountForMemberLabel(accounts, raw, agents, memberAliases)?.label ?: raw
     // v0.4.20: jumlah header = jumlah daftar anggota hasil Edit
     // anggota (dedup kanonis), sama persis dengan chip yang
     // tampil. Chat pribadi tetap 1.

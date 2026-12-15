@@ -27,6 +27,7 @@ object BackupManager {
         "elixir_hidden_tasks",
         "elixir_scroll",
         "muse_multi_profile_photos",
+        "elixir_member_aliases",
         "muse_multi_usage"
     )
 
