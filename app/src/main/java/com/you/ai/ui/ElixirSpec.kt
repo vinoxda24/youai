@@ -80,7 +80,7 @@ fun FlameGlyph(open: Boolean, modifier: Modifier = Modifier) {
     Icon(
         painter = painterResource(R.drawable.ic_dz_menu),
         contentDescription = "Menu",
-        tint = ElixirSpec.TopIconTint,
+        tint = NfdColors.ok, // Youai (Bos): ikon hamburger ikut dynamic
         modifier = modifier
             .size(ElixirSpec.FlameIcon)
             .scale(scl),
