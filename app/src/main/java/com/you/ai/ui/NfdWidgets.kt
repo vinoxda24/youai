@@ -509,8 +509,7 @@ fun MessageBubble(
                 // hard-code #04241F nyaris hitam = tidak terbaca.
                 if (highlighted) Modifier.background(
                     p.gold2.copy(alpha = if (me) 0.80f else 0.45f), shape)
-                else if (me) Modifier.nfdGlass(shape, p.bubbleThem)
-                else Modifier.nfdGlass(shape, p.bubbleThem)
+                else Modifier.nfdGlass(shape, p.glass) // Youai (Bos): bubble lebih gelap, kutip lebih terang
             )
             .then(
                 when {
@@ -555,7 +554,7 @@ fun MessageBubble(
                         .clip(RoundedCornerShape(12.dp))
                         .background(
                             if (me) meText.copy(alpha = 0.14f)
-                            else lab.scaledGlassAlpha(p.glassSoft)
+                            else lab.scaledGlassAlpha(p.glassStrong)
                         )
                         .border(1.dp, quoteAccent.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
                         .then(if (onQuoteClick != null) Modifier.clickable(onClick = onQuoteClick) else Modifier)
