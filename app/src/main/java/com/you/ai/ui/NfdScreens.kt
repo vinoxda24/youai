@@ -603,7 +603,7 @@ private fun ElixirDrawer(
             val defaultH = with(density) { ElixirSpec.MenuRowMinHeight.toPx() }
             val tops = mutableListOf<Float>()
             var y = 0f
-            val cardSizes = listOf(4, 1, 1)
+            val cardSizes = listOf(4, 2)
             var idx = 0
             cardSizes.forEachIndexed { cardIndex, size ->
                 if (cardIndex > 0) y += gap
@@ -623,7 +623,7 @@ private fun ElixirDrawer(
                 .putString("menu_order", order.joinToString(",") { it.name })
                 .apply()
         }
-        val cardSizes = listOf(4, 1, 1)
+        val cardSizes = listOf(4, 2)
         var slotIndex = 0
         cardSizes.forEachIndexed { cardIndex, size ->
             if (cardIndex > 0) Spacer(modifier = Modifier.height(12.dp))
