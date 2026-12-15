@@ -342,18 +342,7 @@ fun SectionHead(
                 Box(
                     modifier = Modifier
                         .size(36.dp)
-                        .clip(CircleShape)
-                        .then(
-                            if (hazeState != null) {
-                                Modifier.hazeChild(state = hazeState) {
-                                    blurRadius = lab.blurDpEfektif.dp
-                                    backgroundColor = lab.scaledGlassAlpha(p.glass)
-                                    noiseFactor = 0.03f
-                                    inputScale = dev.chrisbanes.haze.HazeInputScale.Fixed(0.5f)
-                                }
-                            } else Modifier.background(lab.scaledGlassAlpha(p.glass), CircleShape)
-                        )
-                        .border(1.dp, p.edge, CircleShape)
+                        .clip(CircleShape) // Youai (Bos): bg ikon dihapus
                         .clickable(onClick = onOpenGlassLab),
                     contentAlignment = Alignment.Center,
                 ) {

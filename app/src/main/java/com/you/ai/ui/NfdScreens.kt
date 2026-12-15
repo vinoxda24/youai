@@ -787,7 +787,6 @@ private fun ElixirDrawer(
                                     modifier = Modifier
                                         .size(22.dp)
                                         .clip(CircleShape)
-                                        .nfdGlass(CircleShape, p.glassSoft)
                                         .border(1.dp, p.edgeSoft, CircleShape),
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -2648,7 +2647,6 @@ private fun UnreadBadge(count: Int) {
         modifier = Modifier
             .size(24.dp)
             .clip(CircleShape)
-            .nfdGlass(CircleShape, p.glassStrong)
             .border(1.dp, p.edge, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
@@ -2891,7 +2889,6 @@ private fun DefaultGroupLogo(size: androidx.compose.ui.unit.Dp) {
     Box(
         modifier = Modifier
             .size(size)
-            .nfdGlass(CircleShape, p.glassStrong)
             .border(1.dp, p.edgeSoft, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
@@ -2934,7 +2931,6 @@ private fun MemberAvatarStack(members: List<MuseAccount>, compact: Boolean = fal
                     .offset(x = step * shown.size)
                     .size(size)
                     // v0.1.12: "+N" ikut Glass Lab.
-                    .nfdGlass(CircleShape, p.glassStrong)
                     .border(1.dp, p.edge, CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
@@ -2990,9 +2986,9 @@ private fun GroupFilterPill(
                         .size(20.dp)
                         .clip(CircleShape)
                         .then(
-                            if (on) Modifier.nfdGlass(CircleShape, p.glassStrong)
+                            if (on) Modifier
                                 .border(1.dp, p.edgeSoft, CircleShape)
-                            else Modifier.nfdGlass(CircleShape, p.glassStrong)
+                            else Modifier
                                 .border(1.dp, p.edgeSoft, CircleShape)
                         ),
                     contentAlignment = Alignment.Center,

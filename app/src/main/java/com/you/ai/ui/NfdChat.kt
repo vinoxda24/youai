@@ -1095,7 +1095,6 @@ fun NfdGroupChat(
                 modifier = Modifier
                     .size(ElixirSpec.GlassCircle)
                     // v0.1.12: lingkaran ikon cari ikut Glass Lab.
-                    .nfdGlass(CircleShape, p.glassSoft)
                     .border(1.dp, p.edge, CircleShape)
                     .clickable {
                         if (chatSearchOpen) chatQuery = ""
@@ -1121,7 +1120,6 @@ fun NfdGroupChat(
                     modifier = Modifier
                         .size(ElixirSpec.GlassCircle)
                         // v0.1.12: lingkaran gerigi ikut Glass Lab.
-                        .nfdGlass(CircleShape, p.glassSoft)
                         .border(1.dp, p.edge, CircleShape)
                         .clickable { controlsOpen = !controlsOpen },
                     contentAlignment = Alignment.Center,
@@ -2035,7 +2033,6 @@ fun NfdGroupChat(
                 modifier = Modifier
                     .size(48.dp)
                     .clip(CircleShape)
-                    .nfdGlass(CircleShape, p.glassStrong).border(1.dp, p.edge, CircleShape)
                     .clickable {
                         if (input.isNotBlank() || pendingAttachments.isNotEmpty()) {
                             onSend(input, replyTarget)
@@ -2460,7 +2457,7 @@ fun NfdGroupChat(
                                         .clip(CircleShape)
                                         .then(
                                             if (reactions[msg.id] == emoji)
-                                                Modifier.nfdGlass(CircleShape, p.glassStrong)
+                                                Modifier
                                             else Modifier
                                         )
                                         .border(1.dp, p.edgeSoft, CircleShape)
@@ -2655,7 +2652,6 @@ fun NfdGroupChat(
                                             modifier = Modifier
                                                 .size(36.dp)
                                                 .clip(CircleShape)
-                                                .nfdGlass(CircleShape, p.glassSoft)
                                                 .border(1.dp, p.edge, CircleShape),
                                             contentAlignment = Alignment.Center,
                                         ) {

@@ -102,24 +102,7 @@ fun GlassCircleButton(
     Box(
         modifier = modifier
             .size(size)
-            .clip(CircleShape)
-            .then(
-                if (lab.materialBlur() == null) {
-                    Modifier.background(p.solidSurface, CircleShape) // v0.3.8 Bos: lingkaran solid Salt, bukan teal
-                } else if (hazeState != null) {
-                    Modifier.hazeChild(state = hazeState) {
-                        blurRadius = lab.materialBlur()!!.dp
-                        backgroundColor = lab.scaledGlassAlpha(p.glass)
-                        noiseFactor = 0.03f
-                        inputScale = dev.chrisbanes.haze.HazeInputScale.Fixed(0.5f)
-                    }
-                } else Modifier.background(lab.scaledGlassAlpha(p.glass), CircleShape)
-            )
-            // v0.4.16 (Bos: garis navy tipis di tombol hamburger):
-            // border dulu p.edge = outlineVariant Dynamic dari
-            // wallpaper, tint navy/birunya kelihatan sebagai garis
-            // lingkaran. Kini putih netral tipis seperti kaca lain.
-            .border(1.dp, Color.White.copy(alpha = 0.20f), CircleShape)
+            .clip(CircleShape) // Youai (Bos): bg ikon dihapus semua
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { content() }
