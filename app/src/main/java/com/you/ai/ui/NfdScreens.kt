@@ -477,7 +477,7 @@ private fun ElixirDrawer(
             // mode material — drawer tidak hijau/teal lagi.
             .then(
                 if (lab.materialBlur() == null) {
-                    Modifier.background(p.glass) // Youai (Bos): bg panel drawer disamain panel lain
+                    Modifier // Youai (Bos): bg drawer luar dibuang, tiap grup panel sendiri
                 } else if (hazeState != null) {
                     Modifier.hazeChild(state = hazeState) {
                         blurRadius = lab.materialBlur()!!.dp
@@ -626,9 +626,12 @@ private fun ElixirDrawer(
         cardSizes.forEachIndexed { cardIndex, size ->
             if (cardIndex > 0) Spacer(modifier = Modifier.height(12.dp))
             Column(
-                // Youai (Bos): bg panel putih drawer dibuang, rata.
+                // Youai (Bos): tiap grup menu panel bg sendiri
+                // terpisah ala Salt (Aktivitas & Pengaturan pisah).
                 modifier = Modifier
                     .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(p.glass)
                     .padding(4.dp),
             ) {
                 repeat(size) { indexInCard ->
