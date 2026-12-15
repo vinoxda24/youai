@@ -450,13 +450,25 @@ class BridgePollingService : Service() {
         val rescanPrefs = getSharedPreferences(
             "elixir_marker_rescan", Context.MODE_PRIVATE
         )
-        if (!rescanPrefs.getBoolean("v0468_done", false)) {
+        if (!rescanPrefs.getBoolean("v0126_done", false)) {
             var rescanApplied = false
             var rescanOk = true
             realtimeGroups.forEach { group ->
-                val latest = runCatching { fetchLatestOf(group) }
+                // v0.1.26 (Bos: PP anggota belum kelihatan):
+                // marker PP/nama anggota terkirim di Supabase,
+                // app Bos jalan Cloudflare — rescan DUA jalur.
+                val latestCf = runCatching { fetchLatestOf(group) }
                     .onFailure { rescanOk = false }
                     .getOrNull().orEmpty()
+                val latestSb = if (cf != null && settings.isConfigured) {
+                    runCatching {
+                        MuseRealtimeClient.fetchLatest(
+                            settings,
+                            room = MuseRealtimeClient.roomForGroup(group.name)
+                        )
+                    }.getOrNull().orEmpty()
+                } else emptyList()
+                val latest = latestCf + latestSb
                 val markerRows = latest.filter { row ->
                     PrivateBridge.normalize(row.sender) !=
                         PrivateBridge.normalize(settings.memberName)
@@ -482,7 +494,7 @@ class BridgePollingService : Service() {
                 }
             }
             if (rescanOk) {
-                rescanPrefs.edit().putBoolean("v0468_done", true).apply()
+                rescanPrefs.edit().putBoolean("v0126_done", true).apply()
             }
             if (rescanApplied) {
                 sendBroadcast(
