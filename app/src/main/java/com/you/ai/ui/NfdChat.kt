@@ -391,6 +391,7 @@ fun AktivitasPage(
     onSyncQuotas: () -> Unit = {},
     onOpenObrolan: () -> Unit = {},
     onExportBackup: () -> Unit = {},
+    onImportBackup: () -> Unit = {},
     onSetWebViewPower: (Boolean) -> Unit = {},
 ) {
     val p = NfdColors
@@ -425,11 +426,11 @@ fun AktivitasPage(
             fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
             fontSize = 15.2.sp, color = p.ink,
         )
+        // Youai (Bos): Sinkron kuota, Obrolan agen, Glass Lab
+        // dihapus dari Tools — tinggal Backup + Restore.
         val tools = listOf(
-            Triple(painterResource(R.drawable.ic_dz_rotate), "Sinkron kuota", onSyncQuotas),
-            Triple(painterResource(R.drawable.ic_dz_message_square), "Obrolan agen", onOpenObrolan),
-            Triple(painterResource(R.drawable.ic_dz_sliders), "Glass Lab", onOpenGlassLab),
             Triple(painterResource(R.drawable.ic_dz_download), "Backup", onExportBackup),
+            Triple(painterResource(R.drawable.ic_dz_rotate), "Restore", onImportBackup),
         )
         tools.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

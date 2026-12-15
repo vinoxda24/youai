@@ -700,7 +700,7 @@ class MainActivity : ComponentActivity() {
                                 onStartAutoMode = { target -> startAutoMode(target) },
                                 onStopAutoMode = { stopAutoMode() },
                                 onEditGroupMessage = { target, message, text -> editGroupMessage(target, message, text) },
-                                onExportBackup = { backupLauncher.launch("elixir-backup.json") },
+                                onExportBackup = { backupLauncher.launch("youai-backup.json") },
                                 onImportBackup = { restoreLauncher.launch(arrayOf("*/*")) },
                                 onOpenGroupChat = { target, messageId ->
                                     openGroup = target

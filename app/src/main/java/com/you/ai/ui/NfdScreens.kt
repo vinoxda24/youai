@@ -405,6 +405,7 @@ fun NfdHome(
                             onSyncQuotas = actions.onSyncQuotas,
                             onOpenObrolan = { onTabSelected(NfdTab.OBROLAN) },
                             onExportBackup = actions.onExportBackup,
+                            onImportBackup = actions.onImportBackup,
                             onSetWebViewPower = actions.onSetWebViewPower,
                         )
                         NfdTab.OBROLAN -> ObrolanPage(
