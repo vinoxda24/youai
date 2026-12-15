@@ -419,6 +419,7 @@ fun MessageBubble(
     /** v0.4.19 (Bos: "Kasih tanda kalo pesan antre"): pesan sendiri
      *  masih antre relay — jam + "antre" menggantikan titik hijau. */
     queued: Boolean = false,
+    failed: Boolean = false,
     /** v0.4.42: petakan nama mentah kutipan ke nama tampil
      *  akun orang yang sama (vinoxda_9 -> vinoxda9). */
     displayName: (String) -> String = { it },
@@ -638,7 +639,10 @@ fun MessageBubble(
                     bubbleText()
                 }
             }
-            if (me && queued) {
+            if (me && failed) {
+                // v0.1.25 (Bos): gagal = titik hitam.
+                Box(modifier = Modifier.align(Alignment.End).padding(top = 4.dp).size(6.dp).clip(CircleShape).background(Color.Black))
+            } else if (me && queued) {
                 Row(
                     modifier = Modifier.align(Alignment.End).padding(top = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -659,6 +663,9 @@ fun MessageBubble(
                     )
                 }
             } else if (me) {
+                // v0.1.25 (Bos): sukses = titik warna dynamic,
+                // pending abu (jam antre), gagal hitam.
+                Box(modifier = Modifier.align(Alignment.End).padding(top = 4.dp).size(6.dp).clip(CircleShape).background(p.ok))
             }
             if (!reaction.isNullOrBlank()) {
                 Spacer(modifier = Modifier.height(5.dp))

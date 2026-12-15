@@ -47,6 +47,8 @@ object OutboxStore {
 
     fun peek(context: Context): OutboxEntry? = load(context).firstOrNull()
 
+    fun entries(context: Context): List<OutboxEntry> = load(context)
+
     fun remove(context: Context, id: String) {
         save(context, load(context).filterNot { it.id == id })
     }

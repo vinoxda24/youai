@@ -1618,6 +1618,10 @@ fun NfdGroupChat(
         val queuedIds = remember(pendingRuns, shownMessages) {
             queuedMessageIds(pendingRuns, shownMessages)
         }
+        val outboxEntries = remember(shownMessages, refreshTick) {
+            runCatching { com.you.ai.OutboxStore.entries(context) }.getOrDefault(emptyList())
+                .filter { it.groupId == group.id }
+        }
         Box(modifier = Modifier.weight(1f)) {
         LazyColumn(
             state = listState,
@@ -1710,6 +1714,10 @@ fun NfdGroupChat(
                             attachments = msg.effectiveAttachments(),
                             textSelectable = textSelectMsgId == msg.id,
                             queued = msg.id in queuedIds,
+                            failed = me && outboxEntries.any { e ->
+                                (e.text.isNotBlank() && e.text == msg.text) ||
+                                    e.attachments.any { a -> msg.effectiveAttachments().any { it.name == a.name } }
+                            },
                             onQuoteClick = {
                                 // v0.1.8: kutipan diklik HARUS lompat ke
                                 // pesan asal; kalau tidak ketemu, beri
