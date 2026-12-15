@@ -1198,7 +1198,7 @@ fun NfdGroupChat(
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
             Text(
-                text = "$memberCount anggota · ${when (group.transportMode) { "bridge" -> "Bridge"; "realtime" -> "Realtime"; else -> "Lokal" }} · ${if (group.qaMode) "Tanya Jawab aktif" else "Tanya Jawab mati"}",
+                text = "$memberCount anggota · ${when (group.transportMode) { "cloudflare" -> "Cloudflare"; else -> "Supabase" }} · ${if (group.qaMode) "Tanya Jawab aktif" else "Tanya Jawab mati"}",
                 fontFamily = NeueEinstellung, fontSize = 10.88.sp, color = p.inkSoft,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -1349,15 +1349,13 @@ fun NfdGroupChat(
                     onCheckedChange = onToggleQa,
                 )
             }
-            // v0.4.18 (Bos 15:53): chat pribadi akun lokal tidak
-            // menampilkan pilihan Jalur kirim — jalurnya terkunci
-            // relay WebView ke chat utama akun itu; Bridge/
-            // Cloudflare di sini hanya menjebak pesan ke room
-            // realtime yang tidak pernah sampai.
+            // v0.1.28 (Bos): Jalur kirim hanya Supabase/Cloudflare,
+            // WebView+Bridge dibuang dari panel. Chat pribadi akun
+            // lokal tetap terkunci relay WebView, panel disembunyikan.
             if (group.privateAccountId == null) {
                 Text("Jalur kirim", fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = p.ink)
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    listOf("WebView" to "webview", "Bridge" to "bridge", "Cloudflare" to "realtime").forEach { (label, mode) ->
+                    listOf("Supabase" to "supabase", "Cloudflare" to "cloudflare").forEach { (label, mode) ->
                         NfdChip(
                             text = label,
                             on = group.transportMode == mode,
@@ -2731,7 +2729,7 @@ fun NfdGroupChat(
         if (detailOpen) {
             GlassDialog(onDismiss = { detailOpen = false }, title = group.name, confirmButton = { NfdButton(text = "Tutup", solid = true, onClick = { detailOpen = false }) }, dismissButton = {}) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(text = "$memberCount anggota · ${when (group.transportMode) { "bridge" -> "Bridge"; "realtime" -> "Realtime"; else -> "Lokal" }}", fontFamily = NeueEinstellung, fontSize = 13.sp, color = p.inkSoft)
+                    Text(text = "$memberCount anggota · ${when (group.transportMode) { "cloudflare" -> "Cloudflare"; else -> "Supabase" }}", fontFamily = NeueEinstellung, fontSize = 13.sp, color = p.inkSoft)
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { memberLabels.chunked(5).forEach { col -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { col.forEach { label -> Text(text = "• $label", fontFamily = NeueEinstellung, fontSize = 14.sp, color = p.ink) } } } }
                 }
             }

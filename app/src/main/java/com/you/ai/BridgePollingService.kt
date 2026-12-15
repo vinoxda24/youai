@@ -20,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -124,7 +125,7 @@ class BridgePollingService : Service() {
             // v0.3.13: mode Cloudflare murni (Supabase belum lengkap)
             // service tetap hidup untuk loop realtime; polling Bridge
             // dilewati, bukan stopSelf yang membunuh realtime juga.
-            return RealtimeBackend.cloudflare(this) != null &&
+            return RealtimeBackend.cloudflareSettings(this) != null &&
                 settings.memberName.isNotBlank()
         }
         // v1.9.173: tanpa grup Bridge pun polling tetap jalan untuk
@@ -360,18 +361,22 @@ class BridgePollingService : Service() {
      * WebSocket putus, fallback poll ringan REST id>cursor sebelum
      * reconnect. Pesan sendiri dilewati (sudah tampil lokal).
      */
-    private suspend fun realtimeCycle() {
+    /** v0.1.28 (Bos): jalur per grup — siklus Supabase dan
+     *  Cloudflare jalan bersamaan, tiap grup dibaca dari jalur
+     *  yang dipilih di panel Jalur kirim. */
+    private suspend fun realtimeCycle() = coroutineScope {
+        launch { realtimeCycleFor(RealtimeBackend.SUPABASE) }
+        launch { realtimeCycleFor(RealtimeBackend.CLOUDFLARE) }
+    }
+
+    private suspend fun realtimeCycleFor(backend: String) {
         val settings = BridgeSettingsStore.load(this)
-        // v0.3.13: backend dipilih Pengaturan > Server Muse Talk.
-        // Cloudflare terpilih + URL terisi = relay Cloudflare, cukup
-        // cf_url + nama anggota (Supabase tidak wajib lengkap).
-        // Selain itu Supabase persis seperti sebelumnya.
-        val cf = RealtimeBackend.cloudflare(this)
-        val backend = if (cf != null) {
-            RealtimeBackend.CLOUDFLARE
+        val cf = if (backend == RealtimeBackend.CLOUDFLARE) {
+            RealtimeBackend.cloudflareSettings(this)
         } else {
-            RealtimeBackend.SUPABASE
+            null
         }
+        if (backend == RealtimeBackend.CLOUDFLARE && cf == null) return
         if (cf != null) {
             if (settings.memberName.isBlank()) return
         } else if (!settings.isConfigured) {
@@ -379,7 +384,7 @@ class BridgePollingService : Service() {
         }
         val groupRepository = GroupRepository(this)
         val realtimeGroups = groupRepository.loadGroups()
-            .filter { it.transportMode == "realtime" && it.privateAccountId == null }
+            .filter { it.transportMode == backend && it.privateAccountId == null }
         if (realtimeGroups.isEmpty()) return
 
         fun cursorOf(group: LocalGroup): Long =
@@ -460,14 +465,22 @@ class BridgePollingService : Service() {
                 val latestCf = runCatching { fetchLatestOf(group) }
                     .onFailure { rescanOk = false }
                     .getOrNull().orEmpty()
-                val latestSb = if (cf != null && settings.isConfigured) {
-                    runCatching {
+                val otherCf = RealtimeBackend.cloudflareSettings(this)
+                val latestSb = when {
+                    cf != null && settings.isConfigured -> runCatching {
                         MuseRealtimeClient.fetchLatest(
                             settings,
                             room = MuseRealtimeClient.roomForGroup(group.name)
                         )
                     }.getOrNull().orEmpty()
-                } else emptyList()
+                    cf == null && otherCf != null -> runCatching {
+                        CloudflareRelayClient.fetchLatest(
+                            otherCf,
+                            room = MuseRealtimeClient.roomForGroup(group.name)
+                        )
+                    }.getOrNull().orEmpty()
+                    else -> emptyList()
+                }
                 val latest = latestCf + latestSb
                 val markerRows = latest.filter { row ->
                     PrivateBridge.normalize(row.sender) !=
@@ -512,7 +525,7 @@ class BridgePollingService : Service() {
                     val groupsNow = GroupRepository(this@BridgePollingService)
                         .loadGroups()
                         .filter {
-                            it.transportMode == "realtime" &&
+                            it.transportMode == backend &&
                                 it.privateAccountId == null
                         }
                     if (groupsNow.isNotEmpty()) {
@@ -585,7 +598,7 @@ class BridgePollingService : Service() {
         // Fallback poll ringan sekali sebelum reconnect (loop luar
         // memberi jeda REALTIME_RETRY_MS).
         val groupsNow = groupRepository.loadGroups()
-            .filter { it.transportMode == "realtime" && it.privateAccountId == null }
+            .filter { it.transportMode == backend && it.privateAccountId == null }
         val cursored = groupsNow.filter { cursorOf(it) > 0L }
         cursored.forEach { group ->
             val rows = runCatching { fetchAfterOf(group) }.getOrNull()
@@ -906,7 +919,7 @@ class BridgePollingService : Service() {
             // v1.9.173: cukup Bridge terkonfigurasi — pesan pribadi
             // anggota harus tetap masuk walau tidak ada grup Bridge.
             // v0.3.13: mode Cloudflare cukup URL Worker + nama anggota.
-            val cloudflareReady = RealtimeBackend.cloudflare(context) != null &&
+            val cloudflareReady = RealtimeBackend.cloudflareSettings(context) != null &&
                 settings.memberName.isNotBlank()
             if (!settings.isConfigured && !cloudflareReady) return
             runCatching {

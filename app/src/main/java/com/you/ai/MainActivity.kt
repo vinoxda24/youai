@@ -1244,8 +1244,8 @@ class MainActivity : ComponentActivity() {
             it.privateAccountId == null && it.name.equals("Bertiga", ignoreCase = true)
         }
         val group = if (existing != null) {
-            if (existing.transportMode != "realtime") {
-                val updated = existing.copy(transportMode = "realtime")
+            if (existing.transportMode != "supabase") {
+                val updated = existing.copy(transportMode = "supabase")
                 groups = groups.map { if (it.id == existing.id) updated else it }
                 groupRepository.saveGroups(groups)
                 updated
@@ -1262,7 +1262,7 @@ class MainActivity : ComponentActivity() {
                 name = "Bertiga",
                 memberIds = memberIds,
                 createdAtEpochMs = System.currentTimeMillis(),
-                transportMode = "realtime"
+                transportMode = "supabase"
             ).also {
                 groups = groups + it
                 groupRepository.saveGroups(groups)
@@ -1345,7 +1345,7 @@ class MainActivity : ComponentActivity() {
         }
         // v1.9.182: backend realtime punya Bos — marker quote sama,
         // kirim POST /rest/v1/messages, terima via WebSocket service.
-        if (group.privateAccountId == null && group.transportMode == "realtime") {
+        if (group.privateAccountId == null && group.transportMode in setOf("supabase", "cloudflare", "realtime")) {
             val realtimeText = replyTo?.let {
                 BridgeQuote.encode(it.senderLabel, BridgeQuote.displayText(it.text), clean)
             } ?: clean
@@ -1444,11 +1444,8 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
-        val cleanMode = when (mode) {
-            "bridge" -> "bridge"
-            "realtime" -> "realtime"
-            else -> "webview"
-        }
+        // v0.1.28 (Bos): hanya Supabase/Cloudflare per grup.
+        val cleanMode = if (mode == "cloudflare") "cloudflare" else "supabase"
         val updated = groups.map { item ->
             if (item.id == group.id) item.copy(transportMode = cleanMode) else item
         }
@@ -1456,10 +1453,6 @@ class MainActivity : ComponentActivity() {
         groupRepository.saveGroups(updated)
         RelayLog.add("BRIDGE", "mode grup \"${group.name}\" = $cleanMode")
         BridgePollingService.startIfNeeded(this)
-        if (cleanMode == "bridge") {
-            val fresh = updated.firstOrNull { it.id == group.id } ?: return
-            lifecycleScope.launch { syncBridgeGroup(fresh, null, reportError = true) }
-        }
     }
 
     /**
@@ -1475,9 +1468,9 @@ class MainActivity : ComponentActivity() {
         val fresh = groups.firstOrNull { it.id == group.id } ?: group
         val bridgeSettings = BridgeSettingsStore.load(this)
         val realtimeReady = bridgeSettings.isConfigured ||
-            (RealtimeBackend.cloudflare(this) != null &&
+            (RealtimeBackend.cloudflareSettings(this) != null &&
                 bridgeSettings.memberName.isNotBlank())
-        if (fresh.transportMode == "realtime" && realtimeReady) {
+        if (fresh.transportMode in setOf("supabase", "cloudflare", "realtime") && realtimeReady) {
             sendRealtimeMessage(fresh, markerText)
         }
     }
@@ -1507,9 +1500,25 @@ class MainActivity : ComponentActivity() {
         onResult: ((Boolean) -> Unit)? = null
     ) {
         val settings = BridgeSettingsStore.load(this)
-        // v0.3.13: backend Cloudflare dipilih di Pengaturan cukup
-        // URL Worker + nama anggota, Supabase tidak wajib lengkap.
-        val cf = RealtimeBackend.cloudflare(this)
+        // v0.1.28 (Bos): jalur dipilih per grup di panel Jalur
+        // kirim, bukan server global. Cloudflare cukup URL
+        // Worker + nama anggota; Supabase pakai pengaturan lama.
+        val useCloudflare = group.transportMode == "cloudflare" ||
+            (group.transportMode == "realtime" &&
+                RealtimeBackend.cloudflare(this) != null)
+        val cf = if (useCloudflare) {
+            RealtimeBackend.cloudflareSettings(this)
+        } else {
+            null
+        }
+        if (useCloudflare && cf == null) {
+            if (fromOutbox) { onResult?.invoke(false); return }
+            appendGroupMessage(
+                group, "Sistem",
+                "Cloudflare belum diatur. Isi URL Worker + token di Pengaturan > Server Muse Talk > Cloudflare."
+            )
+            return
+        }
         if (cf != null) {
             if (settings.memberName.isBlank()) {
                 if (fromOutbox) { onResult?.invoke(false); return }
@@ -1523,7 +1532,7 @@ class MainActivity : ComponentActivity() {
             if (fromOutbox) { onResult?.invoke(false); return }
             appendGroupMessage(
                 group, "Sistem",
-                "Cloudflare belum diatur. Isi Supabase URL, kunci anon, nama anggota, dan token di Pengaturan global."
+                "Supabase belum diatur. Isi Supabase URL, kunci anon, nama anggota, dan token di Pengaturan global."
             )
             return
         }

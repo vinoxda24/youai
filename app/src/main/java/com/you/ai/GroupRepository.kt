@@ -10,6 +10,7 @@ import org.json.JSONObject
 import java.util.UUID
 
 class GroupRepository(context: Context) {
+    private val appContext = context.applicationContext
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun loadGroups(): List<LocalGroup> {
@@ -37,7 +38,10 @@ class GroupRepository(context: Context) {
                             autoMaxTurns = obj.optInt("autoMaxTurns", 50).coerceIn(1, 100),
                             autoDelaySec = obj.optInt("autoDelaySec", 15).coerceIn(0, 120),
                             pinned = obj.optBoolean("pinned", false),
-                            transportMode = obj.optString("transportMode", "webview"),
+                            transportMode = normalizeTransport(
+                                obj.optString("transportMode", "supabase"),
+                                obj.optString("privateAccountId")
+                            ),
                             privateAccountId = obj.optString("privateAccountId").takeIf { it.isNotEmpty() }
                         )
                     )
@@ -46,6 +50,23 @@ class GroupRepository(context: Context) {
                 compareByDescending<LocalGroup> { it.pinned }.thenBy { it.createdAtEpochMs }
             )
         }.getOrDefault(emptyList())
+    }
+
+    /** v0.1.28 (Bos): grup biasa hanya Supabase/Cloudflare.
+     *  Mode lama "realtime" mengikuti backend global lama,
+     *  "webview"/"bridge" grup biasa jadi Supabase. Chat
+     *  pribadi (privateAccountId terisi) tidak diubah. */
+    private fun normalizeTransport(mode: String, privateAccountId: String): String {
+        if (privateAccountId.isNotEmpty()) return mode
+        return when (mode) {
+            "supabase", "cloudflare" -> mode
+            "realtime" -> if (RealtimeBackend.cloudflare(appContext) != null) {
+                "cloudflare"
+            } else {
+                "supabase"
+            }
+            else -> "supabase"
+        }
     }
 
     fun saveGroups(groups: List<LocalGroup>) {

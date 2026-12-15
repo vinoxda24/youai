@@ -2762,8 +2762,8 @@ private fun GroupCard(
                     Text(text = when {
                             relayRunning -> "Rotasi jalan"
                             autoRunning -> "Otomatis jalan"
-                            group.transportMode == "bridge" -> "Bridge aktif"
-                            group.transportMode == "realtime" -> "Cloudflare aktif"
+                            group.transportMode == "cloudflare" -> "Cloudflare aktif"
+                            group.transportMode == "supabase" -> "Supabase aktif"
                             group.qaMode -> "Tanya Jawab"
                             group.relayEnabled -> "Rotasi siap"
                             else -> "Grup lokal"

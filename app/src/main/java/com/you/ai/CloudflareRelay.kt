@@ -41,6 +41,13 @@ object RealtimeBackend {
     fun cloudflare(context: Context): CloudflareSettings? {
         val prefs = context.getSharedPreferences("elixir_server", Context.MODE_PRIVATE)
         if (prefs.getString("type", null) != "Cloudflare") return null
+        return cloudflareSettings(context)
+    }
+
+    /** v0.1.28: pengaturan Cloudflare apa adanya, tanpa peduli
+     *  pilihan server global — jalur kini dipilih per grup. */
+    fun cloudflareSettings(context: Context): CloudflareSettings? {
+        val prefs = context.getSharedPreferences("elixir_server", Context.MODE_PRIVATE)
         val url = (prefs.getString("cf_url", "") ?: "").trim().trimEnd('/')
         if (url.isBlank()) return null
         return CloudflareSettings(
