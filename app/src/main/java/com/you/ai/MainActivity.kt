@@ -514,6 +514,7 @@ class MainActivity : ComponentActivity() {
         ) imagePermissionLauncher.launch(Manifest.permission.READ_MEDIA_IMAGES)
         else if (!isCameraGranted()) cameraStartupPermissionLauncher.launch(Manifest.permission.CAMERA)
         runCatching { handleNotificationIntent(intent) }
+        runCatching { handleShareIntent(intent) }
         ContextCompat.registerReceiver(
             this,
             stopAutoReceiver,
@@ -3049,6 +3050,31 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleNotificationIntent(intent)
+        runCatching { handleShareIntent(intent) }
+    }
+
+    /** v0.1.24 (Bos: "Tambahin biar bisa"): file dari menu Berbagi
+     *  masuk sebagai lampiran pending di grup pin/ELIXIR. */
+    private fun handleShareIntent(intent: Intent?) {
+        if (intent == null) return
+        val uris: List<Uri> = when (intent.action) {
+            Intent.ACTION_SEND ->
+                listOfNotNull(intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
+            Intent.ACTION_SEND_MULTIPLE ->
+                intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
+            else -> return
+        }
+        if (uris.isEmpty()) return
+        val target = groups.firstOrNull { it.pinned && it.privateAccountId == null }
+            ?: groups.firstOrNull { it.name.equals("ELIXIR", true) }
+            ?: groups.firstOrNull { it.privateAccountId == null }
+        if (target != null) {
+            openGroup = target
+            selectedTab = NfdTab.GRUP
+            activeAccountId = null
+        }
+        handlePickedAttachments(uris)
+        Toast.makeText(this, "File siap dikirim di grup ${target?.name ?: ""}", Toast.LENGTH_LONG).show()
     }
 
     private fun handleNotificationIntent(intent: Intent?) {
