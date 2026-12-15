@@ -1189,14 +1189,29 @@ fun NfdGroupChat(
                 .padding(horizontal = 104.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(
-                modifier = Modifier.clickable { detailOpen = true },
-                text = group.name,
-                fontFamily = NeueEinstellung, fontWeight = FontWeight.Bold,
-                fontSize = 15.68.sp, color = p.ink,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                // v0.1.29 (Bos): header grup DM tampil PP anggota.
+                val headerPhotoRevision = com.you.ai.ProfilePhotoStore.revision
+                val headerPhoto = remember(headerPhotoRevision, group.name, group.id) {
+                    com.you.ai.ProfilePhotoStore.get(context, "grup-${group.id}")
+                        ?: com.you.ai.ProfilePhotoStore.get(context, group.name)
+                }
+                if (headerPhoto != null && !group.name.equals("ELIXIR", ignoreCase = true)) {
+                    AccountAvatar(account = null, label = group.name, size = 26.dp,
+                        ringColor = p.edgeSoft, showRing = false,
+                        photoKey = if (com.you.ai.ProfilePhotoStore.get(context, "grup-${group.id}") != null)
+                            "grup-${group.id}" else null)
+                }
+                Text(
+                    modifier = Modifier.clickable { detailOpen = true },
+                    text = group.name,
+                    fontFamily = NeueEinstellung, fontWeight = FontWeight.Bold,
+                    fontSize = 15.68.sp, color = p.ink,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                )
+            }
             Text(
                 text = "$memberCount anggota · ${when (group.transportMode) { "cloudflare" -> "Cloudflare"; else -> "Supabase" }} · ${if (group.qaMode) "Tanya Jawab aktif" else "Tanya Jawab mati"}",
                 fontFamily = NeueEinstellung, fontSize = 10.88.sp, color = p.inkSoft,

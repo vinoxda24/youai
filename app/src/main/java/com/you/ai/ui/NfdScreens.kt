@@ -2690,6 +2690,23 @@ private fun GroupCard(
     val groupPhotoUri = remember(groupPhotoRevision, group.id) {
         ProfilePhotoStore.get(context, "grup-${group.id}")
     }
+    // v0.1.29 (Bos: PP grup DM masih robot): grup DM satu
+    // anggota (nama presiden) avatarnya PP anggota itu yang
+    // lagi dipakai (marker PP room DM / registri presiden),
+    // bukan logo robot. Belum ada foto = robot seperti dulu.
+    // Grup ramai (ELIXIR) tidak berubah.
+    val dmAccount = remember(group.memberIds, accounts, group.name) {
+        members.singleOrNull()
+            ?: members.firstOrNull {
+                com.you.ai.MemberIdentity.samePerson(it.label, group.name)
+            }
+    }
+    val dmPhotoUri = remember(groupPhotoRevision, group.name, dmAccount?.label) {
+        if (dmAccount == null) null
+        else ProfilePhotoStore.get(context, group.name)
+            ?: ProfilePhotoStore.get(context, dmAccount.label)
+            ?: dmAccount.avatarUri
+    }
     // v0.1.1: pesan terakhir + jamnya (pratinjau ala daftar grup
     // Muse Multi: "N anggota • HH:mm" + "Nama: isi").
     // v0.4.19 (Bos): pesan terakhir masih antre relay -> preview
@@ -2731,12 +2748,13 @@ private fun GroupCard(
                 AccountAvatar(account = null, label = group.name, size = if (gridCols >= 3) 42.dp else 48.dp,
                     ringColor = p.gold2, photoKey = "grup-${group.id}",
                     showRing = false)
-            } else if (group.privateAccountId != null) {
+            } else if (group.privateAccountId != null || dmPhotoUri != null) {
                 // v0.4.73 (Bos screenshot CHAT: "Ini balikin seperti
                 // sebelumnya"): chat pribadi avatarnya PP anggota
                 // seperti dulu, logo robot hanya grup beneran.
-                val first = members.firstOrNull()
-                AccountAvatar(account = first, label = first?.label ?: group.name,
+                // v0.1.29: grup DM satu anggota sama.
+                val first = dmAccount ?: members.firstOrNull()
+                AccountAvatar(account = first, label = group.name,
                     size = if (gridCols >= 3) 42.dp else 48.dp,
                     ringColor = p.gold2, showRing = false)
             } else {
@@ -2798,6 +2816,15 @@ private fun GroupCard(
                     size = 44.dp,
                     ringColor = p.gold2,
                     photoKey = "grup-${group.id}",
+                    showRing = false,
+                )
+            } else if (dmPhotoUri != null) {
+                // v0.1.29 (Bos): PP grup DM = PP anggota.
+                AccountAvatar(
+                    account = dmAccount,
+                    label = group.name,
+                    size = 44.dp,
+                    ringColor = p.gold2,
                     showRing = false,
                 )
             } else if (group.privateAccountId != null) {
