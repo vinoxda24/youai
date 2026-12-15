@@ -762,18 +762,15 @@ private fun ElixirDrawer(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(if (isTools) 6.dp else 8.dp),
                         ) {
+                            // Youai (Bos): background ikon drawer dihapus.
                             Box(
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .nfdGlass(RoundedCornerShape(9.dp), p.glassSoft)
-                                    .border(1.dp, p.edgeSoft, RoundedCornerShape(9.dp)),
+                                modifier = Modifier.size(28.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     painter = painterResource(item.tab.icon),
                                     contentDescription = item.label,
-                                    tint = item.color,
+                                    tint = if (selected) p.btnInk else item.color,
                                     modifier = Modifier.size(if (isTools) 16.dp else 17.dp),
                                 )
                             }
@@ -781,7 +778,7 @@ private fun ElixirDrawer(
                                 text = item.label,
                                 fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
                                 fontSize = if (isTools) ElixirSpec.ToolsMenuText else ElixirSpec.MenuText,
-                                color = if (selected) p.gold2 else Color(0xFFEEF4F6),
+                                color = if (selected) p.btnInk else p.ink,
                                 maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
