@@ -886,29 +886,6 @@ fun GlassCard(
             // blakang font"): area blur Haze persegi bocor keluar
             // bentuk kartu/tombol — clip ulang SESUDAH haze.
             .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        Color.White.copy(alpha = lab.edgeHighlight * 0.35f),
-                        Color.Transparent,
-                        p.gold.copy(alpha = 0.031f * lab.yellowAlpha),
-                    )
-                ),
-                shape,
-            )
-            .then(
-                if (showBorder) Modifier.border(
-                    1.dp,
-                    Brush.linearGradient(
-                        listOf(
-                            Color.White.copy(alpha = 0.04f + lab.edgeHighlight * 0.30f), // v0.4.79 Bos: bug kotak tipis di card panel — border jangan terang, cahaya cukup dari gradasi atas
-                            p.gold.copy(alpha = 0.5625f * lab.yellowAlpha),
-                            Color.White.copy(alpha = 0.03f),
-                        )
-                    ),
-                    shape,
-                ) else Modifier
-            )
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
     ) {
         content()
@@ -968,24 +945,5 @@ fun Modifier.nfdGlass(shape: Shape, tint: Color, minTintAlpha: Float = 0f): Modi
         } else {
             Modifier.background(lab.scaledGlassAlpha(tint, minTintAlpha), shape)
         }
-    ).clip(shape).background(
-        Brush.linearGradient(
-            listOf(
-                Color.White.copy(alpha = 0.03f),
-                Color.Transparent,
-                p.gold.copy(alpha = 0.025f * lab.yellowAlpha),
-            )
-        ),
-        shape,
-    ).border(
-        1.dp,
-        Brush.linearGradient(
-            listOf(
-                Color.White.copy(alpha = 0.04f + lab.edgeHighlight * 0.30f),
-                p.gold.copy(alpha = 0.50f * lab.yellowAlpha),
-                Color.White.copy(alpha = 0.03f),
-            )
-        ),
-        shape,
     )
 }
