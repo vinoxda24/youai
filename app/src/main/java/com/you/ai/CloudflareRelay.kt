@@ -1,6 +1,7 @@
 package com.you.ai
 
 import android.content.Context
+import com.you.ai.ui.GroupAttachment
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -72,6 +73,50 @@ object CloudflareRelayClient {
             payload = payload.toString()
         )
         JSONObject(body).optJSONObject("row")?.optLong("id", 0L) ?: 0L
+    }
+
+    /** v0.1.27 (Bos: satu jalur Cloudflare full): lampiran grup
+     *  diunggah ke endpoint /files Worker (storage Cloudflare),
+     *  bukan lagi bucket Supabase bridge-files. */
+    suspend fun uploadFile(
+        context: Context,
+        cf: CloudflareSettings,
+        attachment: GroupAttachment
+    ): JSONObject = withContext(Dispatchers.IO) {
+        val bytes = context.contentResolver.openInputStream(attachment.uri)?.use {
+            it.readBytes()
+        } ?: error("Lampiran tidak bisa dibaca")
+        check(bytes.size <= 50 * 1024 * 1024) { "Lampiran maksimal 50 MB" }
+        val mime = attachment.mime ?: "application/octet-stream"
+        val connection = (URL("${cf.url}/files?name=${encode(attachment.name)}")
+            .openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 15_000
+            readTimeout = 120_000
+            doOutput = true
+            setFixedLengthStreamingMode(bytes.size)
+            if (cf.token.isNotBlank()) {
+                setRequestProperty("Authorization", "Bearer ${cf.token}")
+            }
+            setRequestProperty("Content-Type", mime)
+        }
+        val body = try {
+            connection.outputStream.use { it.write(bytes) }
+            val code = connection.responseCode
+            val text = (if (code in 200..299) connection.inputStream
+                else connection.errorStream)
+                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            check(code in 200..299) { "Upload Cloudflare gagal HTTP $code ${text.take(160)}" }
+            text
+        } finally {
+            connection.disconnect()
+        }
+        val result = JSONObject(body)
+        JSONObject()
+            .put("name", attachment.name)
+            .put("mime", result.optString("mime", mime))
+            .put("size", result.optLong("size", bytes.size.toLong()))
+            .put("url", result.getString("url"))
     }
 
     suspend fun fetchAfter(

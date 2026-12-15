@@ -1533,16 +1533,24 @@ class MainActivity : ComponentActivity() {
                     """\[lampiran-storage: ([^|\]]+)\|([^|\]]+)\|(\d+)\|(https?://[^\]]+)\]"""
                 )
                 val uploaded = attachments.map { attachment ->
-                    val marker = MuseTalkBridgeClient.uploadAttachment(
-                        this@MainActivity, settings, attachment
-                    )
-                    val match = markerRegex.find(marker)
-                        ?: error("Upload lampiran gagal dibaca")
-                    JSONObject()
-                        .put("name", match.groupValues[1])
-                        .put("mime", match.groupValues[2])
-                        .put("size", match.groupValues[3].toLongOrNull() ?: 0L)
-                        .put("url", match.groupValues[4])
+                    if (cf != null) {
+                        // v0.1.27: lampiran jalur Cloudflare ke
+                        // storage Cloudflare /files, satu jalur.
+                        CloudflareRelayClient.uploadFile(
+                            this@MainActivity, cf, attachment
+                        )
+                    } else {
+                        val marker = MuseTalkBridgeClient.uploadAttachment(
+                            this@MainActivity, settings, attachment
+                        )
+                        val match = markerRegex.find(marker)
+                            ?: error("Upload lampiran gagal dibaca")
+                        JSONObject()
+                            .put("name", match.groupValues[1])
+                            .put("mime", match.groupValues[2])
+                            .put("size", match.groupValues[3].toLongOrNull() ?: 0L)
+                            .put("url", match.groupValues[4])
+                    }
                 }
                 val attachmentJson = if (uploaded.isEmpty()) {
                     null

@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -107,6 +109,36 @@ class MuseWebViewManager {
     private val approvalsCallbacks = mutableMapOf<String, (Int) -> Unit>()
     private val scheduledTasksCallbacks = mutableMapOf<String, (List<String>) -> Unit>()
 
+    // v0.1.27 (Bos: Auto Approve ngga berfungsi): WebView latar
+    // di-onPause (pauseOtherWebViews + detach) sehingga setInterval
+    // scan JS mati untuk akun yang tidak dibuka. Native sekarang
+    // scan berkala ke SEMUA WebView hangat + timer JS tidak
+    // di-pause selama saklar Auto Approve menyala.
+    private val autoApproveHandler = Handler(Looper.getMainLooper())
+    private var autoApproveLoopStarted = false
+    private fun startAutoApproveLoop() {
+        if (autoApproveLoopStarted) return
+        autoApproveLoopStarted = true
+        val tick = object : Runnable {
+            override fun run() {
+                runCatching {
+                    val views = cachedWebViews.values.toList()
+                    val ctx = views.firstOrNull()?.context
+                    if (ctx != null && AutoApproveStore.isEnabled(ctx)) {
+                        views.forEach { wv ->
+                            runCatching {
+                                wv.resumeTimers()
+                                wv.evaluateJavascript(AUTO_APPROVE_JS, null)
+                            }
+                        }
+                    }
+                }
+                autoApproveHandler.postDelayed(this, 2000)
+            }
+        }
+        autoApproveHandler.postDelayed(tick, 2000)
+    }
+
     fun setAccountEventCallbacks(
         accountId: String,
         onIdentityDetected: (String) -> Unit,
@@ -177,6 +209,7 @@ class MuseWebViewManager {
         syncFailedCallbacks[account.id] = onUsageSyncFailed
         rendererGoneCallbacks[account.id] = onRendererGone
         pauseOtherWebViews(exceptId = account.id)
+        startAutoApproveLoop()
 
         cachedWebViews[account.id]?.let { existing ->
             (existing.parent as? ViewGroup)?.removeView(existing)
@@ -221,7 +254,11 @@ class MuseWebViewManager {
                 }
 
                 override fun onViewDetachedFromWindow(v: View) {
-                    (v as? WebView)?.onPause()
+                    // Auto Approve menyala: jangan pause, scan JS
+                    // akun latar harus tetap jalan.
+                    if (!AutoApproveStore.isEnabled(v.context)) {
+                        (v as? WebView)?.onPause()
+                    }
                 }
             })
 
@@ -388,6 +425,10 @@ class MuseWebViewManager {
     }
 
     fun pauseOtherWebViews(exceptId: String? = null) {
+        // Auto Approve menyala: WebView latar tidak di-pause supaya
+        // kartu approval akun lain tetap ke-klik otomatis.
+        val ctx = cachedWebViews.values.firstOrNull()?.context
+        if (ctx != null && AutoApproveStore.isEnabled(ctx)) return
         cachedWebViews.entries.toList().forEach { (id, webView) ->
             if (id != exceptId) {
                 runCatching { webView.onPause() }
@@ -654,7 +695,7 @@ class MuseWebViewManager {
                 for (var i = 0; i < 8 && node; i++) {
                   var role = node.getAttribute && node.getAttribute('role');
                   var text = (node.textContent || '').slice(0, 600);
-                  if (/needs your approval|allow the assistant|approval|permission/i.test(text)) {
+                  if (/needs your approval|allow the assistant|approval|permission|approve|persetujuan|izin|setujui/i.test(text)) {
                     return true;
                   }
                   if (role === 'dialog' || role === 'alertdialog') return true;
@@ -672,10 +713,11 @@ class MuseWebViewManager {
                   if (b.__elixirAutoApproved) continue;
                   var label = ((b.innerText || b.textContent || b.value || '') + '')
                     .replace(/\s+/g, ' ').trim().toLowerCase();
-                  if (label !== 'allow' && label !== 'always allow' &&
-                      label !== 'izinkan' && label !== 'selalu izinkan') continue;
+                  var once = ['allow','approve','yes','izinkan','setujui','ya','ok','confirm','konfirmasi'];
+                  var alwaysL = ['always allow','always approve','selalu izinkan','selalu setujui','allow always'];
+                  if (once.indexOf(label) === -1 && alwaysL.indexOf(label) === -1) continue;
                   if (!visible(b) || !inApprovalCard(b)) continue;
-                  if (label === 'allow' || label === 'izinkan') { allow = b; break; }
+                  if (once.indexOf(label) !== -1) { allow = b; break; }
                   if (!always) always = b;
                 }
                 var target = allow || always;
