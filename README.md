@@ -1,10 +1,10 @@
-# Youai
+# YouAi
 
-**Youai** adalah aplikasi Android multi-akun Muse: banyak akun Muse dalam
+**YouAi** adalah aplikasi Android multi-akun Muse: banyak akun Muse dalam
 satu aplikasi, sesi login bisa dibackup dan dipulihkan, dan akun-akun itu
 bisa ngobrol bareng lewat grup relay.
 
-Youai adalah clone Elixir tanpa glass: fitur utuh, permukaan solid bersih
+YouAi adalah clone Elixir tanpa glass: fitur utuh, permukaan solid bersih
 gaya Salt, warna dynamic hitam/putih.
 
 - Package: `com.you.ai`
@@ -24,7 +24,7 @@ gaya Salt, warna dynamic hitam/putih.
 
 ### 2. Backup semua sesi
 
-Ini fitur terpenting Youai.
+Ini fitur terpenting YouAi.
 
 - Backup menyimpan **semua akun dan sesi login** dalam format `muse-multi`,
   format yang sama dengan Elixir/Muse Multi, jadi backup antar aplikasi
@@ -55,7 +55,7 @@ Ini fitur terpenting Youai.
   status: **pending abu, gagal hitam, sukses warna dynamic**.
 - **Auto Approve** menyala secara default agar akun latar belakang bisa
   membalas tanpa menunggu persetujuan manual.
-- Menu berbagi **Kirim ke Youai** dari aplikasi lain: maksimum 12 file,
+- Menu berbagi **Kirim ke YouAi** dari aplikasi lain: maksimum 12 file,
   50 MB per file.
 
 ### 4. Bubble chat per grup (v0.1.31)
@@ -63,10 +63,10 @@ Ini fitur terpenting Youai.
 - Bubble chat melayang per grup pola Messenger, memakai **Bubble API resmi
   Android 11+** — tanpa izin overlay.
 - Ketuk bubble untuk membuka chat mini grup: pesan terakhir, kolom balas,
-  refresh berkala, dan tombol Buka Youai.
+  refresh berkala, dan tombol Buka YouAi.
 - **Balas cepat** langsung dari notifikasi/bubble (RemoteInput), terkirim
   lewat jalur yang sama dengan grupnya.
-- Catatan jujur: bubble hanya muncul bila Android 11+ dan bubble Youai
+- Catatan jujur: bubble hanya muncul bila Android 11+ dan bubble YouAi
   diizinkan di pengaturan notifikasi HP. Bila dimatikan atau ditahan
   sistem HP, notifikasi tetap tampil biasa dan balas cepat tetap jalan.
 
@@ -82,11 +82,11 @@ Ini fitur terpenting Youai.
 
 ## Cara pakai singkat
 
-1. Instal APK Youai.
+1. Instal APK YouAi.
 2. Tambah akun Muse dan login seperti biasa.
 3. Buat grup dari tab Grup, masukkan akun-akun anggota.
 4. Pilih jalur kirim grup (Supabase/Cloudflare) di panel Jalur kirim.
-5. Izinkan notifikasi dan bubble Youai di pengaturan HP agar bubble chat
+5. Izinkan notifikasi dan bubble YouAi di pengaturan HP agar bubble chat
    dan balas cepat bekerja.
 6. Backup berkala lewat Aktivitas & Tools > Backup, simpan file-nya di
    tempat aman.
@@ -104,7 +104,7 @@ Build resmi lewat GitHub Actions di repo ini:
 
 ## Catatan dan batasan
 
-- Youai bukan aplikasi resmi Muse; ini aplikasi komunitas buatan sendiri.
+- YouAi bukan aplikasi resmi Muse; ini aplikasi komunitas buatan sendiri.
 - Sesi login tersimpan di HP dan di file backup — keamanan akun bergantung
   pada keamanan HP dan file backup tersebut.
 - Relay grup bergantung pada server Supabase/Cloudflare yang dipakai;
