@@ -1,0 +1,513 @@
+package com.you.ai
+
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.app.NotificationCompat
+import androidx.core.app.RemoteInput
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
+import com.you.ai.ui.LocalGroup
+import com.you.ai.ui.LocalGroupMessage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/**
+ * v0.1.31 (Bos): bubble chat per grup pola Messenger, Bubble API
+ * resmi Android 11+ (konsep dari studi Bubble Notice, kode sendiri,
+ * tanpa izin overlay — sistem yang menggambar lingkaran melayang).
+ * Syarat bubble wajib semua: shortcut percakapan long-lived +
+ * MessagingStyle/Person + kategori message + BubbleMetadata.
+ * Kurang satu, cuma jadi notifikasi biasa (tetap aman di Android
+ * lama / bubble dimatikan user di pengaturan notifikasi).
+ */
+object BubbleChat {
+    const val ACTION_REPLY = "com.you.ai.action.BUBBLE_REPLY"
+    const val KEY_REPLY_TEXT = "bubble_reply_text"
+
+    fun shortcutId(groupId: String): String = "youai_group_$groupId"
+
+    /** Intent membuka chat mini di dalam bubble. */
+    fun bubbleIntent(context: Context, groupId: String, groupName: String): Intent =
+        Intent(context, BubbleActivity::class.java).apply {
+            action = Intent.ACTION_VIEW
+            data = Uri.parse("musemulti://bubble/$groupId")
+            putExtra(MuseNotificationHelper.EXTRA_GROUP_ID, groupId)
+            putExtra(EXTRA_GROUP_NAME, groupName)
+        }
+
+    /**
+     * Shortcut percakapan long-lived per grup — syarat Bubble API.
+     * Dipanggil tiap notifikasi grup terbit supaya nama/ikon segar.
+     */
+    fun pushShortcut(context: Context, groupId: String, groupName: String) {
+        runCatching {
+            val shortcut = ShortcutInfoCompat.Builder(context, shortcutId(groupId))
+                .setShortLabel(groupName.ifBlank { "Grup" })
+                .setLongLabel(groupName.ifBlank { "Grup Youai" })
+                .setIcon(IconCompat.createWithResource(context, R.mipmap.ic_launcher))
+                .setIntent(bubbleIntent(context, groupId, groupName))
+                .setLongLived(true)
+                .setCategories(setOf("android.shortcut.conversation"))
+                .build()
+            ShortcutManagerCompat.pushDynamicShortcut(context, shortcut)
+        }
+    }
+
+    /**
+     * BubbleMetadata buat notifikasi grup. Null di bawah Android 11
+     * (API 30) — notifikasi jalan seperti biasa tanpa bubble.
+     */
+    fun bubbleMetadata(
+        context: Context,
+        groupId: String,
+        groupName: String
+    ): NotificationCompat.BubbleMetadata? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        val pending = PendingIntent.getActivity(
+            context,
+            ("bubble_$groupId").hashCode(),
+            bubbleIntent(context, groupId, groupName),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+        )
+        return NotificationCompat.BubbleMetadata.Builder(
+            pending,
+            IconCompat.createWithResource(context, R.mipmap.ic_launcher)
+        )
+            .setDesiredHeight(600)
+            .setAutoExpandBubble(false)
+            .setSuppressNotification(false)
+            .build()
+    }
+
+    /** Aksi balas cepat RemoteInput dari notifikasi/bubble. */
+    fun replyAction(
+        context: Context,
+        groupId: String,
+        groupName: String
+    ): NotificationCompat.Action {
+        val remoteInput = RemoteInput.Builder(KEY_REPLY_TEXT)
+            .setLabel("Balas ke $groupName")
+            .build()
+        val intent = Intent(context, BubbleReplyReceiver::class.java).apply {
+            action = ACTION_REPLY
+            data = Uri.parse("musemulti://bubble-reply/$groupId")
+            putExtra(MuseNotificationHelper.EXTRA_GROUP_ID, groupId)
+            putExtra(EXTRA_GROUP_NAME, groupName)
+        }
+        val pending = PendingIntent.getBroadcast(
+            context,
+            ("bubble_reply_$groupId").hashCode(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+        )
+        return NotificationCompat.Action.Builder(0, "Balas", pending)
+            .addRemoteInput(remoteInput)
+            .setAllowGeneratedReplies(false)
+            .build()
+    }
+
+    const val EXTRA_GROUP_NAME = "extra_group_name"
+}
+
+/**
+ * Kirim balasan bubble/RemoteInput tanpa membuka MainActivity,
+ * jalur sama seperti sendGroupMessage: Supabase/Cloudflare per
+ * grup, Bridge buat ruang pribadi/transport bridge. Gagal jaringan
+ * masuk OutboxStore (retry diam-diam seperti kirim biasa).
+ * Chat pribadi akun lokal (relay WebView) tidak bisa dari latar —
+ * pesan disimpan lokal + antre, terkirim saat app dibuka.
+ */
+object BubbleReplySender {
+
+    /** Simpan pesan sendiri ke data lokal grup (tampil di chat). */
+    fun appendLocal(context: Context, group: LocalGroup, text: String) {
+        val repo = GroupRepository(context)
+        val message = LocalGroupMessage(
+            id = repo.newMessageId(),
+            groupId = group.id,
+            senderLabel = "Kamu",
+            text = text,
+            epochMs = System.currentTimeMillis(),
+            senderId = "user"
+        )
+        repo.saveMessages(repo.loadMessages() + message)
+    }
+
+    suspend fun send(context: Context, group: LocalGroup, text: String): Boolean {
+        val clean = text.trim()
+        if (clean.isBlank()) return false
+        appendLocal(context, group, clean)
+        val settings = BridgeSettingsStore.load(context)
+        return runCatching {
+            when {
+                group.privateAccountId?.startsWith("bridge:") == true -> {
+                    sendBridge(context, group, PrivateBridge.encode(group.name, clean), settings)
+                }
+                group.privateAccountId == null && group.transportMode == "bridge" -> {
+                    sendBridge(context, group, clean, settings)
+                }
+                group.privateAccountId == null &&
+                    group.transportMode in setOf("supabase", "cloudflare", "realtime") -> {
+                    val useCloudflare = group.transportMode == "cloudflare" ||
+                        (group.transportMode == "realtime" &&
+                            RealtimeBackend.cloudflare(context) != null)
+                    val cf = if (useCloudflare) {
+                        RealtimeBackend.cloudflareSettings(context)
+                    } else {
+                        null
+                    }
+                    if (cf != null) {
+                        CloudflareRelayClient.post(
+                            cf, settings.memberName, clean, null,
+                            MuseRealtimeClient.roomForGroup(group.name)
+                        )
+                    } else {
+                        MuseRealtimeClient.post(
+                            settings, clean, null,
+                            MuseRealtimeClient.roomForGroup(group.name)
+                        )
+                    }
+                    BridgePollingService.startIfNeeded(context)
+                }
+                else -> {
+                    // Chat pribadi relay WebView: antre, app yang
+                    // melanjutkan saat dibuka (tidak bisa dari latar).
+                    OutboxStore.enqueue(context, "realtime", group.id, group.name, clean, emptyList())
+                }
+            }
+            true
+        }.getOrElse { error ->
+            RelayLog.add(
+                "BUBBLE",
+                "balas bubble gagal: ${error.message ?: error.javaClass.simpleName}"
+            )
+            val kind = if (group.transportMode == "bridge" ||
+                group.privateAccountId?.startsWith("bridge:") == true
+            ) {
+                "bridge"
+            } else {
+                "realtime"
+            }
+            OutboxStore.enqueue(context, kind, group.id, group.name, clean, emptyList())
+            false
+        }
+    }
+
+    private suspend fun sendBridge(
+        context: Context,
+        group: LocalGroup,
+        text: String,
+        settings: BridgeSettings
+    ) {
+        BridgeSyncLock.mutex.withLock {
+            val cursor = BridgeSettingsStore.cursor(context, group.id)
+            val result = MuseTalkBridgeClient.sync(
+                settings = settings,
+                cursor = cursor,
+                outgoingText = text
+            )
+            BridgeSettingsStore.saveCursor(context, group.id, result.cursor)
+        }
+        BridgePollingService.startIfNeeded(context)
+    }
+}
+
+/** Terima teks RemoteInput, kirim, lalu perbarui notifikasi grup
+ *  (wajib sesudah RemoteInput supaya spinner berhenti; bubble
+ *  tetap tampil dengan pesan sendiri di riwayat). */
+class BubbleReplyReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != BubbleChat.ACTION_REPLY) return
+        val groupId = intent.getStringExtra(MuseNotificationHelper.EXTRA_GROUP_ID) ?: return
+        val groupName = intent.getStringExtra(BubbleChat.EXTRA_GROUP_NAME) ?: "Grup"
+        val text = RemoteInput.getResultsFromIntent(intent)
+            ?.getCharSequence(BubbleChat.KEY_REPLY_TEXT)?.toString()?.trim()
+        if (text.isNullOrBlank()) return
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val group = GroupRepository(context).loadGroups()
+                    .firstOrNull { it.id == groupId }
+                if (group != null) {
+                    BubbleReplySender.send(context, group, text)
+                }
+                withContext(Dispatchers.Main) {
+                    MuseNotificationHelper.showOwnBubbleReply(
+                        context, groupId, group?.name ?: groupName, text
+                    )
+                }
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+}
+
+/**
+ * Chat mini di dalam bubble (allowEmbedded). Menampilkan pesan
+ * grup terakhir dari data lokal + kolom balas; kirim lewat jalur
+ * yang sama dengan RemoteInput. Permukaan solid, tanpa glass.
+ */
+class BubbleActivity : ComponentActivity() {
+
+    private var groupIdState = mutableStateOf<String?>(null)
+    private var groupNameState = mutableStateOf("Grup")
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        readIntent(intent)
+        setContent {
+            val groupId by groupIdState
+            val groupName by groupNameState
+            BubbleChatScreen(
+                groupId = groupId,
+                groupName = groupName,
+                onOpenApp = { openFullApp(groupId) }
+            )
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        readIntent(intent)
+    }
+
+    private fun readIntent(intent: Intent?) {
+        groupIdState.value =
+            intent?.getStringExtra(MuseNotificationHelper.EXTRA_GROUP_ID)
+        groupNameState.value =
+            intent?.getStringExtra(BubbleChat.EXTRA_GROUP_NAME) ?: "Grup"
+    }
+
+    private fun openFullApp(groupId: String?) {
+        val intent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            if (groupId != null) {
+                data = Uri.parse("musemulti://group/$groupId")
+                putExtra(MuseNotificationHelper.EXTRA_GROUP_ID, groupId)
+            }
+        }
+        startActivity(intent)
+        finish()
+    }
+}
+
+private val BubbleBg = Color(0xFF171423)
+private val BubblePanel = Color(0xFF211C33)
+private val BubbleAccent = Color(0xFFB7A6FF)
+private val BubbleText = Color(0xFFECE9F7)
+private val BubbleMuted = Color(0xFFA79FC4)
+
+@Composable
+private fun BubbleChatScreen(
+    groupId: String?,
+    groupName: String,
+    onOpenApp: () -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var messages by remember(groupId) { mutableStateOf<List<LocalGroupMessage>>(emptyList()) }
+    var draft by remember(groupId) { mutableStateOf("") }
+    var sending by remember(groupId) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+
+    fun reload() {
+        if (groupId == null) return
+        messages = GroupRepository(context).loadMessages()
+            .filter { it.groupId == groupId }
+            .takeLast(50)
+    }
+
+    LaunchedEffect(groupId) {
+        reload()
+        // Pesan baru dari service polling tampil tanpa tutup bubble.
+        while (true) {
+            delay(3_000L)
+            reload()
+        }
+    }
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) {
+            listState.animateScrollToItem(messages.lastIndex)
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(BubbleBg)
+            .padding(12.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                groupName,
+                color = BubbleText,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Button(
+                onClick = onOpenApp,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = BubblePanel,
+                    contentColor = BubbleAccent
+                ),
+                shape = RoundedCornerShape(999.dp)
+            ) {
+                Text("Buka Youai", fontSize = 13.sp)
+            }
+        }
+
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (messages.isEmpty()) {
+                item {
+                    Text(
+                        "Belum ada pesan di grup ini.",
+                        color = BubbleMuted,
+                        fontSize = 14.sp
+                    )
+                }
+            }
+            items(messages, key = { it.id }) { message ->
+                val own = message.senderId == "user" || message.senderLabel == "Kamu"
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = if (own) Alignment.CenterEnd else Alignment.CenterStart
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .widthIn(max = 280.dp)
+                            .background(
+                                if (own) BubbleAccent else BubblePanel,
+                                RoundedCornerShape(16.dp)
+                            )
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        if (!own) {
+                            Text(
+                                message.senderLabel,
+                                color = BubbleAccent,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Text(
+                            BridgeQuote.displayText(message.text)
+                                .ifBlank { "[lampiran]" },
+                            color = if (own) BubbleBg else BubbleText,
+                            fontSize = 14.sp
+                        )
+                    }
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                modifier = Modifier.weight(1f),
+                placeholder = { Text("Balas…", color = BubbleMuted) },
+                shape = RoundedCornerShape(999.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = BubbleText,
+                    unfocusedTextColor = BubbleText,
+                    focusedBorderColor = BubbleAccent,
+                    unfocusedBorderColor = BubblePanel,
+                    focusedContainerColor = BubblePanel,
+                    unfocusedContainerColor = BubblePanel,
+                    cursorColor = BubbleAccent
+                ),
+                maxLines = 3
+            )
+            Button(
+                onClick = {
+                    val text = draft.trim()
+                    if (text.isBlank() || groupId == null || sending) return@Button
+                    sending = true
+                    draft = ""
+                    scope.launch {
+                        val group = withContext(Dispatchers.IO) {
+                            GroupRepository(context).loadGroups()
+                                .firstOrNull { it.id == groupId }
+                        }
+                        if (group != null) {
+                            withContext(Dispatchers.IO) {
+                                BubbleReplySender.send(context, group, text)
+                            }
+                        }
+                        reload()
+                        sending = false
+                    }
+                },
+                enabled = !sending,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = BubbleAccent,
+                    contentColor = BubbleBg
+                ),
+                shape = RoundedCornerShape(999.dp)
+            ) {
+                Text(if (sending) "…" else "Kirim", fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}

@@ -47,6 +47,19 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
+        <!-- v0.1.31 (Bos): chat mini di dalam bubble per grup
+             (Bubble API resmi Android 11+, pola Messenger). -->
+        <activity
+            android:name=".BubbleActivity"
+            android:allowEmbedded="true"
+            android:documentLaunchMode="always"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:resizeableActivity="true"
+            android:windowSoftInputMode="adjustResize" />
+        <receiver
+            android:name=".BubbleReplyReceiver"
+            android:exported="false" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

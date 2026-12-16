@@ -64,6 +64,7 @@ object MuseNotificationHelper {
         val ringArgb = ringByLabel[sender.lowercase()] ?: android.graphics.Color.parseColor("#2DD4BF")
         return Person.Builder()
             .setName(sender)
+            .setImportant(true)
             .setIcon(IconCompat.createWithBitmap(avatarBitmap(context, ringArgb)))
             .build()
     }
@@ -262,6 +263,24 @@ object MuseNotificationHelper {
         showStopAction = false
     )
 
+    /**
+     * v0.1.31 (Bos): sesudah balas cepat RemoteInput dari bubble,
+     * notifikasi grup diperbarui dengan pesan sendiri (spinner
+     * berhenti, bubble tetap tampil pola Messenger).
+     */
+    fun showOwnBubbleReply(
+        context: Context,
+        groupId: String,
+        groupName: String,
+        text: String
+    ) = showGroupMessages(
+        context = context,
+        groupId = groupId,
+        groupName = groupName,
+        messages = listOf("Kamu" to text),
+        showStopAction = false
+    )
+
     private fun showGroupMessages(
         context: Context,
         groupId: String,
@@ -320,6 +339,12 @@ object MuseNotificationHelper {
         )
 
         val lastSender = history.lastOrNull()?.sender
+        // v0.1.31 (Bos): bubble chat per grup pola Messenger —
+        // shortcut percakapan long-lived + BubbleMetadata +
+        // RemoteInput balas cepat. Syarat Bubble API wajib semua;
+        // di bawah Android 11 / bubble dimatikan user, notifikasi
+        // ini tetap tampil biasa.
+        BubbleChat.pushShortcut(context, groupId, groupName)
         val notification = NotificationCompat.Builder(context, CHANNEL_MESSAGES)
             .setSmallIcon(R.drawable.ic_stat_elixir)
             .apply {
@@ -338,7 +363,15 @@ object MuseNotificationHelper {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .setContentIntent(openPending)
+            .setShortcutId(BubbleChat.shortcutId(groupId))
             .apply {
+                if (lastSender != null) {
+                    addPerson(senderPerson(context, lastSender, ringByLabel))
+                }
+                BubbleChat.bubbleMetadata(context, groupId, groupName)?.let { bubble ->
+                    setBubbleMetadata(bubble)
+                }
+                addAction(BubbleChat.replyAction(context, groupId, groupName))
                 if (showStopAction) addAction(0, "Berhenti", stopPending)
             }
             .build()
