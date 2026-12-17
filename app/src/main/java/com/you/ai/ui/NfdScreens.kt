@@ -1069,6 +1069,9 @@ private fun PengaturanPage(
     var autoApproveLevel by remember {
         mutableStateOf(com.you.ai.AutoApproveStore.level(context))
     }
+    var bubbleSize by remember {
+        mutableStateOf(com.you.ai.BubbleChat.bubbleSize(context))
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1203,10 +1206,37 @@ private fun PengaturanPage(
                 // v0.1.52 (Bos): tombol izin di Pengaturan dihapus —
                 // izin bubble/baterai/autostart keluar pas pertama
                 // kali instal/buka saja. Tes Bubble tetap.
+                // v0.1.69 (Bos): ukuran bubble balik v0.1.48 —
+                // Kecil/Sedang/Besar, tanpa resize panel.
                 Text(
-                    text = "Ukuran panel: seret panah pojok bawah kanan panel",
-                    fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft,
-                    modifier = Modifier.padding(top = 6.dp),
+                    text = "Ukuran bubble",
+                    fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.5.sp, color = p.ink,
+                    modifier = Modifier.padding(top = 10.dp),
+                )
+                SettingRadioRow(
+                    label = "Kecil",
+                    selected = bubbleSize == "kecil",
+                    onClick = {
+                        bubbleSize = "kecil"
+                        com.you.ai.BubbleChat.setBubbleSize(context, "kecil")
+                    },
+                )
+                SettingRadioRow(
+                    label = "Sedang",
+                    selected = bubbleSize == "sedang",
+                    onClick = {
+                        bubbleSize = "sedang"
+                        com.you.ai.BubbleChat.setBubbleSize(context, "sedang")
+                    },
+                )
+                SettingRadioRow(
+                    label = "Besar",
+                    selected = bubbleSize == "besar",
+                    onClick = {
+                        bubbleSize = "besar"
+                        com.you.ai.BubbleChat.setBubbleSize(context, "besar")
+                    },
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 WideButton(text = "Tes Bubble", primary = false, withBg = true, onClick = {

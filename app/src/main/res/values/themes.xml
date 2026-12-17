@@ -15,13 +15,11 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
     </style>
-    <!-- v0.1.49 (Bos): jendela bubble transparan, panel chat
-         di dalamnya yang di-resize langsung seret tepi
-         atas/bawah kayak jendela sistem. -->
+    <!-- v0.1.69 (Bos): tema bubble balik v0.1.48 — jendela
+         opak, panel mengisi jendela persis. -->
     <style name="Theme.Bubble" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@android:color/transparent</item>
-        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">#171423</item>
+        <item name="android:windowIsTranslucent">false</item>
         <item name="android:windowShowWallpaper">false</item>
-        <item name="android:windowNoTitle">true</item>
     </style>
 </resources>
