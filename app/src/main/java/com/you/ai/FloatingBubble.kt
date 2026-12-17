@@ -30,13 +30,14 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import kotlin.math.roundToInt
 
 /**
- * v0.1.43 (Bos): floating cuma panel/layar chat bubble yang
- * sudah jalan (v0.1.42) — ikon bubble sistem + notifikasi
- * tetap, chat masuk tetap. Panel melayang bebas seperti
- * freeform: seret posisi, resize pojok atas-kanan/bawah-kiri
- * panah doang, ukuran+posisi tersimpan. Klik ikon bubble
- * sistem toggle panel (BubbleActivity). Izin overlay mati ->
- * bubble sistem penuh seperti v0.1.42.
+ * v0.1.45 (Bos): satu layout, nyatu sama bubble pertama —
+ * ikon bubble + panel floating satu service overlay ini,
+ * floating cuma resize panel. Tanpa BubbleMetadata sistem
+ * saat izin nyala, jadi tidak ada jendela kedua kosong
+ * abu-abu bergantian (video Bos v0.1.44). Klik ikon toggle
+ * panel, seret ikon pindah, resize pojok atas-kanan/
+ * bawah-kiri panah doang, ukuran+posisi tersimpan. Izin
+ * overlay mati -> bubble sistem penuh seperti v0.1.42.
  */
 object FloatingBubble {
     const val EXTRA_TOGGLE = "extra_floating_toggle"
@@ -89,8 +90,10 @@ class FloatingBubbleService : Service(), LifecycleOwner,
     private var windowManager: WindowManager? = null
     private var composeView: ComposeView? = null
     private var params: WindowManager.LayoutParams? = null
-    // v0.1.43 (Bos): tidak ada ikon melayang kedua — ikonnya
-    // ikon bubble sistem; klik ikon itu toggle panel ini.
+    // v0.1.45 (Bos): ikon bubble overlay milik service ini —
+    // satu layout sama panel, klik ikon toggle panel.
+    private var iconView: android.widget.ImageView? = null
+    private var iconParams: WindowManager.LayoutParams? = null
     private var windowOpen = true
     private val groupIdState = mutableStateOf<String?>(null)
     private val groupNameState = mutableStateOf("Grup")
@@ -189,6 +192,99 @@ class FloatingBubbleService : Service(), LifecycleOwner,
         composeView = view
         runCatching { wm.addView(view, lp) }
             .onFailure { stopSelf() }
+        attachIcon(wm)
+    }
+
+    /**
+     * Ikon bubble melayang (gambar robot Bos, lingkaran):
+     * tap toggle panel, seret pindah posisi (tersimpan).
+     */
+    private fun attachIcon(wm: WindowManager) {
+        if (iconView != null) return
+        val metrics = resources.displayMetrics
+        val size = (56 * metrics.density).roundToInt()
+        val p = prefs()
+        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else {
+            @Suppress("DEPRECATION")
+            WindowManager.LayoutParams.TYPE_PHONE
+        }
+        val lp = WindowManager.LayoutParams(
+            size, size, type,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = p.getInt("icon_x", metrics.widthPixels - size)
+                .coerceIn(0, maxOf(0, metrics.widthPixels - size))
+            y = p.getInt("icon_y", metrics.heightPixels / 3)
+                .coerceIn(0, maxOf(0, metrics.heightPixels - size))
+        }
+        iconParams = lp
+        val icon = android.widget.ImageView(this).apply {
+            setImageResource(R.drawable.ic_bubble_robot)
+            scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+            // Potong lingkaran, jangan kotak.
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(
+                    view: View,
+                    outline: android.graphics.Outline
+                ) {
+                    outline.setOval(0, 0, view.width, view.height)
+                }
+            }
+            clipToOutline = true
+            var downRawX = 0f
+            var downRawY = 0f
+            var startX = 0
+            var startY = 0
+            var moved = false
+            setOnTouchListener { _, event ->
+                when (event.actionMasked) {
+                    android.view.MotionEvent.ACTION_DOWN -> {
+                        downRawX = event.rawX
+                        downRawY = event.rawY
+                        startX = lp.x
+                        startY = lp.y
+                        moved = false
+                        true
+                    }
+                    android.view.MotionEvent.ACTION_MOVE -> {
+                        val dx = event.rawX - downRawX
+                        val dy = event.rawY - downRawY
+                        if (kotlin.math.abs(dx) > 12 ||
+                            kotlin.math.abs(dy) > 12
+                        ) moved = true
+                        if (moved) {
+                            lp.x = (startX + dx.roundToInt()).coerceIn(
+                                0, maxOf(0, metrics.widthPixels - size)
+                            )
+                            lp.y = (startY + dy.roundToInt()).coerceIn(
+                                0, maxOf(0, metrics.heightPixels - size)
+                            )
+                            runCatching { wm.updateViewLayout(this, lp) }
+                        }
+                        true
+                    }
+                    android.view.MotionEvent.ACTION_UP -> {
+                        if (moved) {
+                            prefs().edit()
+                                .putInt("icon_x", lp.x)
+                                .putInt("icon_y", lp.y)
+                                .apply()
+                        } else {
+                            setWindowOpen(!windowOpen)
+                        }
+                        true
+                    }
+                    else -> false
+                }
+            }
+        }
+        iconView = icon
+        runCatching { wm.addView(icon, lp) }
     }
 
     private fun setWindowOpen(open: Boolean) {
@@ -274,6 +370,10 @@ class FloatingBubbleService : Service(), LifecycleOwner,
             runCatching { windowManager?.removeView(view) }
         }
         composeView = null
+        iconView?.let { view ->
+            runCatching { windowManager?.removeView(view) }
+        }
+        iconView = null
         viewModelStore.clear()
         super.onDestroy()
     }

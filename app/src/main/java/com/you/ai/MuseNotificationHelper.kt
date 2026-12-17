@@ -455,18 +455,21 @@ object MuseNotificationHelper {
                 if (lastSender != null) {
                     addPerson(senderPerson(context, lastSender, ringByLabel))
                 }
-                // v0.1.43 (Bos): ikon bubble sistem + notifikasi
-                // tetap seperti v0.1.42 yang jalan; floating cuma
-                // panel/layar chatnya. Izin overlay nyala -> panel
-                // floating yang tampil, bubble sistem tidak
-                // auto-expand (klik ikonnya toggle panel floating
-                // lewat BubbleActivity). Izin mati -> bubble sistem
-                // penuh seperti v0.1.42.
-                BubbleChat.bubbleMetadata(
-                    context, groupId, groupName,
-                    autoExpandBubble && !FloatingBubble.canDraw(context)
-                )?.let { bubble ->
-                    setBubbleMetadata(bubble)
+                // v0.1.45 (Bos): satu layout saja. Izin floating
+                // nyala -> TANPA BubbleMetadata: jendela bubble
+                // sistem tidak pernah dibuat, jadi tidak ada
+                // layout kedua kosong abu-abu bergantian dengan
+                // panel floating (video Bos v0.1.44). Ikon +
+                // panel satu service overlay, floating cuma
+                // resize panel. Izin mati -> bubble sistem penuh
+                // seperti v0.1.42 yang jalan.
+                if (!FloatingBubble.canDraw(context)) {
+                    BubbleChat.bubbleMetadata(
+                        context, groupId, groupName,
+                        autoExpandBubble
+                    )?.let { bubble ->
+                        setBubbleMetadata(bubble)
+                    }
                 }
                 addAction(BubbleChat.replyAction(context, groupId, groupName))
                 if (showStopAction) addAction(0, "Berhenti", stopPending)

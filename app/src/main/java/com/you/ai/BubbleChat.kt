@@ -420,18 +420,16 @@ class BubbleActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         readIntent(intent)
-        // v0.1.43 (Bos): floating cuma panelnya — klik ikon
-        // bubble sistem toggle panel floating, panel sistem
-        // tidak ditampilkan. Izin overlay mati -> panel bubble
-        // sistem seperti v0.1.42.
+        // v0.1.45 (Bos): satu layout — izin floating nyala,
+        // ikon+panel urusan overlay, activity ini cuma sisa
+        // bubble sistem lama sebelum update. Toggle panel
+        // lalu posting ulang notifikasi TANPA BubbleMetadata
+        // supaya jendela bubble sistem kosong abu-abu dibuang
+        // sistem, tidak bergantian sama panel floating.
+        // Izin mati -> panel bubble sistem seperti v0.1.42.
         val gid = groupIdState.value
         if (gid != null && FloatingBubble.canDraw(this)) {
             FloatingBubble.toggle(this, gid, groupNameState.value)
-            // v0.1.44 (Bos): finish() di sini bikin sistem
-            // membuang ikon bubble (ngilang sesudah diklik).
-            // Posting ulang notifikasi grup sesudah activity
-            // selesai supaya ikon balik melayang — klik lagi
-            // buat nutup panel floating.
             val appContext = applicationContext
             val name = groupNameState.value
             android.os.Handler(android.os.Looper.getMainLooper())
