@@ -67,9 +67,7 @@ import com.you.ai.ui.LocalGroup
 import com.you.ai.ui.AgentStore
 import com.you.ai.ui.LocalGroupMessage
 import com.you.ai.ui.GroupCard
-import com.you.ai.ui.CreateGroupDialog
 import com.you.ai.ui.GridDock
-import com.you.ai.ui.NfdChip
 import com.you.ai.ui.NfdGroupChat
 import com.you.ai.ui.NfdTheme
 import kotlinx.coroutines.CoroutineScope
@@ -537,7 +535,6 @@ fun BubbleChatScreen(
     // preview pesan, waktu, badge belum-dibaca).
     var listGroups by remember { mutableStateOf<List<LocalGroup>>(emptyList()) }
     var listMessages by remember { mutableStateOf<List<LocalGroupMessage>>(emptyList()) }
-    var showCreateGroup by remember { mutableStateOf(false) }
     val tampilanPrefs = remember {
         context.getSharedPreferences("elixir_tampilan", Context.MODE_PRIVATE)
     }
@@ -911,8 +908,8 @@ fun BubbleChatScreen(
         if (showList) {
             // v0.1.53 (Bos screenshot daftar GRUP app: masuknya
             // sini ajh, tampilan sama persis) — daftar GRUP saja
-            // seperti halaman GRUP di app: chip + Buat grup,
-            // dock grid 1/2/3 (pilihan sama dengan app), kartu
+            // seperti halaman GRUP di app: dock grid 1/2/3
+            // (pilihan sama dengan app), kartu
             // GroupCard yang sama (PP, nama, preview pesan
             // terakhir, jam, badge), urutan pin lalu pesan
             // terakhir terbaru. Composer tidak tampil di daftar.
@@ -921,8 +918,9 @@ fun BubbleChatScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                NfdChip(text = "+ Buat grup", on = false,
-                    onClick = { showCreateGroup = true })
+                // v0.1.54 (Bos screenshot kotak merah + Buat
+                // grup di panel bubble): tombol Buat grup di
+                // panel bubble dihapus, buat grup di app saja.
                 Spacer(modifier = Modifier.weight(1f))
                 GridDock(
                     gridCols = gridCols,
@@ -991,24 +989,6 @@ fun BubbleChatScreen(
                         }
                     }
                 }
-            }
-            if (showCreateGroup) {
-                CreateGroupDialog(
-                    accounts = bubbleAccounts,
-                    onDismiss = { showCreateGroup = false },
-                    onCreate = { name, memberIds ->
-                        showCreateGroup = false
-                        val repo = GroupRepository(context)
-                        val group = LocalGroup(
-                            id = repo.newGroupId(),
-                            name = name.trim(),
-                            memberIds = memberIds,
-                            createdAtEpochMs = System.currentTimeMillis()
-                        )
-                        repo.saveGroups(repo.loadGroups() + group)
-                        reload()
-                    }
-                )
             }
         } else LazyColumn(
             state = listState,
