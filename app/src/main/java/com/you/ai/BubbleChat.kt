@@ -43,6 +43,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -486,6 +489,10 @@ fun BubbleChatScreen(
     var showList by remember(groupId) { mutableStateOf(false) }
     var messages by remember(currentGroupId) { mutableStateOf<List<LocalGroupMessage>>(emptyList()) }
     var draft by remember(currentGroupId) { mutableStateOf("") }
+    // v0.1.41 (Bos): fokus input Balas awet — pesan baru masuk
+    // (reload 3 detik) tidak boleh bikin keyboard/fokus hilang.
+    val replyFocus = remember { FocusRequester() }
+    var replyFocused by remember { mutableStateOf(false) }
     var sending by remember(currentGroupId) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
@@ -509,6 +516,8 @@ fun BubbleChatScreen(
         if (messages.isNotEmpty()) {
             listState.animateScrollToItem(messages.lastIndex)
         }
+        // Kembalikan fokus ke Balas kalau tadi sedang ngetik.
+        if (replyFocused) runCatching { replyFocus.requestFocus() }
     }
 
     // v0.1.35 (Bos): tekan lama pojok atas-kanan / bawah-kiri
@@ -719,7 +728,9 @@ fun BubbleChatScreen(
             OutlinedTextField(
                 value = draft,
                 onValueChange = { draft = it },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.weight(1f)
+                    .focusRequester(replyFocus)
+                    .onFocusChanged { replyFocused = it.isFocused },
                 placeholder = { Text("Balas...", color = BubbleMuted) },
                 shape = RoundedCornerShape(999.dp),
                 colors = OutlinedTextFieldDefaults.colors(
