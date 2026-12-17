@@ -461,13 +461,13 @@ object MuseNotificationHelper {
                 groups.firstOrNull { it.id == latest?.groupId }
             }.getOrNull()
             ?: groups.firstOrNull()
-        showGroupMessages(
-            context = context,
-            groupId = group?.id ?: "tes-bubble",
-            groupName = group?.name ?: "Tes Bubble",
-            messages = listOf("NFD" to "Tes bubble YouAi — kalau lingkaran melayang muncul, bubble jalan Bos"),
-            showStopAction = false,
-            autoExpandBubble = true
+        // v0.1.59 (Bos coba pakai Orbis): Tes Bubble membuka
+        // ikon+panel overlay Orbis (resize 1 panah pojok),
+        // bukan bubble sistem. Izin overlay diminta pertama.
+        OrbisOverlayService.start(
+            context,
+            groupId = group?.id,
+            groupName = group?.name ?: "Grup"
         )
     }
 

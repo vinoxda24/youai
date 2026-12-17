@@ -1204,7 +1204,7 @@ private fun PengaturanPage(
                 // izin bubble/baterai/autostart keluar pas pertama
                 // kali instal/buka saja. Tes Bubble tetap.
                 Text(
-                    text = "Ukuran panel: seret tepi atas/bawah panel chat",
+                    text = "Ukuran panel: seret panah pojok bawah kanan panel",
                     fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft,
                     modifier = Modifier.padding(top = 6.dp),
                 )
