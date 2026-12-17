@@ -36,6 +36,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -1069,8 +1070,8 @@ private fun PengaturanPage(
     var autoApproveLevel by remember {
         mutableStateOf(com.you.ai.AutoApproveStore.level(context))
     }
-    var bubbleSize by remember {
-        mutableStateOf(com.you.ai.BubbleChat.bubbleSize(context))
+    var bubbleSizePercent by remember {
+        mutableStateOf(com.you.ai.BubbleChat.bubbleSizePercent(context))
     }
     Column(
         modifier = Modifier
@@ -1206,37 +1207,39 @@ private fun PengaturanPage(
                 // v0.1.52 (Bos): tombol izin di Pengaturan dihapus —
                 // izin bubble/baterai/autostart keluar pas pertama
                 // kali instal/buka saja. Tes Bubble tetap.
-                // v0.1.69 (Bos): ukuran bubble balik v0.1.48 —
-                // Kecil/Sedang/Besar, tanpa resize panel.
-                Text(
-                    text = "Ukuran bubble",
-                    fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.5.sp, color = p.ink,
-                    modifier = Modifier.padding(top = 10.dp),
-                )
-                SettingRadioRow(
-                    label = "Kecil",
-                    selected = bubbleSize == "kecil",
-                    onClick = {
-                        bubbleSize = "kecil"
-                        com.you.ai.BubbleChat.setBubbleSize(context, "kecil")
+                // v0.1.71 (Bos: bikin slide saja): ukuran bubble
+                // slider persen layar, ganti Kecil/Sedang/Besar.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Ukuran bubble",
+                        fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.5.sp, color = p.ink,
+                    )
+                    Text(
+                        text = "$bubbleSizePercent%",
+                        fontFamily = NeueEinstellung, fontSize = 13.sp, color = p.gold,
+                    )
+                }
+                Slider(
+                    value = bubbleSizePercent.toFloat(),
+                    onValueChange = { value ->
+                        bubbleSizePercent = kotlin.math.round(value).toInt()
+                        com.you.ai.BubbleChat.setBubbleSizePercent(
+                            context, bubbleSizePercent
+                        )
                     },
-                )
-                SettingRadioRow(
-                    label = "Sedang",
-                    selected = bubbleSize == "sedang",
-                    onClick = {
-                        bubbleSize = "sedang"
-                        com.you.ai.BubbleChat.setBubbleSize(context, "sedang")
-                    },
-                )
-                SettingRadioRow(
-                    label = "Besar",
-                    selected = bubbleSize == "besar",
-                    onClick = {
-                        bubbleSize = "besar"
-                        com.you.ai.BubbleChat.setBubbleSize(context, "besar")
-                    },
+                    valueRange = 50f..100f,
+                    colors = androidx.compose.material3.SliderDefaults.colors(
+                        thumbColor = p.gold2,
+                        activeTrackColor = p.gold2,
+                        inactiveTrackColor = p.track,
+                    ),
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 WideButton(text = "Tes Bubble", primary = false, withBg = true, onClick = {

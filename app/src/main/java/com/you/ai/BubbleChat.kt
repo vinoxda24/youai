@@ -119,31 +119,35 @@ object BubbleChat {
     }.getOrDefault(900)
 
     /**
-     * v0.1.69 (Bos gas edit v0.1.48): panel balik awal
-     * v0.1.48 — tanpa resize panel, tinggi jendela bubble
-     * dari setting Kecil/Sedang/Besar saja (desiredHeight).
-     * Besar = maksimal ukuran sistem saja (tinggi layar).
+     * v0.1.71 (Bos: ukuran bubble bikin slide saja): tinggi
+     * jendela bubble dari slider persen layar (desiredHeight),
+     * menggantikan pilihan Kecil/Sedang/Besar v0.1.69.
      * Panel mengisi jendela persis, tidak ada kosong bawah.
      */
-    fun bubbleHeightDp(context: Context): Int {
-        val screenDp = screenHeightDp(context)
-        return when (bubbleSize(context)) {
-            "kecil" -> (screenDp * 0.55f).toInt()
-            "besar" -> screenDp
-            else -> (screenDp * 0.78f).toInt()
-        }
-    }
+    fun bubbleHeightDp(context: Context): Int =
+        (screenHeightDp(context) * bubbleSizePercent(context) / 100f).toInt()
 
-    fun bubbleSize(context: Context): String =
+    /** Persen tinggi layar 50–100; pilihan lama dimigrasi. */
+    fun bubbleSizePercent(context: Context): Int =
+        runCatching {
+            val prefs = context.getSharedPreferences(
+                "youai_bubble", Context.MODE_PRIVATE
+            )
+            if (prefs.contains("bubble_size_percent")) {
+                prefs.getInt("bubble_size_percent", 78)
+            } else when (prefs.getString("bubble_size", "sedang")) {
+                "kecil" -> 55
+                "besar" -> 100
+                else -> 78
+            }.coerceIn(50, 100)
+        }.getOrDefault(78)
+
+    fun setBubbleSizePercent(context: Context, percent: Int) {
         runCatching {
             context.getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
-                .getString("bubble_size", "sedang") ?: "sedang"
-        }.getOrDefault("sedang")
-
-    fun setBubbleSize(context: Context, size: String) {
-        runCatching {
-            context.getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
-                .edit().putString("bubble_size", size)
+                .edit()
+                .putInt("bubble_size_percent", percent.coerceIn(50, 100))
+                .remove("bubble_size")
                 // Bersihkan sisa ukuran custom resize lama.
                 .remove("bubble_height_dp_v2")
                 .remove("bubble_height_dp_v3")
@@ -599,8 +603,8 @@ fun BubbleChatScreen(
     }
 
     // v0.1.69 (Bos): panel awal v0.1.48 — panel mengisi
-    // jendela bubble persis (tinggi dari setting
-    // Kecil/Sedang/Besar), tanpa resize, tanpa area
+    // jendela bubble persis (tinggi dari slider ukuran
+    // v0.1.71), tanpa resize, tanpa area
     // kosong/tembus di bawah panel.
     Box(
         modifier = Modifier
