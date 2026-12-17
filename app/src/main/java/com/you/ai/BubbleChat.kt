@@ -169,7 +169,40 @@ object BubbleChat {
      * lingkaran, luar lingkaran transparan, tanpa kotak putih.
      * Adaptive bitmap supaya sistem tidak menaruhnya di bg putih.
      */
-    fun bubbleIcon(context: Context): IconCompat {
+    fun bubbleIcon(
+        context: Context,
+        groupId: String? = null,
+        groupName: String? = null
+    ): IconCompat {
+        // v0.1.77 (Bos): ikon bubble sistem pakai foto yang
+        // sama dengan panel/app (resolver ProfilePhotoStore),
+        // bukan robot statis terus. Gagal baca foto -> robot.
+        val photoUri = ProfilePhotoStore.resolveAvatarUri(
+            context,
+            label = groupName.orEmpty(),
+            photoKey = groupId?.let { "grup-$it" }
+        )
+        val photoBitmap = photoUri?.let { uriString ->
+            runCatching {
+                val raw = when {
+                    uriString.startsWith("content://") ||
+                        uriString.startsWith("file://") ->
+                        context.contentResolver
+                            .openInputStream(Uri.parse(uriString))
+                            ?.use { android.graphics.BitmapFactory.decodeStream(it) }
+                    uriString.startsWith("/") ->
+                        android.graphics.BitmapFactory.decodeFile(uriString)
+                    else -> null
+                } ?: return@runCatching null
+                val side = minOf(raw.width, raw.height)
+                android.graphics.Bitmap.createBitmap(
+                    raw, (raw.width - side) / 2, (raw.height - side) / 2, side, side
+                )
+            }.getOrNull()
+        }
+        if (photoBitmap != null) {
+            return IconCompat.createWithAdaptiveBitmap(photoBitmap)
+        }
         val bitmap = android.graphics.BitmapFactory.decodeResource(
             context.resources, R.drawable.ic_bubble_robot
         )
@@ -208,7 +241,7 @@ object BubbleChat {
             val shortcut = ShortcutInfoCompat.Builder(context, shortcutId(groupId))
                 .setShortLabel(groupName.ifBlank { "Grup" })
                 .setLongLabel(groupName.ifBlank { "Grup Youai" })
-                .setIcon(bubbleIcon(context))
+                .setIcon(bubbleIcon(context, groupId, groupName))
                 .setIntent(bubbleIntent(context, groupId, groupName))
                 .setLongLived(true)
                 // v0.1.33: shortcut percakapan wajib Person, tanpa
@@ -217,7 +250,7 @@ object BubbleChat {
                     androidx.core.app.Person.Builder()
                         .setName(groupName.ifBlank { "Grup" })
                         .setKey(shortcutId(groupId))
-                        .setIcon(bubbleIcon(context))
+                        .setIcon(bubbleIcon(context, groupId, groupName))
                         .build()
                 )
                 .setCategories(setOf("android.shortcut.conversation"))
@@ -253,7 +286,7 @@ object BubbleChat {
         )
         return NotificationCompat.BubbleMetadata.Builder(
             pending,
-            bubbleIcon(context)
+            bubbleIcon(context, groupId, groupName)
         )
             .setDesiredHeight(bubbleHeightDp(context))
             .setAutoExpandBubble(autoExpand)
@@ -1130,10 +1163,10 @@ fun BubbleChatScreen(
     Box(
         modifier = Modifier
             .align(Alignment.BottomEnd)
-            .padding(6.dp)
-            .size(38.dp)
+            .padding(end = 6.dp, bottom = 84.dp)
+            .size(34.dp)
             .clip(androidx.compose.foundation.shape.CircleShape)
-            .background(BubblePanel, androidx.compose.foundation.shape.CircleShape)
+            .background(BubblePanel.copy(alpha = 0.65f), androidx.compose.foundation.shape.CircleShape)
             .border(1.dp, BubbleAccent, androidx.compose.foundation.shape.CircleShape)
             .pointerInput(Unit) {
                 // Ketuk dua kali handle: panel balik penuh.
