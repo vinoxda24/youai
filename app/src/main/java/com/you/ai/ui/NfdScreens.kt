@@ -1069,9 +1069,6 @@ private fun PengaturanPage(
     var autoApproveLevel by remember {
         mutableStateOf(com.you.ai.AutoApproveStore.level(context))
     }
-    var bubbleSize by remember {
-        mutableStateOf(com.you.ai.BubbleChat.bubbleSize(context))
-    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1203,36 +1200,13 @@ private fun PengaturanPage(
                     text = com.you.ai.MuseNotificationHelper.bubbleStatus(context),
                     fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft,
                 )
-                // v0.1.34 (Bos): ukuran jendela bubble Kecil/Sedang/Besar.
+                // v0.1.52 (Bos): tombol izin di Pengaturan dihapus —
+                // izin bubble/baterai/autostart keluar pas pertama
+                // kali instal/buka saja. Tes Bubble tetap.
                 Text(
-                    text = "Ukuran awal bubble (resize seret tepi atas/bawah panel)",
-                    fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.5.sp, color = p.ink,
-                    modifier = Modifier.padding(top = 10.dp),
-                )
-                SettingRadioRow(
-                    label = "Kecil",
-                    selected = bubbleSize == "kecil",
-                    onClick = {
-                        bubbleSize = "kecil"
-                        com.you.ai.BubbleChat.setBubbleSize(context, "kecil")
-                    },
-                )
-                SettingRadioRow(
-                    label = "Sedang",
-                    selected = bubbleSize == "sedang",
-                    onClick = {
-                        bubbleSize = "sedang"
-                        com.you.ai.BubbleChat.setBubbleSize(context, "sedang")
-                    },
-                )
-                SettingRadioRow(
-                    label = "Besar",
-                    selected = bubbleSize == "besar",
-                    onClick = {
-                        bubbleSize = "besar"
-                        com.you.ai.BubbleChat.setBubbleSize(context, "besar")
-                    },
+                    text = "Ukuran panel: seret tepi atas/bawah panel chat",
+                    fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft,
+                    modifier = Modifier.padding(top = 6.dp),
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 WideButton(text = "Tes Bubble", primary = false, withBg = true, onClick = {
@@ -1653,7 +1627,7 @@ private fun GridGlyph(cols: Int, tint: Color) {
 
 /** Dock setting grid 1/2/3 (pil kaca ikon saja). */
 @Composable
-private fun GridDock(gridCols: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier, cellWidth: androidx.compose.ui.unit.Dp = 36.dp) {
+fun GridDock(gridCols: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier, cellWidth: androidx.compose.ui.unit.Dp = 36.dp) {
     val p = NfdColors
     Row(
         modifier = modifier
@@ -2911,8 +2885,10 @@ private fun UnreadBadge(count: Int) {
     }
 }
 
+// v0.1.53 (Bos): kartu daftar dipakai juga di panel bubble,
+// daftar chat bubble sama persis daftar chat di app.
 @Composable
-private fun GroupCard(
+fun GroupCard(
     modifier: Modifier = Modifier,
     group: LocalGroup,
     lastMessage: LocalGroupMessage?,
@@ -3221,7 +3197,7 @@ private fun MemberAvatarStack(members: List<MuseAccount>, compact: Boolean = fal
  *  count null = pil tanpa lencana jumlah (Broadcast v0.4.13),
  *  gaya/ukuran sama persis dengan pil filter. */
 @Composable
-private fun GroupFilterPill(
+fun GroupFilterPill(
     label: String,
     count: Int?,
     on: Boolean,

@@ -51,6 +51,46 @@ class BridgePollingService : Service() {
     // v0.3.13: relay Cloudflare satu socket per room grup realtime.
     @Volatile
     private var cloudflareSockets: List<CloudflareRelaySocket> = emptyList()
+    // v0.1.50 (Bos): wake lock parsial selama service hidup —
+    // tanpa ini CPU tidur, socket/heartbeat beku di TECNO dan
+    // bubble tidak muncul walau baterai unrestricted sudah on.
+    private var wakeLock: android.os.PowerManager.WakeLock? = null
+
+    private fun acquireWakeLock() {
+        if (wakeLock?.isHeld == true) return
+        wakeLock = runCatching {
+            (getSystemService(Context.POWER_SERVICE) as android.os.PowerManager)
+                .newWakeLock(
+                    android.os.PowerManager.PARTIAL_WAKE_LOCK,
+                    "youai:bridge-polling"
+                ).apply { setReferenceCounted(false); acquire() }
+        }.getOrNull()
+    }
+
+    /** Jadwalkan service hidup lagi (watchdog/restart). */
+    private fun scheduleRestart(delayMs: Long) {
+        // Belum terkonfigurasi = memang boleh berhenti, jangan
+        // restart berputar.
+        val settings = runCatching { BridgeSettingsStore.load(this) }.getOrNull()
+        val ready = settings?.isConfigured == true ||
+            (RealtimeBackend.cloudflareSettings(this) != null &&
+                settings?.memberName?.isNotBlank() == true)
+        if (!ready) return
+        runCatching {
+            val restart = Intent(applicationContext, BridgePollingService::class.java)
+            val pending = PendingIntent.getService(
+                applicationContext, 9103, restart,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val alarm = getSystemService(Context.ALARM_SERVICE)
+                as? android.app.AlarmManager
+            alarm?.setAndAllowWhileIdle(
+                android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                SystemClock.elapsedRealtime() + delayMs,
+                pending
+            )
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -69,7 +109,20 @@ class BridgePollingService : Service() {
         // Notifikasi FGS tetap senyap: channel IMPORTANCE_MIN +
         // VISIBILITY_SECRET + FOREGROUND_SERVICE_DEFERRED.
         runCatching { ensureChannel() }
-        runCatching { startForeground(NOTIF_ID, buildNotification()) }
+        acquireWakeLock()
+        // Watchdog: kalau proses dibunuh sistem diam-diam, alarm
+        // ini menghidupkan service lagi tanpa Bos membuka app.
+        scheduleRestart(15 * 60_000L)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(
+                    NOTIF_ID, buildNotification(),
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                )
+            } else {
+                startForeground(NOTIF_ID, buildNotification())
+            }
+        }
         if (pollingJob?.isActive != true) {
             pollingJob = serviceScope.launch {
                 while (isActive) {
@@ -102,26 +155,16 @@ class BridgePollingService : Service() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        // v0.1.34 (Bos): app digeser dari recents -> jadwalkan
-        // service hidup lagi, bubble grup tetap jalan.
-        runCatching {
-            val restart = Intent(applicationContext, BridgePollingService::class.java)
-            val pending = PendingIntent.getService(
-                applicationContext, 9103, restart,
-                PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE
-            )
-            val alarm = getSystemService(Context.ALARM_SERVICE)
-                as? android.app.AlarmManager
-            alarm?.set(
-                android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP,
-                SystemClock.elapsedRealtime() + 5_000L,
-                pending
-            )
-        }
+        // App digeser dari recents -> service tetap hidup lagi.
+        scheduleRestart(5_000L)
         super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {
+        // Dimatikan sistem -> jadwalkan hidup lagi, bubble tetap jalan.
+        scheduleRestart(5_000L)
+        runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
+        wakeLock = null
         pollingJob?.cancel()
         realtimeJob?.cancel()
         realtimeSocket?.close()
@@ -588,10 +631,10 @@ class BridgePollingService : Service() {
             socket.connect()
         }
         try {
-            // Heartbeat tiap 15 detik; WebSocket jalur utama, catch-up REST cuma cadangan ~60 detik (Bos).
+            // Heartbeat tiap 10 detik; WebSocket jalur utama, catch-up REST cadangan ~20 detik (v0.1.51).
             var heartbeatTick = 0
             while (!disconnected.isCompleted) {
-                val reason = kotlinx.coroutines.withTimeoutOrNull(15_000L) {
+                val reason = kotlinx.coroutines.withTimeoutOrNull(10_000L) {
                     disconnected.await()
                 }
                 if (reason != null) {
@@ -610,7 +653,7 @@ class BridgePollingService : Service() {
                 // lokal tetap "berhasil", pesan grup hilang tanpa
                 // notifikasi. Dedupe id lokal menjaga tidak dobel.
                 heartbeatTick++
-                if (heartbeatTick % 4 == 0) {
+                if (heartbeatTick % 2 == 0) {
                     val groupsNow = groupRepository.loadGroups()
                         .filter {
                             it.transportMode == backend &&
@@ -931,8 +974,8 @@ class BridgePollingService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_elixir)
-            .setContentTitle("Elixir • Chat grup")
-            .setContentText("Menunggu chat Bridge baru")
+            .setContentTitle("YouAi • Chat grup")
+            .setContentText("Menunggu chat grup baru")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_MIN)
@@ -955,10 +998,10 @@ class BridgePollingService : Service() {
         private const val PREV_CHANNEL_ID = "bridge_polling_min"
         private const val LEGACY_CHANNEL_ID = "bridge_polling"
         private const val NOTIF_ID = 9102
-        private const val POLL_INTERVAL_MS = 12_000L
+        private const val POLL_INTERVAL_MS = 5_000L // v0.1.51: 12dtk -> 5dtk
         // Jeda antar siklus realtime (cek grup baru / reconnect +
         // fallback poll). WebSocket sehat = siklus tidak selesai.
-        private const val REALTIME_RETRY_MS = 12_000L
+        private const val REALTIME_RETRY_MS = 3_000L // v0.1.51: reconnect 12dtk -> 3dtk
         private const val PRIVATE_ID_OFFSET = 1_000_000_000_000L
 
         fun startIfNeeded(context: Context) {

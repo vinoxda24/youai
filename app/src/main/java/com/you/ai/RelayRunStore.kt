@@ -45,7 +45,10 @@ data class RelayRun(
     val startMessageSent: Boolean,
     val startedAt: Long,
     /** Lari ini hasil lanjut dari penyimpanan (bukan mulai baru). */
-    val resumed: Boolean = false
+    val resumed: Boolean = false,
+    /** v0.1.51: berapa kali lari ini sudah dicoba ulang otomatis
+     *  sesudah gagal cepat (bukan timeout tunggu balasan). */
+    val retries: Int = 0
 ) {
     val isAuto: Boolean get() = mode == MODE_AUTO
 
@@ -101,6 +104,7 @@ object RelayRunStore {
             .put("turnsUsed", run.turnsUsed)
             .put("startMessageSent", run.startMessageSent)
             .put("startedAt", run.startedAt)
+            .put("retries", run.retries)
         val transcript = JSONArray()
         run.transcript.forEach { (label, text) ->
             transcript.put(JSONObject().put("label", label).put("text", text))
@@ -164,7 +168,8 @@ object RelayRunStore {
                 seenCount = seenCount,
                 turnsUsed = obj.optInt("turnsUsed", 0),
                 startMessageSent = obj.optBoolean("startMessageSent", false),
-                startedAt = obj.optLong("startedAt", 0L)
+                startedAt = obj.optLong("startedAt", 0L),
+                retries = obj.optInt("retries", 0)
             )
     }
 
@@ -204,8 +209,18 @@ object RelayRunStore {
      *  berjalan/terantre tidak didobel (Broadcast ulang saat antrean
      *  belum jalan tidak menggandakan kiriman). True bila masuk. */
     @Synchronized
-    fun enqueue(context: Context, run: RelayRun): Boolean {
-        if (isQueuedOrRunning(context, run.groupId, run.triggerText)) return false
+    fun enqueue(
+        context: Context,
+        run: RelayRun,
+        allowDuplicate: Boolean = false
+    ): Boolean {
+        // v0.1.51 (Bos: antre macet): chat pribadi/grup kiriman Bos
+        // sendiri boleh teks sama berurutan ("tes", "tes") — dedupe
+        // lama membuang kiriman kedua diam-diam. Dedupe hanya untuk
+        // Broadcast/lari sistem (allowDuplicate=false).
+        if (!allowDuplicate &&
+            isQueuedOrRunning(context, run.groupId, run.triggerText)
+        ) return false
         saveQueue(context, loadQueue(context) + run)
         return true
     }
@@ -227,6 +242,36 @@ object RelayRunStore {
         if (queue.isEmpty()) return null
         saveQueue(context, queue.drop(1))
         return queue.first()
+    }
+
+    /** v0.1.51 (Bos: kirim langsung, antre tidak macet): ambil lari
+     *  terdepan dan GABUNG semua lari relay berikutnya untuk grup
+     *  yang sama jadi satu kiriman (teks digabung, lampiran semua
+     *  ikut). Dulu tes+tes+gambar antre = tiga lari berurutan,
+     *  masing-masing menunggu balasan sampai timeout. */
+    @Synchronized
+    fun dequeueMergedNext(context: Context): RelayRun? {
+        val queue = loadQueue(context)
+        if (queue.isEmpty()) return null
+        val first = queue.first()
+        if (first.isAuto) {
+            saveQueue(context, queue.drop(1))
+            return first
+        }
+        val same = queue.filter {
+            it.groupId == first.groupId && it.mode == first.mode
+        }
+        if (same.size == 1) {
+            saveQueue(context, queue.drop(1))
+            return first
+        }
+        saveQueue(context, queue.filterNot { it in same })
+        return first.copy(
+            triggerText = same.joinToString("\n") { it.triggerText }
+                .trim(),
+            triggerAttachmentUris = same.flatMap { it.triggerAttachmentUris },
+            retries = same.maxOf { it.retries }
+        )
     }
 
     fun clearQueue(context: Context) {

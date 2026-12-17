@@ -765,6 +765,32 @@ fun NfdGroupChat(
             .map { it.senderLabel }
             .toSet()
     }
+    // v0.1.51 (Bos: indikator sedang bekerja kayak Muse, ke semua
+    // anggota, di header bawah nama chat, hilang saat selesai):
+    // anggota bekerja = tugas progres berjalan (semua anggota
+    // Bridge/realtime) + anggota giliran relay/DM saat ini
+    // (dari relayStatusText realtime broadcast service).
+    val relayWorkingLabel = remember(relayRunning, relayStatusText) {
+        if (!relayRunning) null else Regex(
+            "(?:Menunggu balasan|Mengirim pesan ke|Mengirim ulang ke|Membuka sesi|Melampirkan file ke) (.+?)(?:…| •|$)|Giliran (.+?) •"
+        ).find(relayStatusText)?.let { m ->
+            (m.groupValues[1].ifBlank { m.groupValues[2] })
+                .trim().trimEnd('…').trim()
+                .replace(Regex("\\s+\\d+dtk$"), "")
+                .takeIf { it.isNotBlank() }
+        }
+    }
+    val workingLabels = remember(runningTaskLabels, relayWorkingLabel) {
+        (runningTaskLabels + listOfNotNull(relayWorkingLabel)).distinct()
+    }
+    val anyoneWorking = workingLabels.isNotEmpty() || relayRunning
+    var workingDotTick by remember { mutableStateOf(0) }
+    LaunchedEffect(anyoneWorking) {
+        while (anyoneWorking) {
+            delay(400)
+            workingDotTick = (workingDotTick + 1) % 4
+        }
+    }
     // Elixir v0.2.0: ketuk avatar/nama anggota = kartu profil.
     var profileLabel by remember { mutableStateOf<String?>(null) }
     // v0.1.8: pencarian di chat grup (ala video M-muse Velix) —
@@ -1212,9 +1238,24 @@ fun NfdGroupChat(
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 )
             }
+            // v0.1.51: bawah nama chat — sedang bekerja (titik
+            // animasi) menggantikan baris anggota selama ada
+            // anggota bekerja, balik normal begitu selesai.
             Text(
-                text = "$memberCount anggota · ${when (group.transportMode) { "cloudflare" -> "Cloudflare"; else -> "Supabase" }} · ${if (group.qaMode) "Tanya Jawab aktif" else "Tanya Jawab mati"}",
-                fontFamily = NeueEinstellung, fontSize = 10.88.sp, color = p.inkSoft,
+                text = if (anyoneWorking) {
+                    val who = when {
+                        workingLabels.isEmpty() -> ""
+                        workingLabels.size == 1 -> "${workingLabels.first()} "
+                        workingLabels.size == 2 ->
+                            "${workingLabels[0]} & ${workingLabels[1]} "
+                        else -> "${workingLabels.first()} +${workingLabels.size - 1} anggota "
+                    }
+                    "● ${who}sedang bekerja" + ".".repeat(workingDotTick)
+                } else {
+                    "$memberCount anggota · ${when (group.transportMode) { "cloudflare" -> "Cloudflare"; else -> "Supabase" }} · ${if (group.qaMode) "Tanya Jawab aktif" else "Tanya Jawab mati"}"
+                },
+                fontFamily = NeueEinstellung, fontSize = 10.88.sp,
+                color = if (anyoneWorking) p.gold else p.inkSoft,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )

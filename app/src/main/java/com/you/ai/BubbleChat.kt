@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -37,6 +39,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,7 +49,9 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -59,7 +64,14 @@ import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import com.you.ai.ui.LocalGroup
+import com.you.ai.ui.AgentStore
 import com.you.ai.ui.LocalGroupMessage
+import com.you.ai.ui.GroupCard
+import com.you.ai.ui.CreateGroupDialog
+import com.you.ai.ui.GridDock
+import com.you.ai.ui.NfdChip
+import com.you.ai.ui.NfdGroupChat
+import com.you.ai.ui.NfdTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -108,13 +120,19 @@ object BubbleChat {
         (metrics.heightPixels / metrics.density).toInt()
     }.getOrDefault(900)
 
+    fun screenWidthDp(context: Context): Int = runCatching {
+        val metrics = context.resources.displayMetrics
+        (metrics.widthPixels / metrics.density).toInt()
+    }.getOrDefault(400)
+
     /**
-     * v0.1.49 (Bos): resize panel chat langsung kayak sistem,
-     * atas-bawah saja. BubbleMetadata desiredHeight cuma bisa
-     * minta tinggi jendela ke sistem (tidak bisa di-resize user
-     * langsung), jadi jendela diminta setinggi layar +
-     * transparan, panel chat di dalamnya yang tingginya
-     * berubah langsung saat tepi atas/bawah diseret.
+     * v0.1.52 (Bos): resize panel chat balik tepi atas/bawah
+     * saja seperti v0.1.49, pojokan dihapus. BubbleMetadata
+     * cuma bisa minta tinggi jendela ke sistem (lebar jendela
+     * diatur sistem, tidak bisa di-resize user langsung), jadi
+     * cara kerjanya disalin: jendela diminta setinggi layar +
+     * transparan, panel chat di dalamnya yang ukuran dan
+     * posisinya berubah langsung saat tepi atas/bawah diseret.
      */
     fun bubbleHeightDp(context: Context): Int = screenHeightDp(context)
 
@@ -127,11 +145,9 @@ object BubbleChat {
                 .getInt("panel_height_dp_v4", 0)
         }.getOrDefault(0)
         if (custom > 0) return custom.coerceIn(240, maxOf(240, screenDp))
-        return when (bubbleSize(context)) {
-            "kecil" -> (screenDp * 0.55f).toInt()
-            "besar" -> (screenDp * 0.92f).toInt()
-            else -> (screenDp * 0.78f).toInt()
-        }
+        // v0.1.50 (Bos): setting Kecil/Sedang/Besar dihapus,
+        // default awal 78% layar, sesudah itu resize seret tepi atas/bawah.
+        return (screenDp * 0.78f).toInt()
     }
 
     fun panelOffsetDp(context: Context): Int = runCatching {
@@ -146,32 +162,8 @@ object BubbleChat {
                 .edit()
                 .putInt("panel_height_dp_v4", heightDp.coerceIn(240, maxOf(240, screenDp)))
                 .putInt("panel_offset_dp_v4", offsetDp.coerceAtLeast(0))
-                .apply()
-        }
-    }
-
-    fun bubbleSize(context: Context): String =
-        runCatching {
-            context.getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
-                .getString("bubble_size", "sedang") ?: "sedang"
-        }.getOrDefault("sedang")
-
-    fun setBubbleSize(context: Context, size: String) {
-        runCatching {
-            val screenDp = screenHeightDp(context)
-            val height = when (size) {
-                "kecil" -> (screenDp * 0.55f).toInt()
-                "besar" -> (screenDp * 0.92f).toInt()
-                else -> (screenDp * 0.78f).toInt()
-            }
-            context.getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
-                .edit().putString("bubble_size", size)
-                // Setting = tinggi awal panel; sesudah itu resize
-                // seret tepi tetap bebas, tidak kekunci setting.
-                .putInt("panel_height_dp_v4", height)
-                .putInt("panel_offset_dp_v4", 0)
-                .remove("bubble_height_dp_v2")
-                .remove("bubble_height_dp_v3")
+                .remove("panel_width_dp_v5")
+                .remove("panel_offset_x_dp_v5")
                 .apply()
         }
     }
@@ -306,7 +298,10 @@ object BubbleChat {
 object BubbleReplySender {
 
     /** Simpan pesan sendiri ke data lokal grup (tampil di chat). */
-    fun appendLocal(context: Context, group: LocalGroup, text: String) {
+    fun appendLocal(
+        context: Context, group: LocalGroup, text: String,
+        replyTo: LocalGroupMessage? = null
+    ) {
         val repo = GroupRepository(context)
         val message = LocalGroupMessage(
             id = repo.newMessageId(),
@@ -314,23 +309,34 @@ object BubbleReplySender {
             senderLabel = "Kamu",
             text = text,
             epochMs = System.currentTimeMillis(),
-            senderId = "user"
+            senderId = "user",
+            replyToLabel = replyTo?.senderLabel,
+            replyToText = replyTo?.let { BridgeQuote.displayText(it.text) }
         )
         repo.saveMessages(repo.loadMessages() + message)
     }
 
-    suspend fun send(context: Context, group: LocalGroup, text: String): Boolean {
+    suspend fun send(
+        context: Context, group: LocalGroup, text: String,
+        replyTo: LocalGroupMessage? = null,
+        appendLocalMessage: Boolean = true
+    ): Boolean {
         val clean = text.trim()
         if (clean.isBlank()) return false
-        appendLocal(context, group, clean)
+        if (appendLocalMessage) appendLocal(context, group, clean, replyTo)
+        // v0.1.52: kutipan Balas dari panel (chat app) ikut terkirim
+        // marker yang sama seperti sendGroupMessage di app.
+        val outgoing = replyTo?.let {
+            BridgeQuote.encode(it.senderLabel, BridgeQuote.displayText(it.text), clean)
+        } ?: clean
         val settings = BridgeSettingsStore.load(context)
         return runCatching {
             when {
                 group.privateAccountId?.startsWith("bridge:") == true -> {
-                    sendBridge(context, group, PrivateBridge.encode(group.name, clean), settings)
+                    sendBridge(context, group, PrivateBridge.encode(group.name, outgoing), settings)
                 }
                 group.privateAccountId == null && group.transportMode == "bridge" -> {
-                    sendBridge(context, group, clean, settings)
+                    sendBridge(context, group, outgoing, settings)
                 }
                 group.privateAccountId == null &&
                     group.transportMode in setOf("supabase", "cloudflare", "realtime") -> {
@@ -351,13 +357,13 @@ object BubbleReplySender {
                     } else {
                         RealtimeBackend.SUPABASE
                     }
-                    OwnMessageStore.recordPending(context, backend, room, clean)
+                    OwnMessageStore.recordPending(context, backend, room, outgoing)
                     val rowId = if (cf != null) {
                         CloudflareRelayClient.post(
-                            cf, settings.memberName, clean, null, room
+                            cf, settings.memberName, outgoing, null, room
                         )
                     } else {
-                        MuseRealtimeClient.post(settings, clean, null, room)
+                        MuseRealtimeClient.post(settings, outgoing, null, room)
                     }
                     OwnMessageStore.recordRowId(context, backend, room, rowId)
                     BridgePollingService.startIfNeeded(context)
@@ -365,7 +371,7 @@ object BubbleReplySender {
                 else -> {
                     // Chat pribadi relay WebView: antre, app yang
                     // melanjutkan saat dibuka (tidak bisa dari latar).
-                    OutboxStore.enqueue(context, "realtime", group.id, group.name, clean, emptyList())
+                    OutboxStore.enqueue(context, "realtime", group.id, group.name, outgoing, emptyList())
                 }
             }
             true
@@ -381,7 +387,7 @@ object BubbleReplySender {
             } else {
                 "realtime"
             }
-            OutboxStore.enqueue(context, kind, group.id, group.name, clean, emptyList())
+            OutboxStore.enqueue(context, kind, group.id, group.name, outgoing, emptyList())
             false
         }
     }
@@ -449,8 +455,8 @@ class BubbleActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         readIntent(intent)
-        // v0.1.49 (Bos): satu panel bubble, jendela transparan
-        // setinggi layar, panel di-resize seret tepi atas/bawah.
+        // v0.1.50 (Bos): satu panel bubble, jendela transparan
+        // setinggi layar, panel di-resize seret semua tepi.
         runCatching {
             window.setBackgroundDrawable(
                 android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
@@ -458,9 +464,9 @@ class BubbleActivity : ComponentActivity() {
             window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         }
         setContent {
-          androidx.compose.material3.MaterialTheme(
-            colorScheme = androidx.compose.material3.darkColorScheme()
-          ) {
+          // v0.1.52 (Bos): panel bubble samain kayak chat di app —
+          // tema app yang sama, bukan tema mini sendiri.
+          NfdTheme {
             val groupId by groupIdState
             val groupName by groupNameState
             BubbleChatScreen(
@@ -520,8 +526,29 @@ fun BubbleChatScreen(
     // di dalam bubble (seperti di app), bubble tidak hilang.
     var currentGroupId by remember(groupId) { mutableStateOf(groupId) }
     var currentGroupName by remember(groupId) { mutableStateOf(groupName) }
-    var showList by remember(groupId) { mutableStateOf(false) }
+    // v0.1.53 (Bos screenshot daftar GRUP app: masuknya sini
+    // ajh) — klik bubble langsung masuk daftar GRUP saja.
+    var showList by remember(groupId) { mutableStateOf(true) }
     var messages by remember(currentGroupId) { mutableStateOf<List<LocalGroupMessage>>(emptyList()) }
+    // v0.1.53 (Bos): daftar chat di panel bubble sama persis
+    // daftar chat di app (kartu GroupCard yang sama: PP, nama,
+    // preview pesan, waktu, badge belum-dibaca).
+    var listGroups by remember { mutableStateOf<List<LocalGroup>>(emptyList()) }
+    var listMessages by remember { mutableStateOf<List<LocalGroupMessage>>(emptyList()) }
+    var showCreateGroup by remember { mutableStateOf(false) }
+    val tampilanPrefs = remember {
+        context.getSharedPreferences("elixir_tampilan", Context.MODE_PRIVATE)
+    }
+    var gridCols by remember {
+        mutableStateOf(tampilanPrefs.getInt("grup_grid_cols", 1).coerceIn(1, 3))
+    }
+    var currentGroup by remember(currentGroupId) { mutableStateOf<LocalGroup?>(null) }
+    val bubbleAccounts = remember {
+        runCatching { AccountRepository(context).loadAccounts() }.getOrDefault(emptyList())
+    }
+    val bubbleAgents = remember {
+        runCatching { AgentStore.load(context) }.getOrDefault(emptyList())
+    }
     var draft by remember(currentGroupId) { mutableStateOf("") }
     // v0.1.41 (Bos): fokus input Balas awet — pesan baru masuk
     // (reload 3 detik) tidak boleh bikin keyboard/fokus hilang.
@@ -530,8 +557,8 @@ fun BubbleChatScreen(
     var sending by remember(currentGroupId) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
-    // v0.1.49 (Bos): resize panel langsung kayak sistem —
-    // seret tepi atas/bawah, geter saat mulai, tersimpan.
+    // v0.1.52 (Bos): resize panel balik tepi atas/bawah saja
+    // seperti v0.1.49, geter saat mulai, ukuran tersimpan.
     val density = androidx.compose.ui.platform.LocalDensity.current
     val screenHeightDp = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
     var panelHeightDp by remember {
@@ -566,12 +593,48 @@ fun BubbleChatScreen(
             context, panelHeightDp.toInt(), panelOffsetDp.toInt()
         )
     }
+    // Seret tepi atas/bawah: sisi seberang tetap, kayak
+    // resize jendela sistem. dy dalam dp.
+    fun applyResize(dy: Float, top: Boolean, bottom: Boolean) {
+        if (top) {
+            val maxH = maxOf(240f, panelOffsetDp + panelHeightDp)
+            val newH = (panelHeightDp - dy).coerceIn(240f, maxH)
+            panelOffsetDp += panelHeightDp - newH
+            panelHeightDp = newH
+        }
+        if (bottom) {
+            val maxH = maxOf(240f, screenHeightDp - panelOffsetDp)
+            panelHeightDp = (panelHeightDp + dy).coerceIn(240f, maxH)
+        }
+    }
+
+    fun Modifier.resizeHandle(
+        top: Boolean = false, bottom: Boolean = false
+    ): Modifier = this.pointerInput(top, bottom) {
+        detectDragGestures(
+            onDragStart = { resizing = true; vibrate() },
+            onDragEnd = { resizing = false; savePanel() },
+            onDragCancel = { resizing = false; savePanel() },
+            onDrag = { change, drag ->
+                change.consume()
+                applyResize(
+                    with(density) { drag.y.toDp().value },
+                    top, bottom
+                )
+            }
+        )
+    }
 
     fun reload() {
+        val repo = GroupRepository(context)
+        listGroups = repo.loadGroups()
+        listMessages = repo.loadMessages()
         if (currentGroupId == null) return
-        messages = GroupRepository(context).loadMessages()
+        currentGroup = listGroups.firstOrNull { it.id == currentGroupId }
+        // Sama seperti app: semua pesan grup urut waktu.
+        messages = listMessages
             .filter { it.groupId == currentGroupId }
-            .takeLast(50)
+            .sortedBy { it.epochMs }
     }
 
     LaunchedEffect(currentGroupId) {
@@ -590,13 +653,33 @@ fun BubbleChatScreen(
         if (replyFocused) runCatching { replyFocus.requestFocus() }
     }
 
-    // Luar panel transparan: tap di luar = tutup panel
-    // (balik ke ikon bubble), seperti jendela sistem.
+    // Luar panel transparan: klik area luar panel = tutup panel
+    // balik ikon bubble, seperti jendela sistem.
+    // v0.1.51 (Bos screenshot kotak merah area bawah panel: itu
+    // yang diklik, area transparan jangan memblokir layar):
+    // deteksi sentuh TURUN di luar batas panel pada pass Initial
+    // dan langsung tutup saat jari menyentuh — cara lama
+    // detectTapGestures di induk tidak pernah sampai (ketelan
+    // panel/anak), jadi area transparan memblokir layar tanpa
+    // menutup apa pun. Sentuh di dalam panel tidak diganggu.
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .pointerInput(Unit) {
-                detectTapGestures(onTap = { onBack() })
+            .pointerInput(panelOffsetDp, panelHeightDp) {
+                val topPx = panelOffsetDp.dp.toPx()
+                val bottomPx = topPx + panelHeightDp.dp.toPx()
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val down = event.changes.firstOrNull {
+                            it.pressed && !it.previousPressed
+                        } ?: continue
+                        val pos = down.position
+                        if (pos.y < topPx || pos.y > bottomPx) {
+                            onBack()
+                        }
+                    }
+                }
             }
     ) {
     val availableHeight = maxHeight
@@ -606,15 +689,131 @@ fun BubbleChatScreen(
             .offset(y = panelOffsetDp.dp)
             .fillMaxWidth()
             .height(minOf(panelHeightDp.dp, availableHeight))
+            .clip(RoundedCornerShape(20.dp))
             .background(BubbleBg, RoundedCornerShape(20.dp))
             .border(
                 if (resizing) 2.dp else 1.dp,
                 if (resizing) BubbleAccent else BubblePanel,
                 RoundedCornerShape(20.dp)
             )
-            // Tap di dalam panel jangan tembus ke penutup luar.
-            .pointerInput(Unit) { detectTapGestures(onTap = {}) }
     ) {
+    // v0.1.52 (Bos): panel bubble = chat di app persis
+    // (NfdGroupChat yang sama: header PP/nama/sedang bekerja,
+    // chip anggota, pesan avatar, composer +/mic/kirim).
+    // Bubble tidak dihapus, resize atas/bawah saja.
+    val appGroup = currentGroup
+    if (!showList && appGroup != null) {
+        val pendingRuns by RelayRunStore.pendingRuns.collectAsState()
+        val relayRunning = pendingRuns.any { it.groupId == appGroup.id } ||
+            RelayRunStore.load(context)?.groupId == appGroup.id
+        NfdGroupChat(
+            group = appGroup,
+            messages = messages,
+            accounts = bubbleAccounts,
+            agents = bubbleAgents,
+            relayRunning = relayRunning,
+            relayStatusText = "",
+            onBack = { showList = true },
+            onSend = { text, reply ->
+                scope.launch {
+                    withContext(Dispatchers.IO) {
+                        BubbleReplySender.send(context, appGroup, text, reply)
+                    }
+                    reload()
+                }
+            },
+            onToggleQa = { enabled ->
+                val repo = GroupRepository(context)
+                repo.saveGroups(repo.loadGroups().map {
+                    if (it.id == appGroup.id) it.copy(qaMode = enabled) else it
+                })
+                reload()
+            },
+            onEditMessage = { message, text ->
+                if (message.senderId == "user" && text.isNotBlank()) {
+                    val repo = GroupRepository(context)
+                    repo.saveMessages(repo.loadMessages().map {
+                        if (it.id == message.id) it.copy(text = text.trim()) else it
+                    })
+                    reload()
+                }
+            },
+            onDeleteMessage = { message ->
+                if (message.senderId == "user") {
+                    val repo = GroupRepository(context)
+                    repo.saveMessages(repo.loadMessages().filterNot { it.id == message.id })
+                    reload()
+                }
+            },
+            onStopRelay = {
+                RelayRunStore.clearQueue(context)
+                RelayRunStore.clear(context)
+                AutoRelayService.requestStop(context)
+            },
+            onSendMarkerText = { marker ->
+                scope.launch {
+                    withContext(Dispatchers.IO) {
+                        TeamStore.sendMarker(context, marker)
+                        BubbleReplySender.send(
+                            context, appGroup, marker,
+                            appendLocalMessage = false
+                        )
+                    }
+                    reload()
+                }
+            },
+            onAttachAction = { onOpenApp() },
+            onCreatePoll = { question, options ->
+                val marker = TeamStore.addPoll(
+                    context, appGroup.id, appGroup.name, question, options
+                )
+                if (marker != null) {
+                    scope.launch {
+                        withContext(Dispatchers.IO) {
+                            TeamStore.sendMarker(context, marker)
+                            BubbleReplySender.send(
+                                context, appGroup, marker,
+                                appendLocalMessage = false
+                            )
+                        }
+                        reload()
+                    }
+                }
+            },
+            onDeletePoll = { pollId ->
+                val marker = TeamStore.deletePoll(context, pollId, appGroup.name)
+                if (marker != null) {
+                    scope.launch {
+                        withContext(Dispatchers.IO) {
+                            TeamStore.sendMarker(context, marker)
+                            BubbleReplySender.send(
+                                context, appGroup, marker,
+                                appendLocalMessage = false
+                            )
+                        }
+                        reload()
+                    }
+                }
+            },
+            onSetTransportMode = { mode ->
+                val repo = GroupRepository(context)
+                repo.saveGroups(repo.loadGroups().map {
+                    if (it.id == appGroup.id) it.copy(transportMode = mode) else it
+                })
+                reload()
+            },
+            onSetRelayRounds = { rounds ->
+                val repo = GroupRepository(context)
+                repo.saveGroups(repo.loadGroups().map {
+                    if (it.id == appGroup.id) {
+                        it.copy(relayEnabled = rounds > 0, relayRounds = rounds.coerceAtLeast(1))
+                    } else it
+                })
+                reload()
+            },
+            onOpenAccount = { onOpenApp() }
+        )
+    } else {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -627,8 +826,8 @@ fun BubbleChatScreen(
         ) {
             // v0.1.34 (Bos): tombol kembali bundar pojok kiri atas.
             Button(
-                onClick = { showList = true },
-                modifier = Modifier.size(40.dp),
+                onClick = { if (showList) onBack() else showList = true },
+                modifier = Modifier.size(28.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = BubblePanel,
@@ -650,16 +849,33 @@ fun BubbleChatScreen(
                 modifier = Modifier.weight(1f),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                // v0.1.51 (Bos): indikator sedang bekerja di header
+                // bawah nama panel bubble juga — lari/antre relay
+                // grup ini, hilang sendiri saat selesai.
+                val pendingRuns by RelayRunStore.pendingRuns.collectAsState()
+                val bubbleWorking = !showList &&
+                    pendingRuns.any { it.groupId == currentGroupId }
+                var bubbleDotTick by remember { mutableStateOf(0) }
+                LaunchedEffect(bubbleWorking) {
+                    while (bubbleWorking) {
+                        delay(400)
+                        bubbleDotTick = (bubbleDotTick + 1) % 4
+                    }
+                }
                 Text(
-                    if (showList) "Chat" else currentGroupName,
+                    if (showList) "GRUP" else currentGroupName,
                     color = BubbleText,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
-                Text(
-                    if (showList) "Pilih chat" else BubbleChat.sourceDetail(headerGroup),
-                    color = BubbleMuted,
+                if (!showList) Text(
+                    when {
+                        bubbleWorking ->
+                            "● sedang bekerja" + ".".repeat(bubbleDotTick)
+                        else -> BubbleChat.sourceDetail(headerGroup)
+                    },
+                    color = if (bubbleWorking) BubbleAccent else BubbleMuted,
                     fontSize = 11.sp,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
@@ -677,41 +893,106 @@ fun BubbleChatScreen(
         }
 
         if (showList) {
-            val groups = remember(showList) {
-                runCatching { GroupRepository(context).loadGroups() }
-                    .getOrDefault(emptyList())
+            // v0.1.53 (Bos screenshot daftar GRUP app: masuknya
+            // sini ajh, tampilan sama persis) — daftar GRUP saja
+            // seperti halaman GRUP di app: chip + Buat grup,
+            // dock grid 1/2/3 (pilihan sama dengan app), kartu
+            // GroupCard yang sama (PP, nama, preview pesan
+            // terakhir, jam, badge), urutan pin lalu pesan
+            // terakhir terbaru. Composer tidak tampil di daftar.
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                NfdChip(text = "+ Buat grup", on = false,
+                    onClick = { showCreateGroup = true })
+                Spacer(modifier = Modifier.weight(1f))
+                GridDock(
+                    gridCols = gridCols,
+                    onPick = {
+                        gridCols = it
+                        tampilanPrefs.edit().putInt("grup_grid_cols", it).apply()
+                    }
+                )
             }
+            val lastEpoch = listMessages.groupBy { it.groupId }
+                .mapValues { (_, msgs) -> msgs.maxOf { it.epochMs } }
+            val visibleGroups = listGroups.filter {
+                it.privateAccountId == null
+            }.sortedWith(
+                compareByDescending<LocalGroup> { it.pinned }
+                    .thenByDescending { lastEpoch[it.id] ?: 0L }
+                    .thenBy { it.name }
+            )
+            val pendingRuns by RelayRunStore.pendingRuns.collectAsState()
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .padding(vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(
+                    if (gridCols == 1) 8.dp else 14.dp
+                )
             ) {
-                items(groups, key = { it.id }) { group ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(BubblePanel, RoundedCornerShape(16.dp))
-                            .pointerInput(group.id) {
-                                detectTapGestures(onTap = {
-                                    currentGroupId = group.id
-                                    currentGroupName = group.name
-                                    showList = false
-                                    GroupChatNavigation.saveLastOpenedGroup(context, group.id)
-                                })
-                            }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            group.name,
-                            color = BubbleText,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                if (visibleGroups.isEmpty()) {
+                    item {
+                        Text("Belum ada grup.",
+                            color = BubbleMuted, fontSize = 14.sp)
                     }
                 }
+                items(visibleGroups.chunked(gridCols),
+                    key = { row -> row.joinToString(",") { it.id } }) { rowGroups ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        rowGroups.forEach { group ->
+                            val groupMessages =
+                                listMessages.filter { it.groupId == group.id }
+                            GroupCard(
+                                modifier = Modifier.weight(1f),
+                                group = group,
+                                lastMessage = groupMessages
+                                    .maxByOrNull { it.epochMs },
+                                unreadCount = GroupReadStore.unreadCount(
+                                    context, group.id, groupMessages
+                                ),
+                                accounts = bubbleAccounts,
+                                relayRunning = pendingRuns
+                                    .any { it.groupId == group.id },
+                                onOpenGroupChat = { opened, _ ->
+                                    currentGroupId = opened.id
+                                    currentGroupName = opened.name
+                                    showList = false
+                                    GroupChatNavigation
+                                        .saveLastOpenedGroup(context, opened.id)
+                                },
+                                onLongPress = { onOpenApp() },
+                                onOpenMenu = { onOpenApp() },
+                                gridCols = gridCols
+                            )
+                        }
+                        repeat(gridCols - rowGroups.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+            if (showCreateGroup) {
+                CreateGroupDialog(
+                    accounts = bubbleAccounts,
+                    onDismiss = { showCreateGroup = false },
+                    onCreate = { name, memberIds ->
+                        showCreateGroup = false
+                        val repo = GroupRepository(context)
+                        val group = LocalGroup(
+                            id = repo.newGroupId(),
+                            name = name.trim(),
+                            memberIds = memberIds,
+                            createdAtEpochMs = System.currentTimeMillis()
+                        )
+                        repo.saveGroups(repo.loadGroups() + group)
+                        reload()
+                    }
+                )
             }
         } else LazyColumn(
             state = listState,
@@ -738,7 +1019,7 @@ fun BubbleChatScreen(
                 ) {
                     Column(
                         modifier = Modifier
-                            .widthIn(max = 280.dp)
+                            .widthIn(max = 320.dp)
                             .background(
                                 if (own) BubbleAccent else BubblePanel,
                                 RoundedCornerShape(16.dp)
@@ -764,7 +1045,9 @@ fun BubbleChatScreen(
             }
         }
 
-        Row(
+        // v0.1.53 (Bos): composer Balas/Kirim hanya di dalam
+        // chat, tidak tampil di daftar chat.
+        if (!showList) Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -819,68 +1102,32 @@ fun BubbleChatScreen(
             }
         }
     }
-    // Tepi atas: seret naik panel membesar (bawah tetap),
-    // seret turun mengecil. Geter saat mulai, kayak sistem.
+    }
+    // v0.1.52 (Bos): resize tepi atas/bawah saja seperti
+    // v0.1.49, pojokan + panah pojok dihapus. Garis pegangan
+    // kecil tengah tepi, geter tetap.
     Box(
-        modifier = Modifier
-            .align(Alignment.TopCenter)
-            .fillMaxWidth()
-            .height(26.dp)
-            .pointerInput(Unit) {
-                detectDragGestures(
-                    onDragStart = { resizing = true; vibrate() },
-                    onDragEnd = { resizing = false; savePanel() },
-                    onDragCancel = { resizing = false; savePanel() },
-                    onDrag = { change, drag ->
-                        change.consume()
-                        val dy = with(density) { drag.y.toDp().value }
-                        val maxH = maxOf(240f, screenHeightDp.toFloat())
-                        val newH = (panelHeightDp - dy).coerceIn(240f, maxH)
-                        val applied = panelHeightDp - newH
-                        panelHeightDp = newH
-                        panelOffsetDp = (panelOffsetDp + applied)
-                            .coerceIn(0f, maxOf(0f, screenHeightDp - 240f))
-                    }
-                )
-            },
+        modifier = Modifier.align(Alignment.TopCenter)
+            .fillMaxWidth().height(26.dp)
+            .resizeHandle(top = true),
         contentAlignment = Alignment.Center
     ) {
         Box(
-            modifier = Modifier
-                .size(width = 44.dp, height = 5.dp)
+            modifier = Modifier.size(width = 44.dp, height = 5.dp)
                 .background(
                     if (resizing) BubbleAccent else BubbleMuted,
                     RoundedCornerShape(999.dp)
                 )
         )
     }
-    // Tepi bawah: seret turun panel membesar, naik mengecil.
     Box(
-        modifier = Modifier
-            .align(Alignment.BottomCenter)
-            .fillMaxWidth()
-            .height(26.dp)
-            .pointerInput(Unit) {
-                detectDragGestures(
-                    onDragStart = { resizing = true; vibrate() },
-                    onDragEnd = { resizing = false; savePanel() },
-                    onDragCancel = { resizing = false; savePanel() },
-                    onDrag = { change, drag ->
-                        change.consume()
-                        val dy = with(density) { drag.y.toDp().value }
-                        val maxH = maxOf(
-                            240f, screenHeightDp - panelOffsetDp
-                        )
-                        panelHeightDp = (panelHeightDp + dy)
-                            .coerceIn(240f, maxH)
-                    }
-                )
-            },
+        modifier = Modifier.align(Alignment.BottomCenter)
+            .fillMaxWidth().height(26.dp)
+            .resizeHandle(bottom = true),
         contentAlignment = Alignment.Center
     ) {
         Box(
-            modifier = Modifier
-                .size(width = 44.dp, height = 5.dp)
+            modifier = Modifier.size(width = 44.dp, height = 5.dp)
                 .background(
                     if (resizing) BubbleAccent else BubbleMuted,
                     RoundedCornerShape(999.dp)
@@ -888,5 +1135,5 @@ fun BubbleChatScreen(
         )
     }
     }
-    }
+}
 }

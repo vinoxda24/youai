@@ -9,6 +9,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
@@ -62,6 +63,18 @@
         <receiver
             android:name=".BubbleReplyReceiver"
             android:exported="false" />
+        <!-- v0.1.50 (Bos): hidupkan service chat sesudah boot/update
+             biar bubble muncul tanpa membuka app dulu. -->
+        <receiver
+            android:name=".BootReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+            </intent-filter>
+        </receiver>
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -83,10 +96,19 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Menjaga WebView akun tetap hidup supaya Auto Approve tetap scan di background (pilihan pengguna L3)" />
         </service>
+        <!-- v0.1.50 (Bos): specialUse, bukan dataSync — FGS dataSync
+             dimatikan sistem sesudah timeout kumulatif, bubble mati
+             sampai app dibuka lagi. stopWithTask=false: swipe dari
+             recents tidak mematikan service chat. -->
         <service
             android:name=".BridgePollingService"
-            android:foregroundServiceType="dataSync"
-            android:exported="false" />
+            android:foregroundServiceType="specialUse"
+            android:stopWithTask="false"
+            android:exported="false">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Menjaga koneksi chat grup realtime supaya bubble chat muncul tanpa membuka app (pilihan pengguna)" />
+        </service>
     </application>
 
 </manifest>
