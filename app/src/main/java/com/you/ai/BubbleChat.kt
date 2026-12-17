@@ -532,13 +532,13 @@ class BubbleActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         readIntent(intent)
-        // v0.1.68 (Bos: panel belakang jangan kek kemaren,
-        // jangan kosong tembus): latar jendela OPAK, bukan
-        // transparan — area di luar panel tidak tembus ke
-        // app belakang.
+        // v0.1.78 (Bos: bg belakang panel ganggu): panel
+        // sekarang bisa di-resize lebih kecil dari jendela,
+        // jadi latar jendela TRANSPARAN — yang kelihatan
+        // cuma panelnya melayang, bukan kotak bg besar.
         runCatching {
             window.setBackgroundDrawable(
-                android.graphics.drawable.ColorDrawable(0xFF171423.toInt())
+                android.graphics.drawable.ColorDrawable(0x00000000)
             )
             window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         }
@@ -708,7 +708,6 @@ fun BubbleChatScreen(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(BubbleBg)
             // v0.1.73: composer dikunci IME insets — panel
             // menyusut di atas keyboard (adjustResize),
             // composer tetap dasar, tidak crop/reset.
