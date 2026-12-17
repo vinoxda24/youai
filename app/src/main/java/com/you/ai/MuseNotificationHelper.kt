@@ -33,7 +33,10 @@ object MuseNotificationHelper {
     // v0.1.68 (Bos terapin bubble sistem v0.1.58): channel
     // BARU lagi — channel v4 dibuat setAllowBubbles(false)
     // (Orbis) dan app tidak bisa mengubahnya sesudah terbuat.
-    private const val CHANNEL_GROUP_BUBBLE = "muse_group_bubble_v5"
+    // v0.1.70 (Bos: v0.1.69 bubble ngga jalan): channel segar
+    // v6 — channel v5 di HP Bos bisa saja bubble-nya mati/
+    // nyangkut dan app tidak bisa mengubahnya sesudah terbuat.
+    private const val CHANNEL_GROUP_BUBBLE = "muse_group_bubble_v6"
     private const val CHANNEL_APPROVALS = "muse_approvals"
     private const val CHANNEL_MENTIONS = "muse_mentions"
     private const val MAX_RELAY_HISTORY = 7
@@ -280,8 +283,7 @@ object MuseNotificationHelper {
         groupId = groupId,
         groupName = groupName,
         messages = messages,
-        showStopAction = false,
-        suppressNotificationIfOpen = true
+        showStopAction = false
     )
 
     /**
@@ -310,18 +312,17 @@ object MuseNotificationHelper {
         showStopAction: Boolean,
         autoExpandBubble: Boolean = false,
         appendHistory: Boolean = true,
-        silentRestore: Boolean = false,
-        suppressNotificationIfOpen: Boolean = false
+        silentRestore: Boolean = false
     ) {
         if (messages.isEmpty()) return
-        // v0.1.68 (Bos): bubble sistem seperti v0.1.58.
-        // Grup yang lagi kebuka di foreground tidak usah
-        // notifikasi/bubble (sama seperti caller v0.1.58).
-        if (suppressNotificationIfOpen &&
-            GroupChatNavigation.appInForeground &&
-            GroupChatNavigation.openGroupId == groupId
-        ) return
-        if (!canPostNotifications(context)) return
+        // v0.1.70 (Bos: bubble ngga jalan): supresi pas grup
+        // kebuka di foreground DICABUT — itu tambahan v0.1.68,
+        // bukan v0.1.48/v0.1.58. Pesan grup masuk selalu
+        // notifikasi + bubble sistem, kayak Messenger.
+        if (!canPostNotifications(context)) {
+            RelayLog.add("BUBBLE", "izin notifikasi mati, bubble $groupName tidak tampil")
+            return
+        }
         ensureChannels(context)
 
         // v1.9.206 (P10): akun dimuat sekali per notifikasi, bukan per
@@ -437,9 +438,27 @@ object MuseNotificationHelper {
             }
             .build()
 
+        // v0.1.70: kegagalan bubble jangan senyap — catat
+        // status izin bubble sistem + channel ke RelayLog.
         runCatching {
             NotificationManagerCompat.from(context)
                 .notify(("relay_$groupId").hashCode(), notification)
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE)
+                as? NotificationManager
+            val channel = manager?.getNotificationChannel(CHANNEL_GROUP_BUBBLE)
+            RelayLog.add(
+                "BUBBLE",
+                "notif+bubble $groupName terkirim, " +
+                    "areBubblesAllowed=${manager?.areBubblesAllowed()}, " +
+                    "channelCanBubble=${channel?.canBubble()}, " +
+                    "importance=${channel?.importance}"
+            )
+        }.onFailure { error ->
+            RelayLog.add(
+                "BUBBLE",
+                "notify bubble $groupName gagal: " +
+                    (error.message ?: error.javaClass.simpleName)
+            )
         }
     }
 

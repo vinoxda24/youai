@@ -93,7 +93,10 @@ object BubbleChat {
 
     // v0.1.35 (Bos): id baru biar shortcut lama berikon kotak
     // tidak nyangkut di sistem.
-    fun shortcutId(groupId: String): String = "youai_group_v9_$groupId"
+    // v0.1.70 (Bos: bubble ngga jalan): id segar v10 — bubble
+    // percakapan lama yang pernah dibuang/dimatikan sistem
+    // tidak nyangkut, percakapan dianggap baru lagi.
+    fun shortcutId(groupId: String): String = "youai_group_v10_$groupId"
 
     /**
      * v0.1.38 (Bos): rincian sumber chat buat header bubble —
@@ -190,7 +193,7 @@ object BubbleChat {
             // v0.1.35: buang shortcut id lama (ikon kotak).
             runCatching {
                 ShortcutManagerCompat.removeDynamicShortcuts(
-                    context, listOf("youai_group_$groupId", "youai_group_v2_$groupId", "youai_group_v3_$groupId", "youai_group_v4_$groupId", "youai_group_v5_$groupId", "youai_group_v6_$groupId", "youai_group_v7_$groupId", "youai_group_v8_$groupId")
+                    context, listOf("youai_group_$groupId", "youai_group_v2_$groupId", "youai_group_v3_$groupId", "youai_group_v4_$groupId", "youai_group_v5_$groupId", "youai_group_v6_$groupId", "youai_group_v7_$groupId", "youai_group_v8_$groupId", "youai_group_v9_$groupId")
                 )
             }
             val shortcut = ShortcutInfoCompat.Builder(context, shortcutId(groupId))
@@ -211,6 +214,14 @@ object BubbleChat {
                 .setCategories(setOf("android.shortcut.conversation"))
                 .build()
             ShortcutManagerCompat.pushDynamicShortcut(context, shortcut)
+        }.onFailure { error ->
+            // v0.1.70: shortcut gagal = bubble tidak muncul,
+            // jangan senyap.
+            RelayLog.add(
+                "BUBBLE",
+                "pushShortcut $groupName gagal: " +
+                    (error.message ?: error.javaClass.simpleName)
+            )
         }
     }
 
