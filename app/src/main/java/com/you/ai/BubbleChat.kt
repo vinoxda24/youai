@@ -462,6 +462,15 @@ class BubbleActivity : ComponentActivity() {
                 android.graphics.drawable.ColorDrawable(0xFF171423.toInt())
             )
             window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            // v0.1.54 (log Bos 22:25: jendela BubbleActivity
+            // 1010x1955, panel lebih pendek jadi area kosong
+            // bawah) — minta tinggi jendela = tinggi panel
+            // tersimpan sejak awal, panel mengisi penuh.
+            val density = resources.displayMetrics.density
+            window.setLayout(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                (BubbleChat.panelHeightDp(this) * density).toInt()
+            )
         }
         setContent {
           // v0.1.52 (Bos): panel bubble samain kayak chat di app —
