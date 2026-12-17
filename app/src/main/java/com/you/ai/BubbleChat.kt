@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -140,10 +141,11 @@ object BubbleChat {
         }.getOrDefault("sedang")
 
     fun setBubbleSize(context: Context, size: String) {
+        // v0.1.46 (Bos): setting ukuran cuma default awal,
+        // JANGAN menimpa/menghapus hasil resize seret pojok.
         runCatching {
             context.getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
-                .edit().putString("bubble_size", size)
-                .remove("bubble_height_dp_v2").apply()
+                .edit().putString("bubble_size", size).apply()
         }
     }
 
@@ -536,6 +538,9 @@ fun BubbleChatScreen(
     var dragStartHeightDp by remember(groupId) { mutableStateOf(0f) }
     var dragTotalYDp by remember(groupId) { mutableStateOf(0f) }
     var resizing by remember(groupId) { mutableStateOf(false) }
+    // v0.1.46 (Bos): tinggi panel asli di layar, titik awal
+    // resize bebas — bukan dari setting Kecil/Sedang/Besar.
+    var actualHeightDp by remember(groupId) { mutableStateOf(0f) }
     val density = LocalDensity.current
     fun applyResize() {
         resizing = false
@@ -551,6 +556,11 @@ fun BubbleChatScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(BubbleBg)
+            .onSizeChanged { size ->
+                if (!resizing && size.height > 0) {
+                    actualHeightDp = with(density) { size.height.toDp().value }
+                }
+            }
     ) {
     Column(
         modifier = Modifier
@@ -790,6 +800,7 @@ fun BubbleChatScreen(
                         detectDragGestures(
                             onDragStart = {
                                 resizing = true
+                                if (actualHeightDp > 0f) dragHeightDp = actualHeightDp
                                 dragStartHeightDp = dragHeightDp
                                 dragTotalYDp = 0f
                             },
@@ -820,6 +831,7 @@ fun BubbleChatScreen(
                         detectDragGestures(
                             onDragStart = {
                                 resizing = true
+                                if (actualHeightDp > 0f) dragHeightDp = actualHeightDp
                                 dragStartHeightDp = dragHeightDp
                                 dragTotalYDp = 0f
                             },
