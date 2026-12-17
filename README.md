@@ -8,7 +8,7 @@ YouAi adalah clone Elixir tanpa glass: fitur utuh, permukaan solid bersih
 gaya Salt, warna dynamic hitam/putih.
 
 - Package: `com.you.ai`
-- Versi saat ini: **v0.1.76** (`versionCode 77`)
+- Versi saat ini: **v0.1.78** (`versionCode 79`)
 - Platform: Android (minSdk 26, targetSdk 34, compileSdk 35), native
   Kotlin + Jetpack Compose
 - Repo build selanjutnya: https://github.com/Fer-Doo/youai
