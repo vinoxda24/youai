@@ -78,7 +78,6 @@ fun NfdButton(
 ) {
     val p = NfdColors
     val lab = LocalGlassLab.current
-    val linkContext = LocalContext.current
     val hazeState = LocalHazeState.current
     // v0.1.1: warna solid ikut palet — bila "Tema Warna Dinamis"
     // menyala, p.btn sudah berisi warna dinamis sistem (diatur di
@@ -428,6 +427,7 @@ fun MessageBubble(
 ) {
     val p = NfdColors
     val lab = LocalGlassLab.current
+    val linkContext = LocalContext.current
     // v0.2.9 (Bos: "Text warna buat seperti yg lainnya keliatan
     // beda banget"): warna teks pesan sendiri sama seperti pesan
     // anggota lain = ink utama tema (putih di tema gelap, gelap
@@ -654,7 +654,7 @@ fun MessageBubble(
                                                 androidx.compose.ui.text.style.TextDecoration.Underline,
                                         )
                                     ),
-                                ) {
+                                ) { _: androidx.compose.ui.text.LinkAnnotation ->
                                     runCatching {
                                         linkContext.startActivity(
                                             Intent(Intent.ACTION_VIEW, Uri.parse(url))
