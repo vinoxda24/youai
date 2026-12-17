@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,7 +48,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.focus.FocusRequester
@@ -64,12 +62,7 @@ import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import com.you.ai.ui.LocalGroup
-import com.you.ai.ui.AgentStore
 import com.you.ai.ui.LocalGroupMessage
-import com.you.ai.ui.GroupCard
-import com.you.ai.ui.GridDock
-import com.you.ai.ui.NfdGroupChat
-import com.you.ai.ui.NfdTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -124,13 +117,12 @@ object BubbleChat {
     }.getOrDefault(400)
 
     /**
-     * v0.1.54 (Bos screenshot kotak merah area kosong bawah
-     * panel: ini belum ada sebelum resize pojokan) — area
-     * kosong transparan bawah panel dihapus. Tinggi jendela
-     * bubble = tinggi panel hasil resize tersimpan, panel
-     * mengisi penuh jendela, tidak ada sisa kosong. Resize
-     * tepi atas/bawah mengubah tinggi panel, lepas seret
-     * bubble diposting ulang (desiredHeight baru) biar sistem
+     * v0.1.54 (Bos): UI bubble jangan disamain YouAi, panel
+     * tetap sederhana beda dari app. Area kosong transparan
+     * bawah panel dihapus: tinggi jendela bubble = tinggi
+     * panel hasil resize tersimpan, panel mengisi penuh
+     * jendela. Resize tepi atas/bawah, lepas seret bubble
+     * diposting ulang (desiredHeight baru) biar sistem
      * menerapkan tinggi jendela yang sama persis.
      */
     fun bubbleHeightDp(context: Context): Int = panelHeightDp(context)
@@ -297,10 +289,7 @@ object BubbleChat {
 object BubbleReplySender {
 
     /** Simpan pesan sendiri ke data lokal grup (tampil di chat). */
-    fun appendLocal(
-        context: Context, group: LocalGroup, text: String,
-        replyTo: LocalGroupMessage? = null
-    ) {
+    fun appendLocal(context: Context, group: LocalGroup, text: String) {
         val repo = GroupRepository(context)
         val message = LocalGroupMessage(
             id = repo.newMessageId(),
@@ -308,34 +297,23 @@ object BubbleReplySender {
             senderLabel = "Kamu",
             text = text,
             epochMs = System.currentTimeMillis(),
-            senderId = "user",
-            replyToLabel = replyTo?.senderLabel,
-            replyToText = replyTo?.let { BridgeQuote.displayText(it.text) }
+            senderId = "user"
         )
         repo.saveMessages(repo.loadMessages() + message)
     }
 
-    suspend fun send(
-        context: Context, group: LocalGroup, text: String,
-        replyTo: LocalGroupMessage? = null,
-        appendLocalMessage: Boolean = true
-    ): Boolean {
+    suspend fun send(context: Context, group: LocalGroup, text: String): Boolean {
         val clean = text.trim()
         if (clean.isBlank()) return false
-        if (appendLocalMessage) appendLocal(context, group, clean, replyTo)
-        // v0.1.52: kutipan Balas dari panel (chat app) ikut terkirim
-        // marker yang sama seperti sendGroupMessage di app.
-        val outgoing = replyTo?.let {
-            BridgeQuote.encode(it.senderLabel, BridgeQuote.displayText(it.text), clean)
-        } ?: clean
+        appendLocal(context, group, clean)
         val settings = BridgeSettingsStore.load(context)
         return runCatching {
             when {
                 group.privateAccountId?.startsWith("bridge:") == true -> {
-                    sendBridge(context, group, PrivateBridge.encode(group.name, outgoing), settings)
+                    sendBridge(context, group, PrivateBridge.encode(group.name, clean), settings)
                 }
                 group.privateAccountId == null && group.transportMode == "bridge" -> {
-                    sendBridge(context, group, outgoing, settings)
+                    sendBridge(context, group, clean, settings)
                 }
                 group.privateAccountId == null &&
                     group.transportMode in setOf("supabase", "cloudflare", "realtime") -> {
@@ -356,13 +334,13 @@ object BubbleReplySender {
                     } else {
                         RealtimeBackend.SUPABASE
                     }
-                    OwnMessageStore.recordPending(context, backend, room, outgoing)
+                    OwnMessageStore.recordPending(context, backend, room, clean)
                     val rowId = if (cf != null) {
                         CloudflareRelayClient.post(
-                            cf, settings.memberName, outgoing, null, room
+                            cf, settings.memberName, clean, null, room
                         )
                     } else {
-                        MuseRealtimeClient.post(settings, outgoing, null, room)
+                        MuseRealtimeClient.post(settings, clean, null, room)
                     }
                     OwnMessageStore.recordRowId(context, backend, room, rowId)
                     BridgePollingService.startIfNeeded(context)
@@ -370,7 +348,7 @@ object BubbleReplySender {
                 else -> {
                     // Chat pribadi relay WebView: antre, app yang
                     // melanjutkan saat dibuka (tidak bisa dari latar).
-                    OutboxStore.enqueue(context, "realtime", group.id, group.name, outgoing, emptyList())
+                    OutboxStore.enqueue(context, "realtime", group.id, group.name, clean, emptyList())
                 }
             }
             true
@@ -386,7 +364,7 @@ object BubbleReplySender {
             } else {
                 "realtime"
             }
-            OutboxStore.enqueue(context, kind, group.id, group.name, outgoing, emptyList())
+            OutboxStore.enqueue(context, kind, group.id, group.name, clean, emptyList())
             false
         }
     }
@@ -454,18 +432,15 @@ class BubbleActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         readIntent(intent)
-        // v0.1.54 (Bos): panel = jendela bubble persis, latar
-        // jendela opak warna panel, tidak ada area transparan
-        // kosong di bawah panel.
+        // v0.1.54 (Bos, log 22:25 jendela 1010x1955 panel
+        // lebih pendek jadi area kosong bawah): panel =
+        // jendela persis, latar opak, tinggi jendela =
+        // tinggi panel tersimpan sejak awal.
         runCatching {
             window.setBackgroundDrawable(
                 android.graphics.drawable.ColorDrawable(0xFF171423.toInt())
             )
             window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            // v0.1.54 (log Bos 22:25: jendela BubbleActivity
-            // 1010x1955, panel lebih pendek jadi area kosong
-            // bawah) — minta tinggi jendela = tinggi panel
-            // tersimpan sejak awal, panel mengisi penuh.
             val density = resources.displayMetrics.density
             window.setLayout(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
@@ -473,9 +448,9 @@ class BubbleActivity : ComponentActivity() {
             )
         }
         setContent {
-          // v0.1.52 (Bos): panel bubble samain kayak chat di app —
-          // tema app yang sama, bukan tema mini sendiri.
-          NfdTheme {
+          androidx.compose.material3.MaterialTheme(
+            colorScheme = androidx.compose.material3.darkColorScheme()
+          ) {
             val groupId by groupIdState
             val groupName by groupNameState
             BubbleChatScreen(
@@ -535,28 +510,10 @@ fun BubbleChatScreen(
     // di dalam bubble (seperti di app), bubble tidak hilang.
     var currentGroupId by remember(groupId) { mutableStateOf(groupId) }
     var currentGroupName by remember(groupId) { mutableStateOf(groupName) }
-    // v0.1.53 (Bos screenshot daftar GRUP app: masuknya sini
-    // ajh) — klik bubble langsung masuk daftar GRUP saja.
+    // v0.1.54 (Bos): klik bubble masuk daftar chat
+    // sederhana panel bubble, bukan UI app.
     var showList by remember(groupId) { mutableStateOf(true) }
     var messages by remember(currentGroupId) { mutableStateOf<List<LocalGroupMessage>>(emptyList()) }
-    // v0.1.53 (Bos): daftar chat di panel bubble sama persis
-    // daftar chat di app (kartu GroupCard yang sama: PP, nama,
-    // preview pesan, waktu, badge belum-dibaca).
-    var listGroups by remember { mutableStateOf<List<LocalGroup>>(emptyList()) }
-    var listMessages by remember { mutableStateOf<List<LocalGroupMessage>>(emptyList()) }
-    val tampilanPrefs = remember {
-        context.getSharedPreferences("elixir_tampilan", Context.MODE_PRIVATE)
-    }
-    var gridCols by remember {
-        mutableStateOf(tampilanPrefs.getInt("grup_grid_cols", 1).coerceIn(1, 3))
-    }
-    var currentGroup by remember(currentGroupId) { mutableStateOf<LocalGroup?>(null) }
-    val bubbleAccounts = remember {
-        runCatching { AccountRepository(context).loadAccounts() }.getOrDefault(emptyList())
-    }
-    val bubbleAgents = remember {
-        runCatching { AgentStore.load(context) }.getOrDefault(emptyList())
-    }
     var draft by remember(currentGroupId) { mutableStateOf("") }
     // v0.1.41 (Bos): fokus input Balas awet — pesan baru masuk
     // (reload 3 detik) tidak boleh bikin keyboard/fokus hilang.
@@ -595,9 +552,9 @@ fun BubbleChatScreen(
     }
     fun savePanel() {
         BubbleChat.savePanelSize(context, panelHeightDp.toInt(), 0)
-        // v0.1.54 (Bos): lepas seret, posting ulang bubble
-        // dengan desiredHeight = tinggi panel baru biar
-        // jendela sistem ikut berubah, tanpa sisa kosong.
+        // Lepas seret: posting ulang bubble desiredHeight =
+        // tinggi panel baru, jendela ikut berubah tanpa
+        // sisa kosong di bawah panel.
         val gid = currentGroupId ?: groupId
         if (gid != null) {
             MuseNotificationHelper.refreshBubbleHeight(
@@ -606,15 +563,12 @@ fun BubbleChatScreen(
         }
     }
     // Seret tepi atas/bawah mengubah tinggi panel/jendela
-    // langsung. dy dalam dp: atas naik membesar, bawah
-    // turun membesar.
+    // langsung. dy dp: atas naik membesar, bawah turun
+    // membesar, geter tetap.
     fun applyResize(dy: Float, top: Boolean, bottom: Boolean) {
         val maxH = maxOf(240f, screenHeightDp * 0.92f)
         if (top) panelHeightDp = (panelHeightDp - dy).coerceIn(240f, maxH)
         if (bottom) panelHeightDp = (panelHeightDp + dy).coerceIn(240f, maxH)
-        // Coba ubah tinggi jendela langsung selagi diseret;
-        // kalau sistem menahan, posting ulang saat lepas
-        // seret yang menerapkan tinggi barunya.
         runCatching {
             (context as? android.app.Activity)?.window?.setLayout(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
@@ -641,15 +595,10 @@ fun BubbleChatScreen(
     }
 
     fun reload() {
-        val repo = GroupRepository(context)
-        listGroups = repo.loadGroups()
-        listMessages = repo.loadMessages()
         if (currentGroupId == null) return
-        currentGroup = listGroups.firstOrNull { it.id == currentGroupId }
-        // Sama seperti app: semua pesan grup urut waktu.
-        messages = listMessages
+        messages = GroupRepository(context).loadMessages()
             .filter { it.groupId == currentGroupId }
-            .sortedBy { it.epochMs }
+            .takeLast(50)
     }
 
     LaunchedEffect(currentGroupId) {
@@ -702,16 +651,14 @@ fun BubbleChatScreen(
         modifier = Modifier
             .align(Alignment.TopCenter)
             .fillMaxWidth()
-            // v0.1.54 (Bos): panel mengisi penuh tinggi jendela
-            // bubble, tidak ada area kosong di bawahnya; hanya
-            // selagi diseret tingginya mengikuti seretan, lepas
-            // seret jendela diposting ulang setinggi panel.
+            // Panel mengisi penuh tinggi jendela, tidak ada
+            // area kosong di bawahnya; hanya selagi diseret
+            // tingginya mengikuti seretan.
             .then(
                 if (resizing) Modifier.height(
                     minOf(panelHeightDp.dp, availableHeight)
                 ) else Modifier.fillMaxHeight()
             )
-            .clip(RoundedCornerShape(20.dp))
             .background(BubbleBg, RoundedCornerShape(20.dp))
             .border(
                 if (resizing) 2.dp else 1.dp,
@@ -719,123 +666,6 @@ fun BubbleChatScreen(
                 RoundedCornerShape(20.dp)
             )
     ) {
-    // v0.1.52 (Bos): panel bubble = chat di app persis
-    // (NfdGroupChat yang sama: header PP/nama/sedang bekerja,
-    // chip anggota, pesan avatar, composer +/mic/kirim).
-    // Bubble tidak dihapus, resize atas/bawah saja.
-    val appGroup = currentGroup
-    if (!showList && appGroup != null) {
-        val pendingRuns by RelayRunStore.pendingRuns.collectAsState()
-        val relayRunning = pendingRuns.any { it.groupId == appGroup.id } ||
-            RelayRunStore.load(context)?.groupId == appGroup.id
-        NfdGroupChat(
-            group = appGroup,
-            messages = messages,
-            accounts = bubbleAccounts,
-            agents = bubbleAgents,
-            relayRunning = relayRunning,
-            relayStatusText = "",
-            onBack = { showList = true },
-            onSend = { text, reply ->
-                scope.launch {
-                    withContext(Dispatchers.IO) {
-                        BubbleReplySender.send(context, appGroup, text, reply)
-                    }
-                    reload()
-                }
-            },
-            onToggleQa = { enabled ->
-                val repo = GroupRepository(context)
-                repo.saveGroups(repo.loadGroups().map {
-                    if (it.id == appGroup.id) it.copy(qaMode = enabled) else it
-                })
-                reload()
-            },
-            onEditMessage = { message, text ->
-                if (message.senderId == "user" && text.isNotBlank()) {
-                    val repo = GroupRepository(context)
-                    repo.saveMessages(repo.loadMessages().map {
-                        if (it.id == message.id) it.copy(text = text.trim()) else it
-                    })
-                    reload()
-                }
-            },
-            onDeleteMessage = { message ->
-                if (message.senderId == "user") {
-                    val repo = GroupRepository(context)
-                    repo.saveMessages(repo.loadMessages().filterNot { it.id == message.id })
-                    reload()
-                }
-            },
-            onStopRelay = {
-                RelayRunStore.clearQueue(context)
-                RelayRunStore.clear(context)
-                AutoRelayService.requestStop(context)
-            },
-            onSendMarkerText = { marker ->
-                scope.launch {
-                    withContext(Dispatchers.IO) {
-                        TeamStore.sendMarker(context, marker)
-                        BubbleReplySender.send(
-                            context, appGroup, marker,
-                            appendLocalMessage = false
-                        )
-                    }
-                    reload()
-                }
-            },
-            onAttachAction = { onOpenApp() },
-            onCreatePoll = { question, options ->
-                val marker = TeamStore.addPoll(
-                    context, appGroup.id, appGroup.name, question, options
-                )
-                if (marker != null) {
-                    scope.launch {
-                        withContext(Dispatchers.IO) {
-                            TeamStore.sendMarker(context, marker)
-                            BubbleReplySender.send(
-                                context, appGroup, marker,
-                                appendLocalMessage = false
-                            )
-                        }
-                        reload()
-                    }
-                }
-            },
-            onDeletePoll = { pollId ->
-                val marker = TeamStore.deletePoll(context, pollId, appGroup.name)
-                if (marker != null) {
-                    scope.launch {
-                        withContext(Dispatchers.IO) {
-                            TeamStore.sendMarker(context, marker)
-                            BubbleReplySender.send(
-                                context, appGroup, marker,
-                                appendLocalMessage = false
-                            )
-                        }
-                        reload()
-                    }
-                }
-            },
-            onSetTransportMode = { mode ->
-                val repo = GroupRepository(context)
-                repo.saveGroups(repo.loadGroups().map {
-                    if (it.id == appGroup.id) it.copy(transportMode = mode) else it
-                })
-                reload()
-            },
-            onSetRelayRounds = { rounds ->
-                val repo = GroupRepository(context)
-                repo.saveGroups(repo.loadGroups().map {
-                    if (it.id == appGroup.id) {
-                        it.copy(relayEnabled = rounds > 0, relayRounds = rounds.coerceAtLeast(1))
-                    } else it
-                })
-                reload()
-            },
-            onOpenAccount = { onOpenApp() }
-        )
-    } else {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -848,7 +678,7 @@ fun BubbleChatScreen(
         ) {
             // v0.1.34 (Bos): tombol kembali bundar pojok kiri atas.
             Button(
-                onClick = { if (showList) onBack() else showList = true },
+                onClick = { showList = true },
                 modifier = Modifier.size(28.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
                 colors = ButtonDefaults.buttonColors(
@@ -885,14 +715,15 @@ fun BubbleChatScreen(
                     }
                 }
                 Text(
-                    if (showList) "GRUP" else currentGroupName,
+                    if (showList) "Chat" else currentGroupName,
                     color = BubbleText,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
-                if (!showList) Text(
+                Text(
                     when {
+                        showList -> "Pilih chat"
                         bubbleWorking ->
                             "● sedang bekerja" + ".".repeat(bubbleDotTick)
                         else -> BubbleChat.sourceDetail(headerGroup)
@@ -915,87 +746,39 @@ fun BubbleChatScreen(
         }
 
         if (showList) {
-            // v0.1.53 (Bos screenshot daftar GRUP app: masuknya
-            // sini ajh, tampilan sama persis) — daftar GRUP saja
-            // seperti halaman GRUP di app: dock grid 1/2/3
-            // (pilihan sama dengan app), kartu
-            // GroupCard yang sama (PP, nama, preview pesan
-            // terakhir, jam, badge), urutan pin lalu pesan
-            // terakhir terbaru. Composer tidak tampil di daftar.
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                // v0.1.54 (Bos screenshot kotak merah + Buat
-                // grup di panel bubble): tombol Buat grup di
-                // panel bubble dihapus, buat grup di app saja.
-                Spacer(modifier = Modifier.weight(1f))
-                GridDock(
-                    gridCols = gridCols,
-                    onPick = {
-                        gridCols = it
-                        tampilanPrefs.edit().putInt("grup_grid_cols", it).apply()
-                    }
-                )
+            val groups = remember(showList) {
+                runCatching { GroupRepository(context).loadGroups() }
+                    .getOrDefault(emptyList())
             }
-            val lastEpoch = listMessages.groupBy { it.groupId }
-                .mapValues { (_, msgs) -> msgs.maxOf { it.epochMs } }
-            val visibleGroups = listGroups.filter {
-                it.privateAccountId == null
-            }.sortedWith(
-                compareByDescending<LocalGroup> { it.pinned }
-                    .thenByDescending { lastEpoch[it.id] ?: 0L }
-                    .thenBy { it.name }
-            )
-            val pendingRuns by RelayRunStore.pendingRuns.collectAsState()
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .padding(vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(
-                    if (gridCols == 1) 8.dp else 14.dp
-                )
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (visibleGroups.isEmpty()) {
-                    item {
-                        Text("Belum ada grup.",
-                            color = BubbleMuted, fontSize = 14.sp)
-                    }
-                }
-                items(visibleGroups.chunked(gridCols),
-                    key = { row -> row.joinToString(",") { it.id } }) { rowGroups ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        rowGroups.forEach { group ->
-                            val groupMessages =
-                                listMessages.filter { it.groupId == group.id }
-                            GroupCard(
-                                modifier = Modifier.weight(1f),
-                                group = group,
-                                lastMessage = groupMessages
-                                    .maxByOrNull { it.epochMs },
-                                unreadCount = GroupReadStore.unreadCount(
-                                    context, group.id, groupMessages
-                                ),
-                                accounts = bubbleAccounts,
-                                relayRunning = pendingRuns
-                                    .any { it.groupId == group.id },
-                                onOpenGroupChat = { opened, _ ->
-                                    currentGroupId = opened.id
-                                    currentGroupName = opened.name
+                items(groups, key = { it.id }) { group ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(BubblePanel, RoundedCornerShape(16.dp))
+                            .pointerInput(group.id) {
+                                detectTapGestures(onTap = {
+                                    currentGroupId = group.id
+                                    currentGroupName = group.name
                                     showList = false
-                                    GroupChatNavigation
-                                        .saveLastOpenedGroup(context, opened.id)
-                                },
-                                onLongPress = { onOpenApp() },
-                                onOpenMenu = { onOpenApp() },
-                                gridCols = gridCols
-                            )
-                        }
-                        repeat(gridCols - rowGroups.size) {
-                            Spacer(modifier = Modifier.weight(1f))
-                        }
+                                    GroupChatNavigation.saveLastOpenedGroup(context, group.id)
+                                })
+                            }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            group.name,
+                            color = BubbleText,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
@@ -1050,8 +833,7 @@ fun BubbleChatScreen(
             }
         }
 
-        // v0.1.53 (Bos): composer Balas/Kirim hanya di dalam
-        // chat, tidak tampil di daftar chat.
+        // Composer Balas/Kirim hanya di dalam chat.
         if (!showList) Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -1107,7 +889,6 @@ fun BubbleChatScreen(
             }
         }
     }
-    }
     // v0.1.52 (Bos): resize tepi atas/bawah saja seperti
     // v0.1.49, pojokan + panah pojok dihapus. Garis pegangan
     // kecil tengah tepi, geter tetap.
@@ -1140,5 +921,4 @@ fun BubbleChatScreen(
         )
     }
     }
-}
 }
