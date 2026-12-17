@@ -349,6 +349,10 @@ object MuseNotificationHelper {
         // di bawah Android 11 / bubble dimatikan user, notifikasi
         // ini tetap tampil biasa.
         BubbleChat.pushShortcut(context, groupId, groupName)
+        // v0.1.79 (Bos+NFD overlay): chat masuk -> lingkaran
+        // floating + badge bila izin overlay ada; bubble
+        // sistem tetap jalan sebagai jalur lama.
+        FloatingBubbleService.showMessage(context, groupId, groupName)
         val quiet = silentRestore
         val notification = NotificationCompat.Builder(context, CHANNEL_GROUP_BUBBLE)
             .setSmallIcon(R.drawable.ic_stat_elixir)
