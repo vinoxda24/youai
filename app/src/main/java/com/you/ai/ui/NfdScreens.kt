@@ -2885,8 +2885,10 @@ private fun UnreadBadge(count: Int) {
     }
 }
 
+// v0.1.53 (Bos): kartu daftar dipakai juga di panel bubble,
+// daftar chat bubble sama persis daftar chat di app.
 @Composable
-private fun GroupCard(
+fun GroupCard(
     modifier: Modifier = Modifier,
     group: LocalGroup,
     lastMessage: LocalGroupMessage?,
@@ -3195,7 +3197,7 @@ private fun MemberAvatarStack(members: List<MuseAccount>, compact: Boolean = fal
  *  count null = pil tanpa lencana jumlah (Broadcast v0.4.13),
  *  gaya/ukuran sama persis dengan pil filter. */
 @Composable
-private fun GroupFilterPill(
+fun GroupFilterPill(
     label: String,
     count: Int?,
     on: Boolean,

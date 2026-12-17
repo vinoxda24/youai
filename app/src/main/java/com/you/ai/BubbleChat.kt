@@ -65,6 +65,8 @@ import androidx.core.graphics.drawable.IconCompat
 import com.you.ai.ui.LocalGroup
 import com.you.ai.ui.AgentStore
 import com.you.ai.ui.LocalGroupMessage
+import com.you.ai.ui.GroupCard
+import com.you.ai.ui.GroupFilterPill
 import com.you.ai.ui.NfdGroupChat
 import com.you.ai.ui.NfdTheme
 import kotlinx.coroutines.CoroutineScope
@@ -523,6 +525,12 @@ fun BubbleChatScreen(
     var currentGroupName by remember(groupId) { mutableStateOf(groupName) }
     var showList by remember(groupId) { mutableStateOf(false) }
     var messages by remember(currentGroupId) { mutableStateOf<List<LocalGroupMessage>>(emptyList()) }
+    // v0.1.53 (Bos): daftar chat di panel bubble sama persis
+    // daftar chat di app (kartu GroupCard yang sama: PP, nama,
+    // preview pesan, waktu, badge belum-dibaca).
+    var listGroups by remember { mutableStateOf<List<LocalGroup>>(emptyList()) }
+    var listMessages by remember { mutableStateOf<List<LocalGroupMessage>>(emptyList()) }
+    var listFilter by remember { mutableStateOf("semua") }
     var currentGroup by remember(currentGroupId) { mutableStateOf<LocalGroup?>(null) }
     val bubbleAccounts = remember {
         runCatching { AccountRepository(context).loadAccounts() }.getOrDefault(emptyList())
@@ -607,11 +615,13 @@ fun BubbleChatScreen(
     }
 
     fun reload() {
-        if (currentGroupId == null) return
         val repo = GroupRepository(context)
-        currentGroup = repo.loadGroups().firstOrNull { it.id == currentGroupId }
+        listGroups = repo.loadGroups()
+        listMessages = repo.loadMessages()
+        if (currentGroupId == null) return
+        currentGroup = listGroups.firstOrNull { it.id == currentGroupId }
         // Sama seperti app: semua pesan grup urut waktu.
-        messages = repo.loadMessages()
+        messages = listMessages
             .filter { it.groupId == currentGroupId }
             .sortedBy { it.epochMs }
     }
@@ -805,7 +815,7 @@ fun BubbleChatScreen(
         ) {
             // v0.1.34 (Bos): tombol kembali bundar pojok kiri atas.
             Button(
-                onClick = { showList = true },
+                onClick = { if (showList) onBack() else showList = true },
                 modifier = Modifier.size(28.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
                 colors = ButtonDefaults.buttonColors(
@@ -873,10 +883,39 @@ fun BubbleChatScreen(
         }
 
         if (showList) {
-            val groups = remember(showList) {
-                runCatching { GroupRepository(context).loadGroups() }
-                    .getOrDefault(emptyList())
+            // v0.1.53 (Bos): daftar chat bubble = daftar chat app
+            // persis — pil filter Chat pribadi/Semua chat +
+            // kartu GroupCard yang sama (PP, nama, preview pesan
+            // terakhir, jam, badge belum-dibaca), urutan pin lalu
+            // pesan terakhir terbaru seperti di app. Composer
+            // Balas/Kirim tidak tampil di daftar, hanya di chat.
+            val pribadiCount = listGroups.count { it.privateAccountId != null }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                GroupFilterPill(
+                    label = "Chat pribadi", count = pribadiCount,
+                    on = listFilter == "pribadi",
+                    onClick = { listFilter = "pribadi" }
+                )
+                GroupFilterPill(
+                    label = "Semua chat", count = listGroups.size,
+                    on = listFilter == "semua",
+                    onClick = { listFilter = "semua" }
+                )
             }
+            val lastEpoch = listMessages.groupBy { it.groupId }
+                .mapValues { (_, msgs) -> msgs.maxOf { it.epochMs } }
+            val visibleGroups = listGroups.filter {
+                listFilter == "semua" || it.privateAccountId != null
+            }.sortedWith(
+                compareByDescending<LocalGroup> { it.pinned }
+                    .thenByDescending { lastEpoch[it.id] ?: 0L }
+                    .thenBy { it.name }
+            )
+            val pendingRuns by RelayRunStore.pendingRuns.collectAsState()
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
@@ -884,29 +923,36 @@ fun BubbleChatScreen(
                     .padding(vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(groups, key = { it.id }) { group ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(BubblePanel, RoundedCornerShape(16.dp))
-                            .pointerInput(group.id) {
-                                detectTapGestures(onTap = {
-                                    currentGroupId = group.id
-                                    currentGroupName = group.name
-                                    showList = false
-                                    GroupChatNavigation.saveLastOpenedGroup(context, group.id)
-                                })
-                            }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                if (visibleGroups.isEmpty()) {
+                    item {
                         Text(
-                            group.name,
-                            color = BubbleText,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
+                            if (listFilter == "pribadi") "Belum ada chat pribadi."
+                            else "Belum ada grup atau chat pribadi.",
+                            color = BubbleMuted, fontSize = 14.sp
                         )
                     }
+                }
+                items(visibleGroups, key = { it.id }) { group ->
+                    val groupMessages = listMessages.filter { it.groupId == group.id }
+                    GroupCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        group = group,
+                        lastMessage = groupMessages.maxByOrNull { it.epochMs },
+                        unreadCount = GroupReadStore.unreadCount(
+                            context, group.id, groupMessages
+                        ),
+                        accounts = bubbleAccounts,
+                        relayRunning = pendingRuns.any { it.groupId == group.id },
+                        onOpenGroupChat = { opened, _ ->
+                            currentGroupId = opened.id
+                            currentGroupName = opened.name
+                            showList = false
+                            GroupChatNavigation.saveLastOpenedGroup(context, opened.id)
+                        },
+                        onLongPress = { onOpenApp() },
+                        onOpenMenu = { onOpenApp() },
+                        gridCols = 1
+                    )
                 }
             }
         } else LazyColumn(
@@ -960,7 +1006,9 @@ fun BubbleChatScreen(
             }
         }
 
-        Row(
+        // v0.1.53 (Bos): composer Balas/Kirim hanya di dalam
+        // chat, tidak tampil di daftar chat.
+        if (!showList) Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
