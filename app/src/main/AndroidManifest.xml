@@ -52,6 +52,7 @@
              (Bubble API resmi Android 11+, pola Messenger). -->
         <activity
             android:name=".BubbleActivity"
+            android:theme="@style/Theme.Bubble"
             android:allowEmbedded="true"
             android:documentLaunchMode="always"
             android:exported="true"

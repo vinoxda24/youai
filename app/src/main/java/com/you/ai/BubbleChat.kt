@@ -74,7 +74,7 @@ object BubbleChat {
 
     // v0.1.35 (Bos): id baru biar shortcut lama berikon kotak
     // tidak nyangkut di sistem.
-    fun shortcutId(groupId: String): String = "youai_group_v2_$groupId"
+    fun shortcutId(groupId: String): String = "youai_group_v3_$groupId"
 
     /**
      * v0.1.34 (Bos): ukuran jendela bubble bisa diatur —
@@ -93,7 +93,7 @@ object BubbleChat {
             context.getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
                 .getInt("bubble_height_dp", 0)
         }.getOrDefault(0)
-        if (custom > 0) return custom.coerceIn(300, screenDp)
+        if (custom > 0) return custom.coerceIn(200, maxOf(200, screenDp))
         return when (bubbleSize(context)) {
             "kecil" -> minOf(400, screenDp)
             "besar" -> screenDp
@@ -108,7 +108,7 @@ object BubbleChat {
             val screenDp = (metrics.heightPixels / metrics.density).toInt()
             context.getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
                 .edit()
-                .putInt("bubble_height_dp", heightDp.coerceIn(300, screenDp))
+                .putInt("bubble_height_dp", heightDp.coerceIn(200, maxOf(200, screenDp)))
                 .apply()
         }
     }
@@ -137,11 +137,11 @@ object BubbleChat {
             context.resources, R.drawable.ic_bubble_robot
         )
         return if (bitmap != null) {
-            // v0.1.35 (Bos): JANGAN adaptive bitmap — sistem
-            // (TECNO/HiOS) memasker adaptive icon jadi squircle
-            // kotak. Bitmap biasa: alpha lingkaran transparan
-            // di luar robot dipertahankan, ikon benar bundar.
-            IconCompat.createWithBitmap(bitmap)
+            // v0.1.36 (Bos): bitmap biasa dikasih bg putih +
+            // robot dikecilkan sistem (screenshot Bos). Adaptive
+            // bitmap full-bleed: robot memenuhi kanvas, sistem
+            // masker lingkaran, tanpa kotak putih.
+            IconCompat.createWithAdaptiveBitmap(bitmap)
         } else {
             IconCompat.createWithResource(context, R.mipmap.ic_launcher)
         }
@@ -165,7 +165,7 @@ object BubbleChat {
             // v0.1.35: buang shortcut id lama (ikon kotak).
             runCatching {
                 ShortcutManagerCompat.removeDynamicShortcuts(
-                    context, listOf("youai_group_$groupId")
+                    context, listOf("youai_group_$groupId", "youai_group_v2_$groupId")
                 )
             }
             val shortcut = ShortcutInfoCompat.Builder(context, shortcutId(groupId))
@@ -401,6 +401,9 @@ class BubbleActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         readIntent(intent)
         setContent {
+          androidx.compose.material3.MaterialTheme(
+            colorScheme = androidx.compose.material3.darkColorScheme()
+          ) {
             val groupId by groupIdState
             val groupName by groupNameState
             BubbleChatScreen(
@@ -409,6 +412,7 @@ class BubbleActivity : ComponentActivity() {
                 onOpenApp = { openFullApp(groupId) },
                 onBack = { finish() }
             )
+          }
         }
     }
 
@@ -607,7 +611,7 @@ private fun BubbleChatScreen(
                     )
                 }
             }
-            items(messages, key = { it.id }) { message ->
+            items(messages.indices.toList(), key = { i -> "$i-${messages[i].id}" }) { idx -> val message = messages[idx]
                 val own = message.senderId == "user" || message.senderLabel == "Kamu"
                 Box(
                     modifier = Modifier.fillMaxWidth(),
@@ -727,7 +731,7 @@ private fun BubbleChatScreen(
                                 change.consume()
                                 dragHeightDp = (dragHeightDp -
                                     with(density) { drag.y.toDp().value })
-                                    .coerceIn(300f, 2000f)
+                                    .coerceIn(200f, 2000f)
                             }
                         )
                     },
@@ -749,7 +753,7 @@ private fun BubbleChatScreen(
                                 change.consume()
                                 dragHeightDp = (dragHeightDp +
                                     with(density) { drag.y.toDp().value })
-                                    .coerceIn(300f, 2000f)
+                                    .coerceIn(200f, 2000f)
                             }
                         )
                     },
