@@ -74,7 +74,7 @@ object BubbleChat {
 
     // v0.1.35 (Bos): id baru biar shortcut lama berikon kotak
     // tidak nyangkut di sistem.
-    fun shortcutId(groupId: String): String = "youai_group_v3_$groupId"
+    fun shortcutId(groupId: String): String = "youai_group_v4_$groupId"
 
     /**
      * v0.1.34 (Bos): ukuran jendela bubble bisa diatur —
@@ -91,13 +91,14 @@ object BubbleChat {
         // ukuran tersimpan, menang atas Kecil/Sedang/Besar.
         val custom = runCatching {
             context.getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
-                .getInt("bubble_height_dp", 0)
+                .getInt("bubble_height_dp_v2", 0)
         }.getOrDefault(0)
         if (custom > 0) return custom.coerceIn(200, maxOf(200, screenDp))
         return when (bubbleSize(context)) {
-            "kecil" -> minOf(400, screenDp)
+            "kecil" -> (screenDp * 0.55f).toInt()
             "besar" -> screenDp
-            else -> minOf(600, screenDp)
+            // v0.1.37 (Bos): default lebih besar seperti mockup.
+            else -> (screenDp * 0.78f).toInt()
         }
     }
 
@@ -108,7 +109,7 @@ object BubbleChat {
             val screenDp = (metrics.heightPixels / metrics.density).toInt()
             context.getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
                 .edit()
-                .putInt("bubble_height_dp", heightDp.coerceIn(200, maxOf(200, screenDp)))
+                .putInt("bubble_height_dp_v2", heightDp.coerceIn(200, maxOf(200, screenDp)))
                 .apply()
         }
     }
@@ -123,7 +124,7 @@ object BubbleChat {
         runCatching {
             context.getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
                 .edit().putString("bubble_size", size)
-                .remove("bubble_height_dp").apply()
+                .remove("bubble_height_dp_v2").apply()
         }
     }
 
@@ -141,7 +142,7 @@ object BubbleChat {
             // robot dikecilkan sistem (screenshot Bos). Adaptive
             // bitmap full-bleed: robot memenuhi kanvas, sistem
             // masker lingkaran, tanpa kotak putih.
-            IconCompat.createWithAdaptiveBitmap(bitmap)
+            IconCompat.createWithBitmap(bitmap)
         } else {
             IconCompat.createWithResource(context, R.mipmap.ic_launcher)
         }
@@ -165,7 +166,7 @@ object BubbleChat {
             // v0.1.35: buang shortcut id lama (ikon kotak).
             runCatching {
                 ShortcutManagerCompat.removeDynamicShortcuts(
-                    context, listOf("youai_group_$groupId", "youai_group_v2_$groupId")
+                    context, listOf("youai_group_$groupId", "youai_group_v2_$groupId", "youai_group_v3_$groupId")
                 )
             }
             val shortcut = ShortcutInfoCompat.Builder(context, shortcutId(groupId))
@@ -761,17 +762,6 @@ private fun BubbleChatScreen(
             ) {
                 Text("↙", color = BubbleBg, fontWeight = FontWeight.Bold)
             }
-            Text(
-                "${dragHeightDp.toInt()}dp",
-                color = BubbleAccent,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = 6.dp)
-                    .background(BubblePanel, RoundedCornerShape(999.dp))
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
-            )
         }
     }
 }
