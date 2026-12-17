@@ -497,7 +497,9 @@ fun MessageBubble(
             // 82% lebar layar — gambar kecil tidak lagi menyisakan
             // ruang kosong besar di kanan/bawah. Maks 340dp.
             .then(
-                if (fillWidth) Modifier.fillMaxWidth()
+                // v0.1.67 (Bos): bubble Bos jangan full width,
+                // lebar ikut isi (maks 340dp); anggota tetap penuh.
+                if (fillWidth && !me) Modifier.fillMaxWidth()
                 else Modifier.widthIn(max = 340.dp)
             )
             .then(
@@ -573,7 +575,9 @@ fun MessageBubble(
                 val quoteAccent = if (me) meText else p.btn
                 Row(
                     modifier = Modifier
-                        .fillMaxWidth()
+                        // Bubble Bos ikut isi: kutipan jangan
+                        // memaksa lebar penuh.
+                        .then(if (me) Modifier.widthIn(max = 312.dp) else Modifier.fillMaxWidth())
                         .clip(RoundedCornerShape(12.dp))
                         .background(
                             if (me) meText.copy(alpha = 0.14f)
