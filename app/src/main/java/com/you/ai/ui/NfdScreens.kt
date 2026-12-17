@@ -1227,6 +1227,19 @@ private fun PengaturanPage(
                     }
                 })
                 Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(8.dp))
+                WideButton(text = "Izin Baterai (Unrestricted)", primary = false, withBg = true, onClick = {
+                    (context as? android.app.Activity)?.let {
+                        com.you.ai.BatteryOpt.requestExemption(it)
+                    }
+                })
+                Spacer(modifier = Modifier.height(8.dp))
+                WideButton(text = "Izin Autostart", primary = false, withBg = true, onClick = {
+                    (context as? android.app.Activity)?.let {
+                        com.you.ai.BatteryOpt.openAutostartSettings(it)
+                    }
+                })
+                Spacer(modifier = Modifier.height(8.dp))
                 WideButton(text = "Tes Bubble", primary = false, withBg = true, onClick = {
                     com.you.ai.MuseNotificationHelper.showTestBubble(context)
                     Toast.makeText(context, "Tes bubble dikirim, keluar app buat lihat", Toast.LENGTH_LONG).show()

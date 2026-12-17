@@ -3145,11 +3145,17 @@ class MainActivity : ComponentActivity() {
     private fun maybeRequestBubblePermissionFirstLaunch() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         val prefs = getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
-        if (prefs.getBoolean("bubble_permission_asked", false)) return
+        if (prefs.getBoolean("bubble_permission_asked", false)) {
+            maybeRequestBatteryAutostartFirstLaunch()
+            return
+        }
         prefs.edit().putBoolean("bubble_permission_asked", true).apply()
         val manager = getSystemService(Context.NOTIFICATION_SERVICE)
             as? android.app.NotificationManager
-        if (manager?.areBubblesAllowed() == true) return
+        if (manager?.areBubblesAllowed() == true) {
+            maybeRequestBatteryAutostartFirstLaunch()
+            return
+        }
         AlertDialog.Builder(this)
             .setTitle("Izinkan Bubble Chat")
             .setMessage("Biar chat grup muncul sebagai bubble melayang kayak Messenger, izinkan bubble buat YouAi di pengaturan sistem.")
@@ -3167,9 +3173,50 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
+                maybeRequestBatteryAutostartFirstLaunch()
             }
-            .setNegativeButton("Nanti", null)
+            .setNegativeButton("Nanti") { _, _ ->
+                maybeRequestBatteryAutostartFirstLaunch()
+            }
+            .setOnCancelListener { maybeRequestBatteryAutostartFirstLaunch() }
             .show()
+    }
+
+    /**
+     * v0.1.50 (Bos): bubble tidak muncul kalau app tidak dibuka
+     * karena dibunuh baterai/autostart TECNO — minta izin
+     * baterai unrestricted + autostart saat pertama buka, sekali
+     * saja berurutan sesudah izin bubble.
+     */
+    private fun maybeRequestBatteryAutostartFirstLaunch() {
+        val prefs = getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("battery_autostart_asked", false)) return
+        prefs.edit().putBoolean("battery_autostart_asked", true).apply()
+        runCatching {
+            AlertDialog.Builder(this)
+                .setTitle("Baterai Tanpa Batas")
+                .setMessage("Biar bubble chat tetap muncul walau app tidak dibuka, izinkan YouAi mengabaikan optimasi baterai (unrestricted).")
+                .setPositiveButton("Izinkan") { _, _ ->
+                    BatteryOpt.requestExemption(this)
+                    showAutostartDialog()
+                }
+                .setNegativeButton("Nanti") { _, _ -> showAutostartDialog() }
+                .setOnCancelListener { showAutostartDialog() }
+                .show()
+        }
+    }
+
+    private fun showAutostartDialog() {
+        runCatching {
+            AlertDialog.Builder(this)
+                .setTitle("Izinkan Autostart")
+                .setMessage("Nyalakan autostart YouAi di Phone Master (Auto-start management) biar app bisa jalan sendiri dan bubble muncul tanpa membuka app dulu.")
+                .setPositiveButton("Buka Autostart") { _, _ ->
+                    BatteryOpt.openAutostartSettings(this)
+                }
+                .setNegativeButton("Nanti", null)
+                .show()
+        }
     }
 
     private fun requestNotificationPermissionIfNeeded() {
