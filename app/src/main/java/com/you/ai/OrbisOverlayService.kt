@@ -223,29 +223,27 @@ class OrbisOverlayService : Service(), LifecycleOwner,
             panelOpenChat = intent.getBooleanExtra(EXTRA_OPEN_CHAT, false)
             panelResetKey++
         }
-        // v0.1.61 (Bos: bubble ngga muncul): ikon lama bisa
-        // sudah lepas dari window (addView gagal / dibuang
-        // sistem) tapi referensinya masih ada, jadi dulu
-        // tidak pernah dimunculkan lagi. Pesan grup masuk =
-        // pastikan ikon benar-benar nempel + kelihatan
-        // (panel kebuka -> ikon tetap sembunyi).
-        // v0.1.65 (Bos tes v0.1.64 bubble masih ngga muncul):
-        // panel lama yang sudah lepas dari window juga
-        // dibersihkan — dulu panel basi non-null bikin ikon
-        // tetap GONE selamanya. Ikon dipasang ulang segar
-        // tiap pesan masuk (posisi di-clamp ke layar di
-        // showIcon) biar tidak nyangkut di luar layar /
-        // ketutup overlay lain.
+        // v0.1.66 (Bos: bubble chat gw ngga masuk / bubble
+        // masih belum keluar): window ikon+panel PERSISTEN.
+        // Dulu tiap pesan masuk ikon di-removeView lalu
+        // addView lagi (log Bos: surface ikon 122x122 dan
+        // panel 961x712 dibuat-dihancurkan berulang) —
+        // sentuhan klik hilang di tengah recreate dan panel
+        // tidak pernah kebuka menampilkan pesan. Sekarang:
+        // ikon/panel yang sudah nempel tidak disentuh sama
+        // sekali, cuma visibility. Recreate hanya kalau
+        // benar-benar lepas dari window.
         val stalePanel = panel
         if (stalePanel != null && !stalePanel.isAttachedToWindow) {
             removeView(stalePanel); panel = null; panelParams = null
         }
-        if (panel == null) {
-            icon?.let { removeView(it) }
-            icon = null; iconParams = null
-            showIcon()
+        val staleIcon = icon
+        if (staleIcon != null && !staleIcon.isAttachedToWindow) {
+            removeView(staleIcon); icon = null; iconParams = null
+        }
+        if (panel?.visibility != View.VISIBLE) {
+            if (icon == null) showIcon()
             icon?.visibility = View.VISIBLE
-            icon?.bringToFront()
         }
         return START_STICKY
     }
@@ -289,7 +287,14 @@ class OrbisOverlayService : Service(), LifecycleOwner,
         }
 
     private fun showIcon() {
-        if (icon != null) return
+        val existingIcon = icon
+        if (existingIcon != null && existingIcon.isAttachedToWindow) {
+            existingIcon.visibility = View.VISIBLE
+            return
+        }
+        if (existingIcon != null) {
+            removeView(existingIcon); icon = null; iconParams = null
+        }
         val size = dp(56)
         val screenW = resources.displayMetrics.widthPixels
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
@@ -398,16 +403,29 @@ class OrbisOverlayService : Service(), LifecycleOwner,
     }
 
     private fun togglePanel() {
-        if (panel == null) showPanel() else closePanel()
+        if (panel?.visibility == View.VISIBLE) closePanel()
+        else showPanel()
     }
 
     private fun closePanel() {
-        removeView(panel); panel = null; panelParams = null
+        // v0.1.66: panel disembunyikan saja, window +
+        // composition tetap hidup — buka lagi tinggal
+        // VISIBLE, pesan/state tidak hilang, tidak ada
+        // surface dibuat-dihancurkan berulang.
+        panel?.visibility = View.GONE
         icon?.visibility = View.VISIBLE
     }
 
     private fun showPanel() {
-        if (panel != null) return
+        val existing = panel
+        if (existing != null && existing.isAttachedToWindow) {
+            existing.visibility = View.VISIBLE
+            icon?.visibility = View.GONE
+            return
+        }
+        if (existing != null) {
+            removeView(existing); panel = null; panelParams = null
+        }
         val screenW = resources.displayMetrics.widthPixels
         val screenH = resources.displayMetrics.heightPixels
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)

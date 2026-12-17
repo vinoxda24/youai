@@ -652,7 +652,12 @@ fun BubbleChatScreen(
             .sortedBy { it.epochMs }
     }
 
-    LaunchedEffect(currentGroupId) {
+    // v0.1.66 (Bos: bubble chat gw ngga masuk): resetKey
+    // berubah tiap pesan masuk — reload langsung saat itu
+    // juga, jangan nunggu loop 3 detik / ganti grup. Panel
+    // Orbis sekarang persisten (tidak recreate window),
+    // jadi state ini yang membawa pesan baru masuk panel.
+    LaunchedEffect(currentGroupId, resetKey) {
         reload()
         // Pesan baru dari service polling tampil tanpa tutup bubble.
         while (true) {

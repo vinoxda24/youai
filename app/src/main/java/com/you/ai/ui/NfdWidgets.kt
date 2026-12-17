@@ -517,6 +517,15 @@ fun MessageBubble(
                 else Modifier.nfdGlass(shape, p.glass) // Youai (Bos): bubble lebih gelap, kutip lebih terang
             )
             .then(
+                // v0.1.66 (Bos): border dynamic tipis bubble
+                // chat grup saja (fillWidth) — aksen dynamic
+                // p.btn (ikut Dynamic), 1dp. Bubble agen tidak
+                // berubah; denyut tugas tetap di atasnya.
+                if (fillWidth) Modifier.border(
+                    1.dp, p.btn.copy(alpha = 0.55f), shape
+                ) else Modifier
+            )
+            .then(
                 if (pulseAlpha != null && taskPulseColor != null) {
                     Modifier.drawWithContent {
                         drawContent()
