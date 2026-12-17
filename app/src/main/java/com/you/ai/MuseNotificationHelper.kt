@@ -291,6 +291,16 @@ object MuseNotificationHelper {
      */
     fun refreshBubble(context: Context, groupId: String, groupName: String) {
         val last = relayHistories[groupId]?.lastOrNull()
+        // v0.1.47 (Bos): posting ulang id sama saat bubble
+        // kebuka diabaikan HiOS, desiredHeight baru tidak
+        // diterapkan — resize kelihatan ngga jalan. Batalkan
+        // dulu, posting lagi autoExpand biar sistem bikin
+        // jendela bubble dengan tinggi baru.
+        runCatching {
+            NotificationManagerCompat.from(context)
+                .cancel(("relay_$groupId").hashCode())
+        }
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
         showGroupMessages(
             context = context,
             groupId = groupId,
@@ -299,6 +309,7 @@ object MuseNotificationHelper {
             showStopAction = false,
             autoExpandBubble = true
         )
+        }, 400L)
     }
 
     fun showOwnBubbleReply(
