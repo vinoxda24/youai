@@ -1255,7 +1255,7 @@ private fun PengaturanPage(
                 // v0.1.39 (Bos): floating/overlay bubble chat.
                 Text(
                     text = if (com.you.ai.FloatingBubble.canDraw(context))
-                        "Floating nyala — jendela chat melayang bebas"
+                        "Floating nyala — panel chat melayang bebas, ikon bubble tetap"
                     else "Floating mati — bubble sistem yang jalan",
                     fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft,
                 )

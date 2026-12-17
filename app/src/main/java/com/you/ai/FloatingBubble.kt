@@ -10,11 +10,7 @@ import android.os.IBinder
 import android.provider.Settings
 import android.view.Gravity
 import android.view.WindowManager
-import android.view.MotionEvent
-import android.widget.ImageView
-import android.graphics.Outline
 import android.view.View
-import android.view.ViewOutlineProvider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.mutableStateOf
@@ -34,24 +30,41 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import kotlin.math.roundToInt
 
 /**
- * v0.1.39 (Bos): floating/overlay hanya buat bubble chat —
- * jendela melayang bebas seperti freeform: seret posisi bebas,
- * resize pojok atas-kanan/bawah-kiri, ukuran+posisi tersimpan.
- * Isi sama layout bubble; ikon bundar tidak diubah. Izin
- * overlay mati -> fallback bubble sistem (MuseNotificationHelper).
+ * v0.1.43 (Bos): floating cuma panel/layar chat bubble yang
+ * sudah jalan (v0.1.42) — ikon bubble sistem + notifikasi
+ * tetap, chat masuk tetap. Panel melayang bebas seperti
+ * freeform: seret posisi, resize pojok atas-kanan/bawah-kiri
+ * panah doang, ukuran+posisi tersimpan. Klik ikon bubble
+ * sistem toggle panel (BubbleActivity). Izin overlay mati ->
+ * bubble sistem penuh seperti v0.1.42.
  */
 object FloatingBubble {
+    const val EXTRA_TOGGLE = "extra_floating_toggle"
+
     fun canDraw(context: Context): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
             Settings.canDrawOverlays(context)
 
-    fun show(context: Context, groupId: String, groupName: String) {
+    fun show(context: Context, groupId: String, groupName: String) =
+        start(context, groupId, groupName, toggle = false)
+
+    /** Klik ikon bubble sistem: panel floating buka/tutup. */
+    fun toggle(context: Context, groupId: String, groupName: String) =
+        start(context, groupId, groupName, toggle = true)
+
+    private fun start(
+        context: Context,
+        groupId: String,
+        groupName: String,
+        toggle: Boolean
+    ) {
         if (!canDraw(context)) return
         runCatching {
             context.startService(
                 Intent(context, FloatingBubbleService::class.java).apply {
                     putExtra(MuseNotificationHelper.EXTRA_GROUP_ID, groupId)
                     putExtra(BubbleChat.EXTRA_GROUP_NAME, groupName)
+                    putExtra(EXTRA_TOGGLE, toggle)
                 }
             )
         }
@@ -71,11 +84,8 @@ class FloatingBubbleService : Service(), LifecycleOwner,
     private var windowManager: WindowManager? = null
     private var composeView: ComposeView? = null
     private var params: WindowManager.LayoutParams? = null
-    // v0.1.41 (Bos): ikon bubble lingkaran melayang tetap ada
-    // bareng jendela floating (kayak Messenger) — tap ikon
-    // buka/tutup jendela, seret ikon pindah posisi.
-    private var headView: ImageView? = null
-    private var headParams: WindowManager.LayoutParams? = null
+    // v0.1.43 (Bos): tidak ada ikon melayang kedua — ikonnya
+    // ikon bubble sistem; klik ikon itu toggle panel ini.
     private var windowOpen = true
     private val groupIdState = mutableStateOf<String?>(null)
     private val groupNameState = mutableStateOf("Grup")
@@ -98,11 +108,17 @@ class FloatingBubbleService : Service(), LifecycleOwner,
         // v0.1.41 (Bos): pesan masuk saat floating kebuka tidak
         // boleh mencuri fokus keyboard — jendela yang sudah ada
         // jangan disentuh (tidak setWindowOpen/update layout).
+        // v0.1.43: toggle dari klik ikon bubble sistem.
+        val toggle = intent?.getBooleanExtra(FloatingBubble.EXTRA_TOGGLE, false) == true
         if (composeView == null) {
             attachWindow()
             setWindowOpen(true)
+        } else if (toggle) {
+            setWindowOpen(!windowOpen)
+        } else if (!windowOpen) {
+            // Pesan baru masuk: panel tampil lagi.
+            setWindowOpen(true)
         }
-        if (headView == null) attachHead()
         lifecycleRegistry.currentState = Lifecycle.State.RESUMED
         return START_STICKY
     }
@@ -173,76 +189,6 @@ class FloatingBubbleService : Service(), LifecycleOwner,
     private fun setWindowOpen(open: Boolean) {
         windowOpen = open
         composeView?.visibility = if (open) View.VISIBLE else View.GONE
-    }
-
-    /** Ikon bubble lingkaran melayang (robot lavender baru). */
-    private fun attachHead() {
-        val wm = windowManager ?: getSystemService(WINDOW_SERVICE) as WindowManager
-        windowManager = wm
-        val metrics = resources.displayMetrics
-        val size = (56 * metrics.density).roundToInt()
-        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        } else {
-            @Suppress("DEPRECATION")
-            WindowManager.LayoutParams.TYPE_PHONE
-        }
-        val p = prefs()
-        val lp = WindowManager.LayoutParams(
-            size, size, type,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = p.getInt("head_x", 24).coerceIn(0, maxOf(0, metrics.widthPixels - size))
-            y = p.getInt("head_y", metrics.heightPixels / 3)
-                .coerceIn(0, maxOf(0, metrics.heightPixels - size))
-        }
-        headParams = lp
-        val head = ImageView(this).apply {
-            setImageResource(R.drawable.ic_bubble_robot)
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            outlineProvider = object : ViewOutlineProvider() {
-                override fun getOutline(view: View, outline: Outline) {
-                    outline.setOval(0, 0, view.width, view.height)
-                }
-            }
-            clipToOutline = true
-            elevation = 8f
-        }
-        var downX = 0f; var downY = 0f; var startX = 0; var startY = 0; var moved = false
-        head.setOnTouchListener { _, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    downX = event.rawX; downY = event.rawY
-                    startX = lp.x; startY = lp.y; moved = false; true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val dx = event.rawX - downX; val dy = event.rawY - downY
-                    if (kotlin.math.abs(dx) + kotlin.math.abs(dy) > 24f) moved = true
-                    if (moved) {
-                        lp.x = (startX + dx.roundToInt())
-                            .coerceIn(0, maxOf(0, metrics.widthPixels - size))
-                        lp.y = (startY + dy.roundToInt())
-                            .coerceIn(0, maxOf(0, metrics.heightPixels - size))
-                        runCatching { wm.updateViewLayout(head, lp) }
-                    }
-                    true
-                }
-                MotionEvent.ACTION_UP -> {
-                    if (moved) {
-                        prefs().edit().putInt("head_x", lp.x).putInt("head_y", lp.y).apply()
-                    } else {
-                        setWindowOpen(!windowOpen)
-                    }
-                    true
-                }
-                else -> false
-            }
-        }
-        headView = head
-        runCatching { wm.addView(head, lp) }
     }
 
     private fun saveBounds() {
@@ -321,10 +267,6 @@ class FloatingBubbleService : Service(), LifecycleOwner,
             runCatching { windowManager?.removeView(view) }
         }
         composeView = null
-        headView?.let { view ->
-            runCatching { windowManager?.removeView(view) }
-        }
-        headView = null
         viewModelStore.clear()
         super.onDestroy()
     }

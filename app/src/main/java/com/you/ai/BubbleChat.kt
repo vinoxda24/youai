@@ -420,6 +420,16 @@ class BubbleActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         readIntent(intent)
+        // v0.1.43 (Bos): floating cuma panelnya — klik ikon
+        // bubble sistem toggle panel floating, panel sistem
+        // tidak ditampilkan. Izin overlay mati -> panel bubble
+        // sistem seperti v0.1.42.
+        val gid = groupIdState.value
+        if (gid != null && FloatingBubble.canDraw(this)) {
+            FloatingBubble.toggle(this, gid, groupNameState.value)
+            finish()
+            return
+        }
         setContent {
           androidx.compose.material3.MaterialTheme(
             colorScheme = androidx.compose.material3.darkColorScheme()
