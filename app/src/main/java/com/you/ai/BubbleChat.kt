@@ -652,15 +652,26 @@ fun BubbleChatScreen(
         if (replyFocused) runCatching { replyFocus.requestFocus() }
     }
 
-    // v0.1.69 (Bos): panel awal v0.1.48 — panel mengisi
-    // jendela bubble persis (tinggi dari slider ukuran
-    // v0.1.71), tanpa resize, tanpa area
-    // kosong/tembus di bawah panel.
-    // v0.1.72 (Bos: sekalian coba pasang box panel):
-    // BoxWithConstraints + density scaling — panel
-    // dikecilkan (slider), text+icon ikut mengecil
-    // proporsional. Acuan tinggi desain 640dp, scale
-    // di-clamp 0,75-1,0 (lantai resmi, jangan kekecilan).
+    // v0.1.75 (Bos: panel kebesaran, ngga bisa di-resize
+    // sesuka gw): panel bisa ditarik dari handle pojok
+    // kanan bawah — lebar+tinggi panel berubah, ukuran
+    // kesimpan, text+icon ikut mengecil proporsional
+    // (density scaling dari ukuran panel, bukan jendela).
+    // Jendela bubble tetap dari slider ukuran; area di
+    // luar panel opak warna dasar, tidak tembus.
+    val bubblePrefs = remember {
+        context.getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
+    }
+    var panelWFrac by remember {
+        mutableFloatStateOf(
+            bubblePrefs.getFloat("panel_w_frac_v6", 1f).coerceIn(0.6f, 1f)
+        )
+    }
+    var panelHFrac by remember {
+        mutableFloatStateOf(
+            bubblePrefs.getFloat("panel_h_frac_v6", 1f).coerceIn(0.45f, 1f)
+        )
+    }
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -670,21 +681,28 @@ fun BubbleChatScreen(
             // composer tetap dasar, tidak crop/reset.
             .imePadding()
     ) {
-    val panelScale = (maxHeight.value / 640f).coerceIn(0.75f, 1f)
     val baseDensity = LocalDensity.current
+    val panelScale = minOf(
+        (maxHeight.value * panelHFrac) / 640f,
+        (maxWidth.value * panelWFrac) / 400f
+    ).coerceIn(0.6f, 1f)
+    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .align(Alignment.TopCenter)
+            .width(maxWidth * panelWFrac)
+            .height(maxHeight * panelHFrac)
+            .clip(RoundedCornerShape(20.dp))
+            .background(BubbleBg, RoundedCornerShape(20.dp))
+            .border(1.dp, BubblePanel, RoundedCornerShape(20.dp))
+    ) {
     CompositionLocalProvider(
         LocalDensity provides Density(
             density = baseDensity.density * panelScale,
             fontScale = baseDensity.fontScale
         )
     ) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .clip(RoundedCornerShape(20.dp))
-            .background(BubbleBg, RoundedCornerShape(20.dp))
-            .border(1.dp, BubblePanel, RoundedCornerShape(20.dp))
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
     val appGroup = currentGroup
     if (!showList && appGroup != null) {
         val pendingRuns by RelayRunStore.pendingRuns.collectAsState()
@@ -1106,6 +1124,45 @@ fun BubbleChatScreen(
     }
     }
     }
+    // Handle resize pojok kanan bawah panel.
+    Box(
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .padding(6.dp)
+            .size(38.dp)
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .background(BubblePanel, androidx.compose.foundation.shape.CircleShape)
+            .border(1.dp, BubbleAccent, androidx.compose.foundation.shape.CircleShape)
+            .pointerInput(maxWidth, maxHeight) {
+                val winW = with(baseDensity) { maxWidth.toPx() }
+                val winH = with(baseDensity) { maxHeight.toPx() }
+                detectDragGestures(
+                    onDragEnd = {
+                        bubblePrefs.edit()
+                            .putFloat("panel_w_frac_v6", panelWFrac)
+                            .putFloat("panel_h_frac_v6", panelHFrac)
+                            .apply()
+                    },
+                    onDragCancel = {
+                        bubblePrefs.edit()
+                            .putFloat("panel_w_frac_v6", panelWFrac)
+                            .putFloat("panel_h_frac_v6", panelHFrac)
+                            .apply()
+                    }
+                ) { change, dragAmount ->
+                    change.consume()
+                    panelWFrac = (panelWFrac + dragAmount.x / winW)
+                        .coerceIn(0.6f, 1f)
+                    panelHFrac = (panelHFrac + dragAmount.y / winH)
+                        .coerceIn(0.45f, 1f)
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Text("⤡", color = BubbleAccent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
     }
     }
+    }
+    }
+}
 }
