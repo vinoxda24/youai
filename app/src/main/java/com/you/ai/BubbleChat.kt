@@ -454,11 +454,13 @@ class BubbleActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         readIntent(intent)
-        // v0.1.50 (Bos): satu panel bubble, jendela transparan
-        // setinggi layar, panel di-resize seret semua tepi.
+        // v0.1.68 (Bos: panel belakang jangan kek kemaren,
+        // jangan kosong tembus): latar jendela OPAK, bukan
+        // transparan — area di luar panel tidak tembus ke
+        // app belakang.
         runCatching {
             window.setBackgroundDrawable(
-                android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
+                android.graphics.drawable.ColorDrawable(0xFF171423.toInt())
             )
             window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         }
@@ -576,11 +578,23 @@ fun BubbleChatScreen(
     // seperti v0.1.49, geter saat mulai, ukuran tersimpan.
     val density = androidx.compose.ui.platform.LocalDensity.current
     val screenHeightDp = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+    // v0.1.68 (Bos: jangan kosong tembus): panel sistem
+    // mengisi penuh jendela bubble tiap dibuka (offset 0,
+    // tinggi layar, di-clamp tinggi jendela saat gambar) —
+    // tidak ada area kosong di bawah panel seperti
+    // v0.1.53-58. Resize tepi atas/bawah tetap bisa seret
+    // selama panel kebuka; latar di luar panel opak.
     var panelHeightDp by remember {
-        mutableFloatStateOf(BubbleChat.panelHeightDp(context).toFloat())
+        mutableFloatStateOf(
+            if (overlayPanel) BubbleChat.panelHeightDp(context).toFloat()
+            else screenHeightDp.toFloat()
+        )
     }
     var panelOffsetDp by remember {
-        mutableFloatStateOf(BubbleChat.panelOffsetDp(context).toFloat())
+        mutableFloatStateOf(
+            if (overlayPanel) BubbleChat.panelOffsetDp(context).toFloat()
+            else 0f
+        )
     }
     var resizing by remember { mutableStateOf(false) }
     fun vibrate() {
@@ -685,6 +699,9 @@ fun BubbleChatScreen(
     BoxWithConstraints(
         modifier = if (overlayPanel) Modifier.fillMaxSize() else Modifier
             .fillMaxSize()
+            // v0.1.68 (Bos): latar belakang panel opak penuh,
+            // tidak kosong tembus ke app belakang.
+            .background(BubbleBg)
             .pointerInput(panelOffsetDp, panelHeightDp) {
                 val topPx = panelOffsetDp.dp.toPx()
                 val bottomPx = topPx + panelHeightDp.dp.toPx()
@@ -1165,6 +1182,7 @@ fun BubbleChatScreen(
     // kecil tengah tepi, geter tetap.
     Box(
         modifier = Modifier.align(Alignment.TopCenter)
+            .offset(y = panelOffsetDp.dp)
             .fillMaxWidth().height(26.dp)
             .resizeHandle(top = true),
         contentAlignment = Alignment.Center
@@ -1178,7 +1196,11 @@ fun BubbleChatScreen(
         )
     }
     Box(
-        modifier = Modifier.align(Alignment.BottomCenter)
+        modifier = Modifier.align(Alignment.TopCenter)
+            .offset(
+                y = (panelOffsetDp +
+                    minOf(panelHeightDp, availableHeight.value) - 26f).dp
+            )
             .fillMaxWidth().height(26.dp)
             .resizeHandle(bottom = true),
         contentAlignment = Alignment.Center
