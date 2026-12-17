@@ -631,10 +631,10 @@ class BridgePollingService : Service() {
             socket.connect()
         }
         try {
-            // Heartbeat tiap 15 detik; WebSocket jalur utama, catch-up REST cuma cadangan ~60 detik (Bos).
+            // Heartbeat tiap 10 detik; WebSocket jalur utama, catch-up REST cadangan ~20 detik (v0.1.51).
             var heartbeatTick = 0
             while (!disconnected.isCompleted) {
-                val reason = kotlinx.coroutines.withTimeoutOrNull(15_000L) {
+                val reason = kotlinx.coroutines.withTimeoutOrNull(10_000L) {
                     disconnected.await()
                 }
                 if (reason != null) {
@@ -653,7 +653,7 @@ class BridgePollingService : Service() {
                 // lokal tetap "berhasil", pesan grup hilang tanpa
                 // notifikasi. Dedupe id lokal menjaga tidak dobel.
                 heartbeatTick++
-                if (heartbeatTick % 4 == 0) {
+                if (heartbeatTick % 2 == 0) {
                     val groupsNow = groupRepository.loadGroups()
                         .filter {
                             it.transportMode == backend &&
@@ -998,10 +998,10 @@ class BridgePollingService : Service() {
         private const val PREV_CHANNEL_ID = "bridge_polling_min"
         private const val LEGACY_CHANNEL_ID = "bridge_polling"
         private const val NOTIF_ID = 9102
-        private const val POLL_INTERVAL_MS = 12_000L
+        private const val POLL_INTERVAL_MS = 5_000L // v0.1.51: 12dtk -> 5dtk
         // Jeda antar siklus realtime (cek grup baru / reconnect +
         // fallback poll). WebSocket sehat = siklus tidak selesai.
-        private const val REALTIME_RETRY_MS = 12_000L
+        private const val REALTIME_RETRY_MS = 3_000L // v0.1.51: reconnect 12dtk -> 3dtk
         private const val PRIVATE_ID_OFFSET = 1_000_000_000_000L
 
         fun startIfNeeded(context: Context) {

@@ -1382,16 +1382,21 @@ class MainActivity : ComponentActivity() {
             } else clean
             clearStaleRelayState()
             val trigger = quotePrefix + triggerText
-            if (group.privateAccountId != null &&
-                (relayRunningGroupId != null || autoRunningGroupId != null ||
-                    RelayRunStore.load(this) != null ||
-                    RelayRunStore.loadQueue(this).isNotEmpty())
+            // v0.1.51 (Bos: DM/grup langsung terkirim, antre tidak
+            // macet): grup relay pun diantre persisten bila lari lain
+            // jalan — dulu startRelay menolak diam-diam dan pesan
+            // grup hilang. Antre segrup digabung service jadi satu
+            // kiriman (dequeueMergedNext).
+            if (relayRunningGroupId != null || autoRunningGroupId != null ||
+                RelayRunStore.load(this) != null ||
+                RelayRunStore.loadQueue(this).isNotEmpty()
             ) {
                 // v0.4.18: antre PERSISTEN (bukan RAM Activity) — service
                 // melanjutkan berurutan sampai habis walau Activity mati.
                 val queued = RelayRunStore.enqueue(
                     this,
-                    RelayRun(
+                    allowDuplicate = true,
+                    run = RelayRun(
                         groupId = group.id,
                         groupName = group.name,
                         mode = RelayRun.MODE_RELAY,
@@ -1412,9 +1417,14 @@ class MainActivity : ComponentActivity() {
                 )
                 RelayLog.add(
                     "ROTASI",
-                    if (queued) "chat pribadi \"${group.name}\": pesan diantre persisten"
-                    else "chat pribadi \"${group.name}\": pesan sama sudah terantre — tidak didobel"
+                    if (queued) "chat \"${group.name}\": pesan diantre persisten"
+                    else "chat \"${group.name}\": pesan sama sudah terantre — tidak didobel"
                 )
+                // Status jelas: Bos lihat berapa pesan menunggu.
+                val waiting = RelayRunStore.loadQueue(this).size
+                if (waiting > 0) {
+                    relayStatusText = "Antre $waiting pesan — dikirim berurutan…"
+                }
                 AutoRelayService.processQueue(this)
             } else {
                 startRelay(group, trigger, attachments.map { it.uri })
@@ -2403,6 +2413,9 @@ class MainActivity : ComponentActivity() {
     private fun startOutboxRetry() {
         if (outboxRetryJob?.isActive == true) return
         outboxRetryJob = lifecycleScope.launch {
+            // v0.1.51: retry cepat dulu (4 dtk), mundur bertahap
+            // maks 20 dtk — dulu langsung 20 dtk tiap gagal.
+            var backoffMs = 4_000L
             while (true) {
                 val entry = OutboxStore.peek(this@MainActivity) ?: break
                 if (groups.isEmpty()) {
@@ -2432,8 +2445,10 @@ class MainActivity : ComponentActivity() {
                 if (ok) {
                     OutboxStore.remove(this@MainActivity, entry.id)
                     RelayLog.add("OUTBOX", "pesan antre terkirim ke \"${group.name}\"")
+                    backoffMs = 4_000L
                 } else {
-                    delay(20_000L)
+                    delay(backoffMs)
+                    backoffMs = (backoffMs * 2).coerceAtMost(20_000L)
                 }
             }
         }

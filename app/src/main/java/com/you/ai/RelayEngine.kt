@@ -423,7 +423,8 @@ class RelayEngine(
     ): RelayTurnResult {
         // v1.9.174: chat pribadi jalur cepat — poll 400ms (bukan 1 dtk
         // berlapis) dan jeda tetap dipotong; grup tidak berubah.
-        val pollMs = if (fastPrivate) 400L else 1_000L
+        // v0.1.51 (Bos: secepat chat ini): DM poll 200ms, grup 500ms.
+        val pollMs = if (fastPrivate) 200L else 500L
         val tag = "ROTASI"
         val webView = obtainRelayWebView(account)
         stage.attach(webView)
@@ -472,7 +473,7 @@ class RelayEngine(
         keepPageVisible(webView)
 
         // v1.9.12: bangunkan sesi cara hantu — tanpa keyboard.
-        val wakeHow = wakeRelayWebView(webView, settleMs = if (fastPrivate) 250L else 700L)
+        val wakeHow = wakeRelayWebView(webView, settleMs = if (fastPrivate) 100L else 400L)
         RelayLog.add(tag, "bangunkan sesi ${account.label} (ghost: $wakeHow)")
 
         // v1.9.7: pastikan masih di halaman chat setelah ketukan — bila halaman
@@ -546,7 +547,7 @@ class RelayEngine(
                             attachmentDelivered = true
                             break
                         }
-                        delay(1_000L)
+                        delay(300L)
                     }
                     RelayLog.add(
                         tag,
@@ -659,7 +660,7 @@ class RelayEngine(
                     delay(1_000L)
                     continue
                 }
-                delay(if (fastPrivate) 250L else 700L)
+                delay(if (fastPrivate) 100L else 400L)
                 val afterFill = GroupRelay.probeState(webView)
                 RelayLog.add(tag, "percobaan #$attempt setelah isi: ${describeProbe(afterFill)}")
                 val snippet = afterFill?.composerSnippet?.trim().orEmpty()
@@ -718,7 +719,10 @@ class RelayEngine(
         // Tunggu balasan baru selesai ditulis. Stabilitas teks adalah sinyal utama;
         // status generating hanya memperketat syarat (tombol stop bisa berasal dari elemen lain).
         callbacks.onStatus("Menunggu balasan ${account.label}…")
-        val deadline = System.currentTimeMillis() + 240_000L
+        // v0.1.51: DM timeout 150 dtk (dulu 240) supaya antre
+        // berikutnya tidak tertahan 4 menit; grup tetap 240.
+        val deadline = System.currentTimeMillis() +
+            if (fastPrivate) 150_000L else 240_000L
         var stableText: String? = null
         var stablePolls = 0
         var pollNo = 0
@@ -742,6 +746,15 @@ class RelayEngine(
                 RelayLog.add(tag, "tunggu balasan #$pollNo: $summary")
                 lastSummary = summary
             }
+            // v0.1.51: status jelas — Bos lihat sudah menunggu
+            // berapa detik, bukan macet tanpa kabar.
+            if (pollNo % 50 == 0) {
+                val waitedSec =
+                    (System.currentTimeMillis() - sentAt) / 1_000L
+                callbacks.onStatus(
+                    "Menunggu balasan ${account.label}… ${waitedSec}dtk"
+                )
+            }
             // Pesan terdeteksi jatuh: prompt tidak tampak di halaman sama sekali
             // setelah 25 detik dan halaman tidak sedang memproses.
             if (!resent && occNow <= baseOcc && poll?.generating != true &&
@@ -751,7 +764,7 @@ class RelayEngine(
                 RelayLog.add(tag, "pesan terdeteksi JATUH (prompt tak tampak di halaman) — kirim ulang sekali")
                 callbacks.onStatus("Mengirim ulang ke ${account.label}…")
                 GroupRelay.fillComposer(webView, prompt)
-                delay(700L)
+                delay(if (fastPrivate) 300L else 700L)
                 GroupRelay.clickSend(webView)
                 sentAt = System.currentTimeMillis()
                 idleStreak = 0
@@ -789,7 +802,7 @@ class RelayEngine(
                 // generating (Yagi: "potong jeda") — model sudah berhenti,
                 // teks sama 2 dtk berturut-turut = selesai. Saat generating
                 // tetap 6 poll; filter label status tetap jalan.
-                val needed = if (poll?.generating == true) 6 else 2
+                val needed = if (poll?.generating == true) 4 else 2
                 if (stablePolls >= needed) {
                     RelayLog.add(tag, "balasan DITERIMA dari ${account.label} (${replyNow.length} char)")
                     return finishTurn(replyNow)
@@ -808,7 +821,7 @@ class RelayEngine(
         }
         // Pesan di grup dibuat SINGKAT — penjelasan lengkapnya hanya di log teknis.
         RelayLog.add(tag, "kemungkinan menunggu persetujuan di sesi ${account.label} — buka akun itu di tab Akun untuk menyetujui, lalu kirim pesan lagi")
-        throw RelayException("akun ${account.label} tidak jawab dalam 4 menit")
+        throw RelayException("akun ${account.label} tidak jawab dalam ${if (fastPrivate) "2,5 menit" else "4 menit"}")
     }
 
     /** Lampiran baru yang dibagikan akun di balasannya (bila ada) — diunduh
