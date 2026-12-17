@@ -523,16 +523,27 @@ fun BubbleChatScreen(
     // panel mengisi jendela overlay persis, resize 1 panah
     // pojok bawah kanan lewat onOverlayResize (dx, dy, lepas).
     overlayPanel: Boolean = false,
-    onOverlayResize: ((Float, Float, Boolean) -> Unit)? = null
+    onOverlayResize: ((Float, Float, Boolean) -> Unit)? = null,
+    // v0.1.62 (Bos: ikon Orbis muncul, cuma pesan bubble-nya
+    // ilang): pesan grup masuk -> panel langsung buka chat
+    // grup itu tampilkan pesannya, bukan daftar GRUP.
+    // resetKey berubah tiap pesan masuk biar panel yang sudah
+    // kebuka ikut pindah ke chat pesan terbaru.
+    openChatDirectly: Boolean = false,
+    resetKey: Int = 0
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     // v0.1.35 (Bos): back di chat bubble kembali ke daftar chat
     // di dalam bubble (seperti di app), bubble tidak hilang.
-    var currentGroupId by remember(groupId) { mutableStateOf(groupId) }
-    var currentGroupName by remember(groupId) { mutableStateOf(groupName) }
+    var currentGroupId by remember(groupId, resetKey) { mutableStateOf(groupId) }
+    var currentGroupName by remember(groupId, resetKey) { mutableStateOf(groupName) }
     // v0.1.53 (Bos screenshot daftar GRUP app: masuknya sini
     // ajh) — klik bubble langsung masuk daftar GRUP saja.
-    var showList by remember(groupId) { mutableStateOf(true) }
+    // v0.1.62: kecuali dibuka dari pesan grup masuk
+    // (openChatDirectly) — langsung chat grup itu.
+    var showList by remember(groupId, resetKey) {
+        mutableStateOf(!openChatDirectly || groupId == null)
+    }
     var messages by remember(currentGroupId) { mutableStateOf<List<LocalGroupMessage>>(emptyList()) }
     // v0.1.53 (Bos): daftar chat di panel bubble sama persis
     // daftar chat di app (kartu GroupCard yang sama: PP, nama,

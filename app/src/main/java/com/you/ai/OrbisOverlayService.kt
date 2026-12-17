@@ -19,6 +19,10 @@ import android.view.View
 import android.view.ViewOutlineProvider
 import android.view.WindowManager
 import android.widget.ImageView
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.app.NotificationCompat
@@ -63,10 +67,19 @@ class OrbisOverlayService : Service(), LifecycleOwner,
     private var panelParams: WindowManager.LayoutParams? = null
     private var groupId: String? = null
     private var groupName: String = "Grup"
+    // v0.1.62 (Bos: ikon muncul, pesan bubble ilang): grup
+    // pesan masuk terakhir + perintah buka chat langsung,
+    // sebagai Compose state biar panel yang sudah kebuka
+    // ikut pindah menampilkan pesan grup masuk.
+    private var panelGroupId by mutableStateOf<String?>(null)
+    private var panelGroupName by mutableStateOf("Grup")
+    private var panelOpenChat by mutableStateOf(false)
+    private var panelResetKey by mutableIntStateOf(0)
 
     companion object {
         private const val EXTRA_GROUP_ID = "orbis_group_id"
         private const val EXTRA_GROUP_NAME = "orbis_group_name"
+        private const val EXTRA_OPEN_CHAT = "orbis_open_chat"
         private const val PREFS = "youai_orbis"
 
         /** Tes Bubble: izin overlay belum ada -> buka pengaturan
@@ -86,6 +99,7 @@ class OrbisOverlayService : Service(), LifecycleOwner,
             val intent = Intent(context, OrbisOverlayService::class.java).apply {
                 putExtra(EXTRA_GROUP_ID, groupId)
                 putExtra(EXTRA_GROUP_NAME, groupName)
+                putExtra(EXTRA_OPEN_CHAT, false)
             }
             ContextCompat.startForegroundService(context, intent)
         }
@@ -110,6 +124,9 @@ class OrbisOverlayService : Service(), LifecycleOwner,
             val intent = Intent(context, OrbisOverlayService::class.java).apply {
                 putExtra(EXTRA_GROUP_ID, groupId)
                 putExtra(EXTRA_GROUP_NAME, groupName)
+                // Pesan grup masuk: klik ikon langsung tampilkan
+                // chat + pesan grup itu, bukan daftar GRUP.
+                putExtra(EXTRA_OPEN_CHAT, groupId != null)
             }
             runCatching {
                 ContextCompat.startForegroundService(context, intent)
@@ -166,6 +183,12 @@ class OrbisOverlayService : Service(), LifecycleOwner,
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         intent?.getStringExtra(EXTRA_GROUP_ID)?.let { groupId = it }
         intent?.getStringExtra(EXTRA_GROUP_NAME)?.let { groupName = it }
+        if (intent?.hasExtra(EXTRA_OPEN_CHAT) == true) {
+            panelGroupId = groupId
+            panelGroupName = groupName
+            panelOpenChat = intent.getBooleanExtra(EXTRA_OPEN_CHAT, false)
+            panelResetKey++
+        }
         // v0.1.61 (Bos: bubble ngga muncul): ikon lama bisa
         // sudah lepas dari window (addView gagal / dibuang
         // sistem) tapi referensinya masih ada, jadi dulu
@@ -361,8 +384,10 @@ class OrbisOverlayService : Service(), LifecycleOwner,
             setContent {
                 NfdTheme {
                     BubbleChatScreen(
-                        groupId = groupId,
-                        groupName = groupName,
+                        groupId = panelGroupId ?: groupId,
+                        groupName = panelGroupName,
+                        openChatDirectly = panelOpenChat,
+                        resetKey = panelResetKey,
                         onOpenApp = {
                             closePanel()
                             startActivity(
