@@ -417,8 +417,12 @@ object MuseNotificationHelper {
                 if (lastSender != null) {
                     addPerson(senderPerson(context, lastSender, ringByLabel))
                 }
-                BubbleChat.bubbleMetadata(context, groupId, groupName, autoExpandBubble)?.let { bubble ->
-                    setBubbleMetadata(bubble)
+                // v0.1.39 (Bos): izin overlay nyala -> floating
+                // bebas; mati -> fallback bubble sistem.
+                if (!FloatingBubble.canDraw(context)) {
+                    BubbleChat.bubbleMetadata(context, groupId, groupName, autoExpandBubble)?.let { bubble ->
+                        setBubbleMetadata(bubble)
+                    }
                 }
                 addAction(BubbleChat.replyAction(context, groupId, groupName))
                 if (showStopAction) addAction(0, "Berhenti", stopPending)
@@ -428,6 +432,9 @@ object MuseNotificationHelper {
         runCatching {
             NotificationManagerCompat.from(context)
                 .notify(("relay_$groupId").hashCode(), notification)
+        }
+        if (FloatingBubble.canDraw(context)) {
+            FloatingBubble.show(context, groupId, groupName)
         }
     }
 

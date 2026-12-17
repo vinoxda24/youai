@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- v0.1.39 (Bos): floating bubble chat di atas app lain. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
@@ -83,6 +85,9 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Menjaga WebView akun tetap hidup supaya Auto Approve tetap scan di background (pilihan pengguna L3)" />
         </service>
+        <service
+            android:name=".FloatingBubbleService"
+            android:exported="false" />
         <service
             android:name=".BridgePollingService"
             android:foregroundServiceType="dataSync"

@@ -1252,6 +1252,25 @@ private fun PengaturanPage(
                     }
                 })
                 Spacer(modifier = Modifier.height(8.dp))
+                // v0.1.39 (Bos): floating/overlay bubble chat.
+                Text(
+                    text = if (com.you.ai.FloatingBubble.canDraw(context))
+                        "Floating nyala — jendela chat melayang bebas"
+                    else "Floating mati — bubble sistem yang jalan",
+                    fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                WideButton(text = "Izin Floating", primary = false, withBg = true, onClick = {
+                    runCatching {
+                        context.startActivity(
+                            android.content.Intent(
+                                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                android.net.Uri.parse("package:" + context.packageName)
+                            )
+                        )
+                    }
+                })
+                Spacer(modifier = Modifier.height(8.dp))
                 WideButton(text = "Tes Bubble", primary = false, withBg = true, onClick = {
                     com.you.ai.MuseNotificationHelper.showTestBubble(context)
                     Toast.makeText(context, "Tes bubble dikirim, keluar app buat lihat", Toast.LENGTH_LONG).show()

@@ -469,11 +469,14 @@ private val BubbleText = Color(0xFFECE9F7)
 private val BubbleMuted = Color(0xFFA79FC4)
 
 @Composable
-private fun BubbleChatScreen(
+fun BubbleChatScreen(
     groupId: String?,
     groupName: String,
     onOpenApp: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    floating: Boolean = false,
+    onMove: (Float, Float) -> Unit = { _, _ -> },
+    onResizeWindow: (Float, Float, Boolean) -> Unit = { _, _, _ -> }
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     // v0.1.35 (Bos): back di chat bubble kembali ke daftar chat
@@ -512,7 +515,7 @@ private fun BubbleChatScreen(
     // memunculkan handle resize; seret handle besar/kecilkan
     // jendela bubble (tinggi; lebar ikut sistem), hasil seret
     // tersimpan persisten.
-    var showHandles by remember(groupId) { mutableStateOf(false) }
+    var showHandles by remember(groupId) { mutableStateOf(floating) }
     var dragHeightDp by remember(groupId) {
         mutableStateOf(BubbleChat.bubbleHeightDp(context).toFloat())
     }
@@ -527,6 +530,7 @@ private fun BubbleChatScreen(
     var resizing by remember(groupId) { mutableStateOf(false) }
     val density = LocalDensity.current
     fun applyResize() {
+        if (floating) { resizing = false; return }
         resizing = false
         val target = dragHeightDp.toInt().coerceIn(200, 2000)
         dragHeightDp = target.toFloat()
@@ -539,7 +543,11 @@ private fun BubbleChatScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(BubbleBg)
+            .background(
+                BubbleBg,
+                if (floating) RoundedCornerShape(24.dp)
+                else RoundedCornerShape(0.dp)
+            )
     ) {
     Column(
         modifier = Modifier
@@ -551,7 +559,16 @@ private fun BubbleChatScreen(
             .padding(12.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().then(
+                // v0.1.39 (Bos): floating — seret header buat
+                // pindah posisi jendela bebas.
+                if (floating) Modifier.pointerInput(Unit) {
+                    detectDragGestures { change, drag ->
+                        change.consume()
+                        onMove(drag.x, drag.y)
+                    }
+                } else Modifier
+            ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -783,9 +800,15 @@ private fun BubbleChatScreen(
                             onDragCancel = { applyResize() },
                             onDrag = { change, drag ->
                                 change.consume()
-                                dragTotalYDp += with(density) { drag.y.toDp().value }
-                                dragHeightDp = (dragStartHeightDp - dragTotalYDp)
-                                    .coerceIn(200f, 2000f)
+                                if (floating) {
+                                    // Pojok atas-kanan: kanan =
+                                    // lebar+, atas = tinggi+.
+                                    onResizeWindow(drag.x, -drag.y, true)
+                                } else {
+                                    dragTotalYDp += with(density) { drag.y.toDp().value }
+                                    dragHeightDp = (dragStartHeightDp - dragTotalYDp)
+                                        .coerceIn(200f, 2000f)
+                                }
                             }
                         )
                     },
@@ -810,9 +833,15 @@ private fun BubbleChatScreen(
                             onDragCancel = { applyResize() },
                             onDrag = { change, drag ->
                                 change.consume()
-                                dragTotalYDp += with(density) { drag.y.toDp().value }
-                                dragHeightDp = (dragStartHeightDp + dragTotalYDp)
-                                    .coerceIn(200f, 2000f)
+                                if (floating) {
+                                    // Pojok bawah-kiri: kiri =
+                                    // lebar+, bawah = tinggi+.
+                                    onResizeWindow(-drag.x, drag.y, false)
+                                } else {
+                                    dragTotalYDp += with(density) { drag.y.toDp().value }
+                                    dragHeightDp = (dragStartHeightDp + dragTotalYDp)
+                                        .coerceIn(200f, 2000f)
+                                }
                             }
                         )
                     },

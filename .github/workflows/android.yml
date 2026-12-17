@@ -16,7 +16,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
-      - run: gradle assembleRelease --no-daemon
+      - run: gradle assembleRelease --no-daemon 2>&1 | tee /tmp/build.log; test ${PIPESTATUS[0]} -eq 0
       - uses: actions/upload-artifact@v4
         with:
           name: youai-release-unsigned
@@ -37,4 +37,17 @@ jobs:
           echo "$GITHUB_SHA" > sha.txt
           git add app-release-unsigned.apk sha.txt
           git commit -m "APK unsigned $GITHUB_SHA"
+          git push -f origin HEAD:apk-dist
+
+      - name: Push log gagal ke apk-dist
+        if: failure() && github.ref == 'refs/heads/main'
+        run: |
+          git config user.name "youai-ci"
+          git config user.email "ci@youai.local"
+          git checkout --orphan apk-dist-tmp
+          git rm -rf . >/dev/null 2>&1 || true
+          cp /tmp/build.log . || echo "no log" > build.log
+          echo "$GITHUB_SHA" > sha.txt
+          git add build.log sha.txt
+          git commit -m "BUILD GAGAL $GITHUB_SHA"
           git push -f origin HEAD:apk-dist
