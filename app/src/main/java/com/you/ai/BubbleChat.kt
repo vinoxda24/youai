@@ -427,6 +427,19 @@ class BubbleActivity : ComponentActivity() {
         val gid = groupIdState.value
         if (gid != null && FloatingBubble.canDraw(this)) {
             FloatingBubble.toggle(this, gid, groupNameState.value)
+            // v0.1.44 (Bos): finish() di sini bikin sistem
+            // membuang ikon bubble (ngilang sesudah diklik).
+            // Posting ulang notifikasi grup sesudah activity
+            // selesai supaya ikon balik melayang — klik lagi
+            // buat nutup panel floating.
+            val appContext = applicationContext
+            val name = groupNameState.value
+            android.os.Handler(android.os.Looper.getMainLooper())
+                .postDelayed({
+                    MuseNotificationHelper.restoreBubbleIcon(
+                        appContext, gid, name
+                    )
+                }, 600)
             finish()
             return
         }

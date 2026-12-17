@@ -314,13 +314,37 @@ object MuseNotificationHelper {
         showStopAction = false
     )
 
+    /**
+     * v0.1.44 (Bos): ikon bubble ngilang sesudah diklik —
+     * BubbleActivity finish() sesudah toggle panel floating
+     * bikin sistem membuang bubble-nya. Posting ulang
+     * notifikasi grup yang sama (riwayat lama, senyap, tanpa
+     * pesan baru) sesudah activity selesai supaya ikon bubble
+     * balik melayang dan bisa diklik lagi buat nutup panel.
+     */
+    fun restoreBubbleIcon(context: Context, groupId: String, groupName: String) {
+        val last = relayHistories[groupId]?.lastOrNull()
+        showGroupMessages(
+            context = context,
+            groupId = groupId,
+            groupName = groupName,
+            messages = listOf((last?.sender ?: "NFD") to (last?.text ?: "Bubble YouAi")),
+            showStopAction = false,
+            autoExpandBubble = false,
+            appendHistory = last == null,
+            silentRestore = true
+        )
+    }
+
     private fun showGroupMessages(
         context: Context,
         groupId: String,
         groupName: String,
         messages: List<Pair<String, String>>,
         showStopAction: Boolean,
-        autoExpandBubble: Boolean = false
+        autoExpandBubble: Boolean = false,
+        appendHistory: Boolean = true,
+        silentRestore: Boolean = false
     ) {
         if (messages.isEmpty() || !canPostNotifications(context)) return
         ensureChannels(context)
@@ -330,7 +354,7 @@ object MuseNotificationHelper {
         val ringByLabel = loadRingColors(context)
 
         val history = relayHistories.getOrPut(groupId) { mutableListOf() }
-        messages.forEach { (senderLabel, replyText) ->
+        if (appendHistory) messages.forEach { (senderLabel, replyText) ->
             val text = BridgeQuote.displayText(replyText).trim().take(800)
                 .ifEmpty { "mengirim chat di grup $groupName" }
             history.add(RelayTurn(senderLabel, text, System.currentTimeMillis()))
@@ -398,7 +422,9 @@ object MuseNotificationHelper {
             // rincian sumber (grup/DM · jalur · room).
             .setWhen(System.currentTimeMillis())
             .setShowWhen(true)
-            .setOnlyAlertOnce(false)
+            // v0.1.44: restore ikon bubble senyap, jangan bunyi lagi.
+            .setOnlyAlertOnce(silentRestore)
+            .setSilent(silentRestore)
             .setSubText(
                 BubbleChat.sourceDetail(
                     runCatching {
@@ -410,7 +436,9 @@ object MuseNotificationHelper {
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setAutoCancel(true)
+            // v0.1.44: restore ikon jangan auto-cancel, ikon
+            // bubble harus tetap melayang sesudah diklik.
+            .setAutoCancel(!silentRestore)
             .setContentIntent(openPending)
             .setShortcutId(BubbleChat.shortcutId(groupId))
             .apply {
@@ -439,7 +467,9 @@ object MuseNotificationHelper {
             NotificationManagerCompat.from(context)
                 .notify(("relay_$groupId").hashCode(), notification)
         }
-        if (FloatingBubble.canDraw(context)) {
+        // v0.1.44: restore ikon tidak menyentuh panel floating
+        // (toggle-nya urusan klik ikon lewat BubbleActivity).
+        if (!silentRestore && FloatingBubble.canDraw(context)) {
             FloatingBubble.show(context, groupId, groupName)
         }
     }
