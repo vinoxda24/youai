@@ -278,7 +278,8 @@ object MuseNotificationHelper {
         groupId = groupId,
         groupName = groupName,
         messages = messages,
-        showStopAction = false
+        showStopAction = false,
+        suppressNotificationIfOpen = true
     )
 
     /**
@@ -307,13 +308,23 @@ object MuseNotificationHelper {
         showStopAction: Boolean,
         autoExpandBubble: Boolean = false,
         appendHistory: Boolean = true,
-        silentRestore: Boolean = false
+        silentRestore: Boolean = false,
+        suppressNotificationIfOpen: Boolean = false
     ) {
         if (messages.isEmpty()) return
         // v0.1.61 (Bos: bubble ngga muncul): ikon Orbis jangan
         // ketahan izin notifikasi — pesan grup masuk tetap
         // memunculkan ikon walau notifikasi tidak bisa diposting.
         OrbisOverlayService.startIfAllowed(context, groupId, groupName)
+        // v0.1.65 (Bos tes v0.1.64 bubble masih ngga muncul):
+        // dulu caller menahan showBridgeMessages total pas
+        // grup itu kebuka di foreground, jadi ikon Orbis ikut
+        // tidak pernah dimunculkan. Sekarang yang ditahan
+        // cuma notifikasinya; ikon di atas sudah jalan.
+        if (suppressNotificationIfOpen &&
+            GroupChatNavigation.appInForeground &&
+            GroupChatNavigation.openGroupId == groupId
+        ) return
         if (!canPostNotifications(context)) return
         ensureChannels(context)
 

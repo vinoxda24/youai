@@ -274,9 +274,10 @@ class BridgePollingService : Service() {
                         }
                         if (cursor != 0L) {
                             created.forEach { (privateGroup, local) ->
-                                if (!(GroupChatNavigation.appInForeground &&
-                                        GroupChatNavigation.openGroupId == privateGroup.id)
-                                ) {
+                                // v0.1.65: supresi notifikasi pas grup
+                                // kebuka dipindah ke helper; ikon Orbis
+                                // tetap dimunculkan.
+                                run {
                                     pendingNotifies.add {
                                         runCatching {
                                             MuseNotificationHelper.showBridgeMessages(
@@ -363,11 +364,7 @@ class BridgePollingService : Service() {
                             }
                         }
                     }
-                    if (
-                        fresh.isNotEmpty() &&
-                        !(GroupChatNavigation.appInForeground &&
-                            GroupChatNavigation.openGroupId == group.id)
-                    ) {
+                    if (fresh.isNotEmpty()) {
                         val freshPairs = fresh.map { it.from to it.text }
                         pendingNotifies.add {
                             val notificationStart = SystemClock.elapsedRealtime()
@@ -800,10 +797,7 @@ class BridgePollingService : Service() {
                         idSet.add(local.id)
                         anyVisible = true
                         val isInitial = matchingGroups.all { it.id in initialGroupIds }
-                        if (!isInitial &&
-                            !(GroupChatNavigation.appInForeground &&
-                                GroupChatNavigation.openGroupId == privateGroup.id)
-                        ) {
+                        if (!isInitial) {
                             pendingNotifies.add {
                                 runCatching {
                                     MuseNotificationHelper.showBridgeMessages(
@@ -871,10 +865,7 @@ class BridgePollingService : Service() {
                                 }
                             }
                         }
-                        if (notifiedRowIds.add(row.id) &&
-                            !(GroupChatNavigation.appInForeground &&
-                                GroupChatNavigation.openGroupId == group.id)
-                        ) {
+                        if (notifiedRowIds.add(row.id)) {
                             pendingNotifies.add {
                                 runCatching {
                                     val notificationStart = SystemClock.elapsedRealtime()

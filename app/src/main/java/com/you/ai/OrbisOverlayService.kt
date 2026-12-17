@@ -81,6 +81,10 @@ class OrbisOverlayService : Service(), LifecycleOwner,
         private const val EXTRA_GROUP_NAME = "orbis_group_name"
         private const val EXTRA_OPEN_CHAT = "orbis_open_chat"
         private const val PREFS = "youai_orbis"
+        // v0.1.65: service sudah jalan atau belum, biar
+        // ensureRunning tidak start berulang.
+        @Volatile var running = false
+            private set
 
         /** Tes Bubble: izin overlay belum ada -> buka pengaturan
          *  izin tampil di atas app lain, belum jalan. */
@@ -96,12 +100,39 @@ class OrbisOverlayService : Service(), LifecycleOwner,
                 }
                 return
             }
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean("enabled", true).apply()
             val intent = Intent(context, OrbisOverlayService::class.java).apply {
                 putExtra(EXTRA_GROUP_ID, groupId)
                 putExtra(EXTRA_GROUP_NAME, groupName)
                 putExtra(EXTRA_OPEN_CHAT, false)
             }
             ContextCompat.startForegroundService(context, intent)
+        }
+
+        /** v0.1.65 (Bos: bubble ngga muncul pesan grup masuk):
+         *  hidupkan service sejak app dibuka (izin overlay
+         *  sudah ada) — start FGS dari background pas pesan
+         *  masuk bisa ditolak HiOS, service yang sudah jalan
+         *  tinggal terima onStartCommand. Tekan lama ikon =
+         *  matikan, dihormati sampai Tes Bubble / pesan masuk. */
+        fun ensureRunning(context: Context) {
+            if (running) return
+            if (!Settings.canDrawOverlays(context)) return
+            val enabled = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean("enabled", true)
+            if (!enabled) return
+            runCatching {
+                ContextCompat.startForegroundService(
+                    context, Intent(context, OrbisOverlayService::class.java)
+                )
+            }.onFailure { error ->
+                RelayLog.add(
+                    "ORBIS",
+                    "ensureRunning gagal: " +
+                        (error.message ?: error.javaClass.simpleName)
+                )
+            }
         }
 
         /** v0.1.60 (Bos): pesan grup masuk memunculkan ikon
@@ -121,6 +152,8 @@ class OrbisOverlayService : Service(), LifecycleOwner,
                 RelayLog.add("ORBIS", "izin overlay belum ada, ikon tidak dimunculkan")
                 return
             }
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean("enabled", true).apply()
             val intent = Intent(context, OrbisOverlayService::class.java).apply {
                 putExtra(EXTRA_GROUP_ID, groupId)
                 putExtra(EXTRA_GROUP_NAME, groupName)
@@ -153,6 +186,7 @@ class OrbisOverlayService : Service(), LifecycleOwner,
 
     override fun onCreate() {
         super.onCreate()
+        running = true
         savedStateController.performRestore(null)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
@@ -195,17 +229,29 @@ class OrbisOverlayService : Service(), LifecycleOwner,
         // tidak pernah dimunculkan lagi. Pesan grup masuk =
         // pastikan ikon benar-benar nempel + kelihatan
         // (panel kebuka -> ikon tetap sembunyi).
-        val current = icon
-        if (current == null || !current.isAttachedToWindow) {
-            if (current != null) removeView(current)
+        // v0.1.65 (Bos tes v0.1.64 bubble masih ngga muncul):
+        // panel lama yang sudah lepas dari window juga
+        // dibersihkan — dulu panel basi non-null bikin ikon
+        // tetap GONE selamanya. Ikon dipasang ulang segar
+        // tiap pesan masuk (posisi di-clamp ke layar di
+        // showIcon) biar tidak nyangkut di luar layar /
+        // ketutup overlay lain.
+        val stalePanel = panel
+        if (stalePanel != null && !stalePanel.isAttachedToWindow) {
+            removeView(stalePanel); panel = null; panelParams = null
+        }
+        if (panel == null) {
+            icon?.let { removeView(it) }
             icon = null; iconParams = null
             showIcon()
+            icon?.visibility = View.VISIBLE
+            icon?.bringToFront()
         }
-        if (panel == null) icon?.visibility = View.VISIBLE
         return START_STICKY
     }
 
     override fun onDestroy() {
+        running = false
         removeView(panel); panel = null; panelParams = null
         removeView(icon); icon = null; iconParams = null
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
@@ -270,7 +316,10 @@ class OrbisOverlayService : Service(), LifecycleOwner,
             // Default nempel tepi kanan atas.
             x = prefs.getInt("icon_x", screenW - size - dp(8))
                 .coerceIn(0, maxOf(0, screenW - size))
-            y = prefs.getInt("icon_y", dp(96)).coerceAtLeast(0)
+            // v0.1.65: y juga di-clamp — posisi tersimpan lama
+            // bisa di luar layar bawah, ikon tidak kelihatan.
+            y = prefs.getInt("icon_y", dp(96))
+                .coerceIn(0, maxOf(0, resources.displayMetrics.heightPixels - size))
         }
         var downX = 0f; var downY = 0f
         var startX = 0; var startY = 0
@@ -300,7 +349,11 @@ class OrbisOverlayService : Service(), LifecycleOwner,
                 MotionEvent.ACTION_UP -> {
                     when {
                         // Tekan lama ikon = matikan bubble overlay.
-                        !moved && System.currentTimeMillis() - downAt > 600 -> stopSelf()
+                        !moved && System.currentTimeMillis() - downAt > 600 -> {
+                            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                                .putBoolean("enabled", false).apply()
+                            stopSelf()
+                        }
                         !moved -> togglePanel()
                         else -> snapIcon(view, params, size)
                     }

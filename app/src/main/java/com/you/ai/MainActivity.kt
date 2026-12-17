@@ -814,6 +814,10 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         GroupChatNavigation.appInForeground = true
         BridgePollingService.startIfNeeded(this)
+        // v0.1.65 (Bos: bubble ngga muncul pesan grup masuk):
+        // service Orbis dihidupkan sejak app dibuka biar
+        // pesan masuk tinggal memunculkan ikon.
+        OrbisOverlayService.ensureRunning(this)
         AutoApproveKeepAliveService.sync(this)
         // v1.9.82: segarkan status izin (mis. kembali dari layar sistem baterai).
         permissionRefreshTick++
@@ -1709,10 +1713,7 @@ class MainActivity : ComponentActivity() {
                             }
                             if (freshPrivate.isNotEmpty()) {
                                 appendBridgeMessages(privateGroup, freshPrivate)
-                                if (cursorBefore != 0L &&
-                                    !(GroupChatNavigation.appInForeground &&
-                                        GroupChatNavigation.openGroupId == privateGroup.id)
-                                ) {
+                                if (cursorBefore != 0L) {
                                     MuseNotificationHelper.showBridgeMessages(
                                         context = applicationContext,
                                         groupId = privateGroup.id,
@@ -1794,11 +1795,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
-                if (
-                    cursorBefore != 0L && visibleMessages.isNotEmpty() &&
-                    !(GroupChatNavigation.appInForeground &&
-                        GroupChatNavigation.openGroupId == group.id)
-                ) {
+                if (cursorBefore != 0L && visibleMessages.isNotEmpty()) {
                     MuseNotificationHelper.showBridgeMessages(
                         context = applicationContext,
                         groupId = group.id,
