@@ -1202,9 +1202,9 @@ private fun PengaturanPage(
                 )
                 // v0.1.50 (Bos): setting ukuran Kecil/Sedang/Besar
                 // dihapus — ukuran panel diatur langsung seret
-                // semua tepi panel, isi ikut menyesuaikan.
+                // pojokan panel, isi ikut menyesuaikan.
                 Text(
-                    text = "Ukuran panel: seret tepi atas/bawah/kiri/kanan panel chat",
+                    text = "Ukuran panel: seret pojokan panel chat, ditarik melebar didorong mengecil",
                     fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft,
                     modifier = Modifier.padding(top = 6.dp),
                 )

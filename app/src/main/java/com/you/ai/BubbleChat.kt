@@ -116,7 +116,7 @@ object BubbleChat {
 
     /**
      * v0.1.50 (Bos): resize panel chat langsung kayak sistem,
-     * semua sisi atas/bawah/kiri/kanan + pojok. BubbleMetadata
+     * pojokan saja. BubbleMetadata
      * cuma bisa minta tinggi jendela ke sistem (lebar jendela
      * diatur sistem, tidak bisa di-resize user langsung), jadi
      * cara kerjanya disalin: jendela diminta setinggi layar +
@@ -135,7 +135,7 @@ object BubbleChat {
         }.getOrDefault(0)
         if (custom > 0) return custom.coerceIn(240, maxOf(240, screenDp))
         // v0.1.50 (Bos): setting Kecil/Sedang/Besar dihapus,
-        // default awal 78% layar, sesudah itu resize seret tepi.
+        // default awal 78% layar, sesudah itu resize seret pojokan.
         return (screenDp * 0.78f).toInt()
     }
 
@@ -532,7 +532,7 @@ fun BubbleChatScreen(
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
     // v0.1.50 (Bos): resize panel langsung kayak sistem —
-    // seret semua tepi atas/bawah/kiri/kanan + pojok, geter
+    // seret pojokan, geter
     // saat mulai, ukuran + posisi tersimpan.
     val density = androidx.compose.ui.platform.LocalDensity.current
     val screenHeightDp = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
@@ -876,54 +876,29 @@ fun BubbleChatScreen(
             }
         }
     }
-    // Semua tepi + pojok bisa diseret kayak jendela sistem:
-    // atas/bawah ubah tinggi, kiri/kanan ubah lebar, pojok
-    // dua-duanya. Geter saat mulai, garis ungu selama resize.
-    // Tepi atas
+    // v0.1.50 koreksi Bos: resize di pojokan saja, ngga perlu
+    // tepi atas/bawah/kiri/kanan. Ditarik keluar melebar +
+    // memanjang, didorong ke dalam mengecil. Geter tetap.
     Box(
-        modifier = Modifier.align(Alignment.TopCenter)
-            .fillMaxWidth(0.7f).height(22.dp).resizeHandle(top = true),
-        contentAlignment = Alignment.Center
-    ) {
-        Box(Modifier.size(width = 44.dp, height = 5.dp).background(
-            if (resizing) BubbleAccent else BubbleMuted, RoundedCornerShape(999.dp)))
-    }
-    // Tepi bawah
+        modifier = Modifier.align(Alignment.TopStart).size(36.dp)
+            .resizeHandle(left = true, top = true),
+        contentAlignment = Alignment.TopStart
+    ) { Text("↖", color = if (resizing) BubbleAccent else BubbleMuted, fontSize = 14.sp) }
     Box(
-        modifier = Modifier.align(Alignment.BottomCenter)
-            .fillMaxWidth(0.7f).height(22.dp).resizeHandle(bottom = true),
-        contentAlignment = Alignment.Center
-    ) {
-        Box(Modifier.size(width = 44.dp, height = 5.dp).background(
-            if (resizing) BubbleAccent else BubbleMuted, RoundedCornerShape(999.dp)))
-    }
-    // Tepi kiri
+        modifier = Modifier.align(Alignment.TopEnd).size(36.dp)
+            .resizeHandle(right = true, top = true),
+        contentAlignment = Alignment.TopEnd
+    ) { Text("↗", color = if (resizing) BubbleAccent else BubbleMuted, fontSize = 14.sp) }
     Box(
-        modifier = Modifier.align(Alignment.CenterStart)
-            .fillMaxHeight(0.7f).width(22.dp).resizeHandle(left = true),
-        contentAlignment = Alignment.Center
-    ) {
-        Box(Modifier.size(width = 5.dp, height = 44.dp).background(
-            if (resizing) BubbleAccent else BubbleMuted, RoundedCornerShape(999.dp)))
-    }
-    // Tepi kanan
+        modifier = Modifier.align(Alignment.BottomStart).size(36.dp)
+            .resizeHandle(left = true, bottom = true),
+        contentAlignment = Alignment.BottomStart
+    ) { Text("↙", color = if (resizing) BubbleAccent else BubbleMuted, fontSize = 14.sp) }
     Box(
-        modifier = Modifier.align(Alignment.CenterEnd)
-            .fillMaxHeight(0.7f).width(22.dp).resizeHandle(right = true),
-        contentAlignment = Alignment.Center
-    ) {
-        Box(Modifier.size(width = 5.dp, height = 44.dp).background(
-            if (resizing) BubbleAccent else BubbleMuted, RoundedCornerShape(999.dp)))
-    }
-    // Pojok: seret diagonal ubah lebar + tinggi sekaligus.
-    Box(Modifier.align(Alignment.TopStart).size(28.dp)
-        .resizeHandle(left = true, top = true))
-    Box(Modifier.align(Alignment.TopEnd).size(28.dp)
-        .resizeHandle(right = true, top = true))
-    Box(Modifier.align(Alignment.BottomStart).size(28.dp)
-        .resizeHandle(left = true, bottom = true))
-    Box(Modifier.align(Alignment.BottomEnd).size(28.dp)
-        .resizeHandle(right = true, bottom = true))
+        modifier = Modifier.align(Alignment.BottomEnd).size(36.dp)
+            .resizeHandle(right = true, bottom = true),
+        contentAlignment = Alignment.BottomEnd
+    ) { Text("↘", color = if (resizing) BubbleAccent else BubbleMuted, fontSize = 14.sp) }
     }
     }
 }
