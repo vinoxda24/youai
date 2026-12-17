@@ -1,0 +1,346 @@
+package com.you.ai
+
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.graphics.PixelFormat
+import android.os.Build
+import android.os.IBinder
+import android.provider.Settings
+import android.view.Gravity
+import android.view.WindowManager
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.you.ai.ui.NfdTheme
+
+/**
+ * v0.1.79 (Bos + NFD: overlay): bubble chat floating bikinan
+ * sendiri, pengganti Bubble API sistem. Lingkaran melayang
+ * bisa digeser, ketuk -> panel chat melayang (BubbleChatScreen
+ * yang sama), tanpa chip Kelola bawaan Android dan tanpa
+ * kotak bg di belakang panel. Chat masuk memanggil
+ * [showMessage] dari MuseNotificationHelper: lingkaran muncul
+ * + badge, sama seperti bubble sistem dulu.
+ *
+ * Syarat: izin "tampil di atas aplikasi lain"
+ * (SYSTEM_ALERT_WINDOW). Tanpa izin, jalur bubble sistem lama
+ * tetap jalan seperti biasa.
+ */
+class FloatingBubbleService : Service(), LifecycleOwner,
+    ViewModelStoreOwner, SavedStateRegistryOwner {
+
+    private val lifecycleRegistry = LifecycleRegistry(this)
+    override val lifecycle: Lifecycle get() = lifecycleRegistry
+    override val viewModelStore = ViewModelStore()
+    private val savedStateController =
+        SavedStateRegistryController.create(this)
+    override val savedStateRegistry: SavedStateRegistry
+        get() = savedStateController.savedStateRegistry
+
+    private lateinit var windowManager: WindowManager
+    private var circleView: ComposeView? = null
+    private var panelView: ComposeView? = null
+    private var circleParams: WindowManager.LayoutParams? = null
+
+    private var badge by mutableIntStateOf(0)
+    private var groupId by mutableStateOf<String?>(null)
+    private var groupName by mutableStateOf("Grup")
+    private var resetKey by mutableIntStateOf(0)
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        savedStateController.performRestore(null)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        windowManager =
+            getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    }
+
+    override fun onStartCommand(
+        intent: Intent?,
+        flags: Int,
+        startId: Int
+    ): Int {
+        intent?.getStringExtra(EXTRA_GROUP_ID)?.let { groupId = it }
+        intent?.getStringExtra(EXTRA_GROUP_NAME)?.let { groupName = it }
+        when (intent?.action) {
+            ACTION_MESSAGE -> {
+                badge++
+                resetKey++
+                if (panelView == null) showCircle()
+            }
+            ACTION_EXPAND -> {
+                badge = 0
+                showPanel()
+            }
+            ACTION_HIDE -> stopSelf()
+            else -> if (panelView == null) showCircle()
+        }
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        removeView(circleView); circleView = null
+        removeView(panelView); panelView = null
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        viewModelStore.clear()
+        super.onDestroy()
+    }
+
+    private fun removeView(view: ComposeView?) {
+        view?.let { runCatching { windowManager.removeView(it) } }
+    }
+
+    private fun overlayType(): Int =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else {
+            @Suppress("DEPRECATION")
+            WindowManager.LayoutParams.TYPE_PHONE
+        }
+
+    private fun newComposeView(): ComposeView = ComposeView(this).apply {
+        setViewTreeLifecycleOwner(this@FloatingBubbleService)
+        setViewTreeViewModelStoreOwner(this@FloatingBubbleService)
+        setViewTreeSavedStateRegistryOwner(this@FloatingBubbleService)
+    }
+
+    private fun showCircle() {
+        if (circleView != null) return
+        val density = resources.displayMetrics.density
+        val sizePx = (64 * density).toInt()
+        val prefs = getSharedPreferences("youai_bubble", MODE_PRIVATE)
+        val params = WindowManager.LayoutParams(
+            sizePx, sizePx, overlayType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = prefs.getInt("float_x", 24)
+            y = prefs.getInt("float_y", 320)
+        }
+        circleParams = params
+        val view = newComposeView().apply {
+            setContent {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(Unit) {
+                            detectTapGestures(onTap = {
+                                badge = 0
+                                showPanel()
+                            })
+                        }
+                        .pointerInput(Unit) {
+                            detectDragGestures(
+                                onDragEnd = { saveCirclePos() },
+                                onDragCancel = { saveCirclePos() }
+                            ) { change, drag ->
+                                change.consume()
+                                moveCircle(drag.x, drag.y)
+                            }
+                        }
+                ) {
+                    Image(
+                        painter = painterResource(
+                            R.drawable.ic_bubble_robot
+                        ),
+                        contentDescription = "Bubble chat",
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(2.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF211C33), CircleShape)
+                    )
+                    if (badge > 0) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .size(22.dp)
+                                .background(Color(0xFFE5484D), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (badge > 9) "9+" else "$badge",
+                                color = Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        circleView = view
+        runCatching { windowManager.addView(view, params) }
+            .onFailure {
+                RelayLog.add(
+                    "BUBBLE",
+                    "floating circle gagal: " +
+                        (it.message ?: it.javaClass.simpleName)
+                )
+                circleView = null
+            }
+    }
+
+    private fun moveCircle(dx: Float, dy: Float) {
+        val params = circleParams ?: return
+        val view = circleView ?: return
+        params.x += dx.toInt()
+        params.y += dy.toInt()
+        runCatching { windowManager.updateViewLayout(view, params) }
+    }
+
+    private fun saveCirclePos() {
+        val params = circleParams ?: return
+        getSharedPreferences("youai_bubble", MODE_PRIVATE).edit()
+            .putInt("float_x", params.x)
+            .putInt("float_y", params.y)
+            .apply()
+    }
+
+    private fun showPanel() {
+        removeView(circleView); circleView = null
+        if (panelView != null) return
+        val metrics = resources.displayMetrics
+        val width = (metrics.widthPixels * 0.94f).toInt()
+        val height = (metrics.heightPixels * 0.78f).toInt()
+        val params = WindowManager.LayoutParams(
+            width, height, overlayType(),
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            y = (metrics.heightPixels * 0.06f).toInt()
+            softInputMode =
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        }
+        val view = newComposeView().apply {
+            setContent {
+                NfdTheme {
+                    BubbleChatScreen(
+                        groupId = groupId,
+                        groupName = groupName,
+                        onOpenApp = {
+                            openFullApp()
+                            collapse()
+                        },
+                        onBack = { collapse() },
+                        openChatDirectly = groupId != null,
+                        resetKey = resetKey
+                    )
+                }
+            }
+        }
+        panelView = view
+        runCatching { windowManager.addView(view, params) }
+            .onFailure {
+                RelayLog.add(
+                    "BUBBLE",
+                    "floating panel gagal: " +
+                        (it.message ?: it.javaClass.simpleName)
+                )
+                panelView = null
+                showCircle()
+            }
+    }
+
+    private fun collapse() {
+        removeView(panelView); panelView = null
+        showCircle()
+    }
+
+    private fun openFullApp() {
+        val intent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP
+            groupId?.let {
+                data = android.net.Uri.parse("musemulti://group/$it")
+                putExtra(MuseNotificationHelper.EXTRA_GROUP_ID, it)
+            }
+        }
+        runCatching { startActivity(intent) }
+    }
+
+    companion object {
+        const val ACTION_MESSAGE = "com.you.ai.FLOAT_MESSAGE"
+        const val ACTION_EXPAND = "com.you.ai.FLOAT_EXPAND"
+        const val ACTION_HIDE = "com.you.ai.FLOAT_HIDE"
+        const val EXTRA_GROUP_ID = "float_group_id"
+        const val EXTRA_GROUP_NAME = "float_group_name"
+
+        fun canShow(context: Context): Boolean =
+            Settings.canDrawOverlays(context)
+
+        /** Chat masuk: lingkaran floating + badge. */
+        fun showMessage(
+            context: Context,
+            groupId: String,
+            groupName: String
+        ) {
+            if (!canShow(context)) return
+            runCatching {
+                context.startService(
+                    Intent(context, FloatingBubbleService::class.java)
+                        .setAction(ACTION_MESSAGE)
+                        .putExtra(EXTRA_GROUP_ID, groupId)
+                        .putExtra(EXTRA_GROUP_NAME, groupName)
+                )
+            }
+        }
+
+        /** Tes Bubble / buka panel floating langsung. */
+        fun expand(
+            context: Context,
+            groupId: String?,
+            groupName: String
+        ) {
+            if (!canShow(context)) return
+            runCatching {
+                context.startService(
+                    Intent(context, FloatingBubbleService::class.java)
+                        .setAction(ACTION_EXPAND)
+                        .putExtra(EXTRA_GROUP_ID, groupId)
+                        .putExtra(EXTRA_GROUP_NAME, groupName)
+                )
+            }
+        }
+    }
+}
