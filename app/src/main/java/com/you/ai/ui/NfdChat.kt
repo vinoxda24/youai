@@ -1266,13 +1266,14 @@ fun NfdGroupChat(
         }
         // v0.1.8: BARIS CHIP ANGGOTA di bawah header (ala screenshot
         // M-muse Velix) — scroll horizontal, satu chip per anggota:
-        // nama + waktu aktif terakhir (+ peran emas bila ada, misal
-        // "senior"). Ketuk chip = sisipkan @nama ke composer.
+        // PP + waktu aktif terakhir. Ketuk chip = kartu profil.
+        // v0.1.71 (Bos: hapus hijau chip anggota): gelar hijau
+        // di chip dibuang.
         // v0.4.20: chip urut paling baru aktif di depan; refreshTick
         // (5 detik) ikut kunci remember supaya label waktu aktif
         // menua sendiri tanpa reopen, dan pesan baru langsung
         // menggeser chip pengirimnya ke depan.
-        val chipMembers = remember(memberLabels, lastActiveByLabel, roleByLabel, bosLabel, memberAliases, refreshTick) {
+        val chipMembers = remember(memberLabels, lastActiveByLabel, bosLabel, memberAliases, refreshTick) {
             memberLabels
                 .map { raw ->
                     val label = displayMemberLabel(raw)
@@ -1285,14 +1286,14 @@ fun NfdGroupChat(
                     ) + lastActiveByLabel.entries
                         .filter { displayMemberLabel(it.key) == label }
                         .map { it.value }).maxOrNull()
-                    Triple(label, epoch, roleByLabel[canonicalMemberKey(label)] ?: "")
+                    label to epoch
                 }
                 .distinctBy { canonicalMemberKey(it.first) }
                 .sortedWith(
-                    compareByDescending<Triple<String, Long?, String>> { it.second ?: -1L }
+                    compareByDescending<Pair<String, Long?>> { it.second ?: -1L }
                         .thenBy { it.first.lowercase() }
                 )
-                .map { (label, epoch, role) -> Triple(label, lastActiveText(epoch), role) }
+                .map { (label, epoch) -> label to lastActiveText(epoch) }
         }
         if (showMemberChips && chipMembers.isNotEmpty()) {
             Row(
@@ -1302,7 +1303,7 @@ fun NfdGroupChat(
                     .padding(horizontal = 12.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                chipMembers.forEach { (label, activeText, role) ->
+                chipMembers.forEach { (label, activeText) ->
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
@@ -1326,8 +1327,8 @@ fun NfdGroupChat(
                         // di situ nama di ganti PP mreka"): chip
                         // tampil PP anggota menggantikan teks
                         // nama, dari sumber PP yang sama jadi
-                        // otomatis ikut berubah; waktu + gelar
-                        // tetap, ketuk chip tetap kartu profil.
+                        // otomatis ikut berubah; waktu tetap,
+                        // ketuk chip tetap kartu profil.
                         AccountAvatar(
                             account = accountForMemberLabel(accounts, label, agents, memberAliases),
                             label = label,
@@ -1340,13 +1341,6 @@ fun NfdGroupChat(
                                 text = activeText,
                                 fontFamily = NeueEinstellung, fontSize = 12.sp,
                                 color = Color(0xFFFF2D2D), maxLines = 1,
-                            )
-                        }
-                        if (role.isNotBlank()) {
-                            Text(
-                                text = role,
-                                fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
-                                fontSize = 12.sp, color = Color(0xFF39FF14), maxLines = 1,
                             )
                         }
                     }
