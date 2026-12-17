@@ -814,10 +814,6 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         GroupChatNavigation.appInForeground = true
         BridgePollingService.startIfNeeded(this)
-        // v0.1.65 (Bos: bubble ngga muncul pesan grup masuk):
-        // service Orbis dihidupkan sejak app dibuka biar
-        // pesan masuk tinggal memunculkan ikon.
-        OrbisOverlayService.ensureRunning(this)
         AutoApproveKeepAliveService.sync(this)
         // v1.9.82: segarkan status izin (mis. kembali dari layar sistem baterai).
         permissionRefreshTick++

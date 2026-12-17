@@ -30,7 +30,10 @@ object MuseNotificationHelper {
     // v0.1.33: channel grup BARU — channel lama dibuat tanpa
     // setAllowBubbles(true) dan sesudah terbuat app tidak bisa
     // mengubahnya (hanya user), jadi bubble tidak pernah muncul.
-    private const val CHANNEL_GROUP_BUBBLE = "muse_group_chat_v4"
+    // v0.1.68 (Bos terapin bubble sistem v0.1.58): channel
+    // BARU lagi — channel v4 dibuat setAllowBubbles(false)
+    // (Orbis) dan app tidak bisa mengubahnya sesudah terbuat.
+    private const val CHANNEL_GROUP_BUBBLE = "muse_group_bubble_v5"
     private const val CHANNEL_APPROVALS = "muse_approvals"
     private const val CHANNEL_MENTIONS = "muse_mentions"
     private const val MAX_RELAY_HISTORY = 7
@@ -154,12 +157,11 @@ object MuseNotificationHelper {
             "Chat Grup YouAi",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            // v0.1.60 (Bos): satu bubble Orbis saja, bubble
-            // notifikasi sistem dimatikan. Channel baru biar
-            // izin bubble channel lama tidak kebawa.
-            description = "Pesan grup YouAi"
+            // v0.1.68 (Bos): bubble sistem balik seperti
+            // v0.1.58, Orbis overlay dimatikan.
+            description = "Pesan grup dengan bubble chat melayang"
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                setAllowBubbles(false)
+                setAllowBubbles(true)
             }
         }
         manager.createNotificationChannel(groupBubbleChannel)
@@ -312,15 +314,9 @@ object MuseNotificationHelper {
         suppressNotificationIfOpen: Boolean = false
     ) {
         if (messages.isEmpty()) return
-        // v0.1.61 (Bos: bubble ngga muncul): ikon Orbis jangan
-        // ketahan izin notifikasi — pesan grup masuk tetap
-        // memunculkan ikon walau notifikasi tidak bisa diposting.
-        OrbisOverlayService.startIfAllowed(context, groupId, groupName)
-        // v0.1.65 (Bos tes v0.1.64 bubble masih ngga muncul):
-        // dulu caller menahan showBridgeMessages total pas
-        // grup itu kebuka di foreground, jadi ikon Orbis ikut
-        // tidak pernah dimunculkan. Sekarang yang ditahan
-        // cuma notifikasinya; ikon di atas sudah jalan.
+        // v0.1.68 (Bos): bubble sistem seperti v0.1.58.
+        // Grup yang lagi kebuka di foreground tidak usah
+        // notifikasi/bubble (sama seperti caller v0.1.58).
         if (suppressNotificationIfOpen &&
             GroupChatNavigation.appInForeground &&
             GroupChatNavigation.openGroupId == groupId
@@ -429,9 +425,13 @@ object MuseNotificationHelper {
                 if (lastSender != null) {
                     addPerson(senderPerson(context, lastSender, ringByLabel))
                 }
-                // v0.1.60 (Bos): bubble notifikasi sistem
-                // dimatikan, tidak ada BubbleMetadata. Satu
-                // bubble Orbis saja (ikon dimunculkan di bawah).
+                // v0.1.68 (Bos): BubbleMetadata balik seperti
+                // v0.1.58 — satu panel bubble sistem saja.
+                BubbleChat.bubbleMetadata(
+                    context, groupId, groupName, autoExpandBubble
+                )?.let { bubble ->
+                    setBubbleMetadata(bubble)
+                }
                 addAction(BubbleChat.replyAction(context, groupId, groupName))
                 if (showStopAction) addAction(0, "Berhenti", stopPending)
             }
@@ -477,13 +477,15 @@ object MuseNotificationHelper {
                 groups.firstOrNull { it.id == latest?.groupId }
             }.getOrNull()
             ?: groups.firstOrNull()
-        // v0.1.59 (Bos coba pakai Orbis): Tes Bubble membuka
-        // ikon+panel overlay Orbis (resize 1 panah pojok),
-        // bukan bubble sistem. Izin overlay diminta pertama.
-        OrbisOverlayService.start(
-            context,
-            groupId = group?.id,
-            groupName = group?.name ?: "Grup"
+        // v0.1.68 (Bos): Tes Bubble balik bubble sistem
+        // seperti v0.1.58, auto-expand.
+        showGroupMessages(
+            context = context,
+            groupId = group?.id ?: "tes-bubble",
+            groupName = group?.name ?: "Tes Bubble",
+            messages = listOf("NFD" to "Tes bubble YouAi — kalau lingkaran melayang muncul, bubble jalan Bos"),
+            showStopAction = false,
+            autoExpandBubble = true
         )
     }
 
