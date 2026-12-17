@@ -92,18 +92,42 @@ class OrbisOverlayService : Service(), LifecycleOwner,
 
         /** v0.1.60 (Bos): pesan grup masuk memunculkan ikon
          *  Orbis saja. Izin overlay belum ada -> diam, jangan
-         *  buka pengaturan tiap pesan masuk. */
+         *  buka pengaturan tiap pesan masuk.
+         *  v0.1.61 (Bos: bubble ngga muncul): start FGS dari
+         *  background bisa ditolak sistem (HiOS) dan dulu
+         *  gagal senyap. Sekarang dicatat ke RelayLog dan
+         *  dicoba lagi lewat startService biasa — proses
+         *  sudah hidup oleh BridgePollingService FGS, jadi
+         *  service overlay tetap bisa naik. */
         fun startIfAllowed(
             context: Context, groupId: String? = null,
             groupName: String = "Grup"
         ) {
-            if (!Settings.canDrawOverlays(context)) return
+            if (!Settings.canDrawOverlays(context)) {
+                RelayLog.add("ORBIS", "izin overlay belum ada, ikon tidak dimunculkan")
+                return
+            }
             val intent = Intent(context, OrbisOverlayService::class.java).apply {
                 putExtra(EXTRA_GROUP_ID, groupId)
                 putExtra(EXTRA_GROUP_NAME, groupName)
             }
             runCatching {
                 ContextCompat.startForegroundService(context, intent)
+            }.onFailure { error ->
+                RelayLog.add(
+                    "ORBIS",
+                    "start FGS dari background gagal: " +
+                        (error.message ?: error.javaClass.simpleName) +
+                        ", coba startService biasa"
+                )
+                runCatching { context.startService(intent) }
+                    .onFailure { fallback ->
+                        RelayLog.add(
+                            "ORBIS",
+                            "startService biasa juga gagal: " +
+                                (fallback.message ?: fallback.javaClass.simpleName)
+                        )
+                    }
             }
         }
     }
@@ -117,14 +141,44 @@ class OrbisOverlayService : Service(), LifecycleOwner,
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        startForeground(9911, buildNotification())
+        // v0.1.61: tipe FGS eksplisit specialUse (pola
+        // BridgePollingService) — Android 14+/HiOS bisa
+        // menolak startForeground tanpa tipe.
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(
+                    9911, buildNotification(),
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                )
+            } else {
+                startForeground(9911, buildNotification())
+            }
+        }.onFailure { error ->
+            RelayLog.add(
+                "ORBIS",
+                "startForeground gagal: " +
+                    (error.message ?: error.javaClass.simpleName)
+            )
+        }
         showIcon()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         intent?.getStringExtra(EXTRA_GROUP_ID)?.let { groupId = it }
         intent?.getStringExtra(EXTRA_GROUP_NAME)?.let { groupName = it }
-        if (icon == null) showIcon()
+        // v0.1.61 (Bos: bubble ngga muncul): ikon lama bisa
+        // sudah lepas dari window (addView gagal / dibuang
+        // sistem) tapi referensinya masih ada, jadi dulu
+        // tidak pernah dimunculkan lagi. Pesan grup masuk =
+        // pastikan ikon benar-benar nempel + kelihatan
+        // (panel kebuka -> ikon tetap sembunyi).
+        val current = icon
+        if (current == null || !current.isAttachedToWindow) {
+            if (current != null) removeView(current)
+            icon = null; iconParams = null
+            showIcon()
+        }
+        if (panel == null) icon?.visibility = View.VISIBLE
         return START_STICKY
     }
 
@@ -232,8 +286,19 @@ class OrbisOverlayService : Service(), LifecycleOwner,
                 else -> false
             }
         }
-        icon = view; iconParams = params
+        // v0.1.61: ikon cuma dicatat kalau addView berhasil;
+        // gagal -> referensi dibersihkan biar pesan berikutnya
+        // mencoba lagi, bukan macet tanpa ikon.
         runCatching { wm.addView(view, params) }
+            .onSuccess { icon = view; iconParams = params }
+            .onFailure { error ->
+                icon = null; iconParams = null
+                RelayLog.add(
+                    "ORBIS",
+                    "addView ikon gagal: " +
+                        (error.message ?: error.javaClass.simpleName)
+                )
+            }
     }
 
     /** Lepas seret: ikon nempel tepi terdekat (kiri/kanan/atas). */

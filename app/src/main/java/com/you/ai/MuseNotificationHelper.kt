@@ -309,7 +309,12 @@ object MuseNotificationHelper {
         appendHistory: Boolean = true,
         silentRestore: Boolean = false
     ) {
-        if (messages.isEmpty() || !canPostNotifications(context)) return
+        if (messages.isEmpty()) return
+        // v0.1.61 (Bos: bubble ngga muncul): ikon Orbis jangan
+        // ketahan izin notifikasi — pesan grup masuk tetap
+        // memunculkan ikon walau notifikasi tidak bisa diposting.
+        OrbisOverlayService.startIfAllowed(context, groupId, groupName)
+        if (!canPostNotifications(context)) return
         ensureChannels(context)
 
         // v1.9.206 (P10): akun dimuat sekali per notifikasi, bukan per
@@ -425,10 +430,6 @@ object MuseNotificationHelper {
             NotificationManagerCompat.from(context)
                 .notify(("relay_$groupId").hashCode(), notification)
         }
-        // v0.1.60 (Bos): pesan grup masuk memunculkan ikon
-        // Orbis (satu-satunya bubble). Panel sudah kebuka /
-        // ikon sudah tampil -> service yang jalan yang urus.
-        OrbisOverlayService.startIfAllowed(context, groupId, groupName)
     }
 
     /** v0.1.33 (Bos): status izin bubble buat kartu Pengaturan. */
