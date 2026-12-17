@@ -89,6 +89,23 @@ class OrbisOverlayService : Service(), LifecycleOwner,
             }
             ContextCompat.startForegroundService(context, intent)
         }
+
+        /** v0.1.60 (Bos): pesan grup masuk memunculkan ikon
+         *  Orbis saja. Izin overlay belum ada -> diam, jangan
+         *  buka pengaturan tiap pesan masuk. */
+        fun startIfAllowed(
+            context: Context, groupId: String? = null,
+            groupName: String = "Grup"
+        ) {
+            if (!Settings.canDrawOverlays(context)) return
+            val intent = Intent(context, OrbisOverlayService::class.java).apply {
+                putExtra(EXTRA_GROUP_ID, groupId)
+                putExtra(EXTRA_GROUP_NAME, groupName)
+            }
+            runCatching {
+                ContextCompat.startForegroundService(context, intent)
+            }
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null

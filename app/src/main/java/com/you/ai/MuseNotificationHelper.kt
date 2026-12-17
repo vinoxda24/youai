@@ -30,7 +30,7 @@ object MuseNotificationHelper {
     // v0.1.33: channel grup BARU — channel lama dibuat tanpa
     // setAllowBubbles(true) dan sesudah terbuat app tidak bisa
     // mengubahnya (hanya user), jadi bubble tidak pernah muncul.
-    private const val CHANNEL_GROUP_BUBBLE = "muse_group_bubble_v3"
+    private const val CHANNEL_GROUP_BUBBLE = "muse_group_chat_v4"
     private const val CHANNEL_APPROVALS = "muse_approvals"
     private const val CHANNEL_MENTIONS = "muse_mentions"
     private const val MAX_RELAY_HISTORY = 7
@@ -154,9 +154,12 @@ object MuseNotificationHelper {
             "Chat Grup YouAi",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "Pesan grup dengan bubble chat melayang"
+            // v0.1.60 (Bos): satu bubble Orbis saja, bubble
+            // notifikasi sistem dimatikan. Channel baru biar
+            // izin bubble channel lama tidak kebawa.
+            description = "Pesan grup YouAi"
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                setAllowBubbles(true)
+                setAllowBubbles(false)
             }
         }
         manager.createNotificationChannel(groupBubbleChannel)
@@ -410,12 +413,9 @@ object MuseNotificationHelper {
                 if (lastSender != null) {
                     addPerson(senderPerson(context, lastSender, ringByLabel))
                 }
-                // v0.1.48 (Bos): satu panel bubble saja.
-                BubbleChat.bubbleMetadata(
-                    context, groupId, groupName, autoExpandBubble
-                )?.let { bubble ->
-                    setBubbleMetadata(bubble)
-                }
+                // v0.1.60 (Bos): bubble notifikasi sistem
+                // dimatikan, tidak ada BubbleMetadata. Satu
+                // bubble Orbis saja (ikon dimunculkan di bawah).
                 addAction(BubbleChat.replyAction(context, groupId, groupName))
                 if (showStopAction) addAction(0, "Berhenti", stopPending)
             }
@@ -425,6 +425,10 @@ object MuseNotificationHelper {
             NotificationManagerCompat.from(context)
                 .notify(("relay_$groupId").hashCode(), notification)
         }
+        // v0.1.60 (Bos): pesan grup masuk memunculkan ikon
+        // Orbis (satu-satunya bubble). Panel sudah kebuka /
+        // ikon sudah tampil -> service yang jalan yang urus.
+        OrbisOverlayService.startIfAllowed(context, groupId, groupName)
     }
 
     /** v0.1.33 (Bos): status izin bubble buat kartu Pengaturan. */
