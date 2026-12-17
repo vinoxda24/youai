@@ -49,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -647,13 +648,40 @@ fun BubbleChatScreen(
         if (replyFocused) runCatching { replyFocus.requestFocus() }
     }
 
-    // Luar panel transparan: tap di luar = tutup panel
-    // (balik ke ikon bubble), seperti jendela sistem.
+    // Luar panel transparan: klik area luar panel = tutup panel
+    // balik ikon bubble, seperti jendela sistem.
+    // v0.1.51 (Bos screenshot kotak merah area bawah panel: itu
+    // yang diklik, area transparan jangan memblokir layar):
+    // deteksi sentuh TURUN di luar batas panel pada pass Initial
+    // dan langsung tutup saat jari menyentuh — cara lama
+    // detectTapGestures di induk tidak pernah sampai (ketelan
+    // panel/anak), jadi area transparan memblokir layar tanpa
+    // menutup apa pun. Sentuh di dalam panel tidak diganggu.
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .pointerInput(Unit) {
-                detectTapGestures(onTap = { onBack() })
+            .pointerInput(
+                panelOffsetXDp, panelOffsetDp,
+                panelWidthDp, panelHeightDp
+            ) {
+                val leftPx = panelOffsetXDp.dp.toPx()
+                val topPx = panelOffsetDp.dp.toPx()
+                val rightPx = leftPx + panelWidthDp.dp.toPx()
+                val bottomPx = topPx + panelHeightDp.dp.toPx()
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val down = event.changes.firstOrNull {
+                            it.pressed && !it.previousPressed
+                        } ?: continue
+                        val pos = down.position
+                        if (pos.x < leftPx || pos.x > rightPx ||
+                            pos.y < topPx || pos.y > bottomPx
+                        ) {
+                            onBack()
+                        }
+                    }
+                }
             }
     ) {
     val availableHeight = maxHeight
@@ -670,8 +698,6 @@ fun BubbleChatScreen(
                 if (resizing) BubbleAccent else BubblePanel,
                 RoundedCornerShape(20.dp)
             )
-            // Tap di dalam panel jangan tembus ke penutup luar.
-            .pointerInput(Unit) { detectTapGestures(onTap = {}) }
     ) {
     Column(
         modifier = Modifier
