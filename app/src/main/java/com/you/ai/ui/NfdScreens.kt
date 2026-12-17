@@ -420,6 +420,7 @@ fun NfdHome(
                             searchQuery = "",
                         )
                         NfdTab.PENGATURAN -> PengaturanPage(
+                            accounts = accounts,
                             onOpenGlassLab = { showGlassLab = true },
                             onExportBackup = actions.onExportBackup,
                             onImportBackup = actions.onImportBackup,
@@ -1021,6 +1022,7 @@ private fun ElixirTopBar(
 
 @Composable
 private fun PengaturanPage(
+    accounts: List<MuseAccount> = emptyList(),
     onOpenGlassLab: () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
@@ -1061,6 +1063,7 @@ private fun PengaturanPage(
     }
     var serverBusy by remember { mutableStateOf(false) }
     var showServerPanel by remember { mutableStateOf(false) }
+    var showProxyPanel by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1122,7 +1125,31 @@ private fun PengaturanPage(
                 WideButton(text = "Buka Server Muse Talk", primary = false, onClick = { showServerPanel = true })
             }
         }
+        // --- Proxy per Akun (Bos v0.1.32) ---
+        GlassCard(shape = RoundedCornerShape(ElixirSpec.CardRadius)) {
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp)) {
+                Text(
+                    text = "Proxy per Akun",
+                    fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.2.sp, color = p.ink,
+                )
+                val proxyOnCount = accounts.count {
+                    ProxyManager.accountEnabled(context, it.id) &&
+                        ProxyManager.accountHost(context, it.id).isNotBlank()
+                }
+                Text(
+                    text = if (proxyOnCount > 0) "$proxyOnCount akun pakai proxy"
+                    else "Belum ada akun pakai proxy",
+                    fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                WideButton(text = "Buka Proxy per Akun", primary = false, onClick = { showProxyPanel = true })
+            }
+        }
         Spacer(modifier = Modifier.height(28.dp))
+    }
+    if (showProxyPanel) {
+        ProxyPerAccountDialog(accounts = accounts, onDismiss = { showProxyPanel = false })
     }
     // v0.4.76 (Bos): Server Muse Talk seperti Glass Lab — di
     // Pengaturan hanya kartu + tombol, klik baru muncul panelnya.
@@ -2304,9 +2331,130 @@ private fun AkunPage(
     }
 }
 
+
+/** v0.1.32 (Bos): proxy per akun di Pengaturan — pilih akun,
+ *  on/off, host, port, username, password (opsional). Tersimpan
+ *  per akun di prefs muse_multi_settings (ikut backup).
+ *  ProxyController global: diterapkan saat akun dibuka/dipilih,
+ *  bukan bersamaan untuk semua akun. */
+@Composable
+private fun ProxyPerAccountDialog(accounts: List<MuseAccount>, onDismiss: () -> Unit) {
+    val p = NfdColors
+    val context = LocalContext.current
+    var selectedId by remember {
+        mutableStateOf(
+            (accounts.firstOrNull { it.status == AccountStatus.ACTIVE } ?: accounts.firstOrNull())?.id ?: ""
+        )
+    }
+    var enabled by remember(selectedId) {
+        mutableStateOf(selectedId.isNotBlank() && ProxyManager.accountEnabled(context, selectedId))
+    }
+    var host by remember(selectedId) { mutableStateOf(ProxyManager.accountHost(context, selectedId)) }
+    var port by remember(selectedId) { mutableStateOf(ProxyManager.accountPort(context, selectedId)) }
+    var user by remember(selectedId) { mutableStateOf(ProxyManager.accountUser(context, selectedId)) }
+    var pass by remember(selectedId) { mutableStateOf(ProxyManager.accountPass(context, selectedId)) }
+    GlassDialog(
+        onDismiss = onDismiss,
+        title = "Proxy per Akun",
+        widthFraction = 0.92f,
+    ) {
+        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+            if (accounts.isEmpty()) {
+                Text(
+                    text = "Belum ada akun.",
+                    fontFamily = NeueEinstellung, fontSize = 14.sp, color = p.inkSoft,
+                )
+            } else {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    accounts.forEach { acc ->
+                        val on = acc.id == selectedId
+                        Box(
+                            modifier = Modifier
+                                .sizeIn(minHeight = 40.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .nfdGlass(
+                                    RoundedCornerShape(999.dp),
+                                    if (on) p.glassStrong else p.glassSoft,
+                                )
+                                .clickable { selectedId = acc.id }
+                                .padding(horizontal = 16.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = acc.label,
+                                fontFamily = NeueEinstellung, fontWeight = FontWeight.Bold,
+                                fontSize = 12.48.sp, color = p.ink, maxLines = 1,
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Aktifkan proxy akun ini",
+                        fontFamily = NeueEinstellung, fontSize = 15.sp, color = p.ink,
+                        modifier = Modifier.weight(1f),
+                    )
+                    PillSwitch(checked = enabled, onCheckedChange = { enabled = it })
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                ServerField(label = "Host", value = host, onChange = { host = it })
+                Spacer(modifier = Modifier.height(8.dp))
+                ServerField(
+                    label = "Port", value = port,
+                    onChange = { port = it.filter { c -> c.isDigit() } },
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                ServerField(label = "Username (opsional)", value = user, onChange = { user = it })
+                Spacer(modifier = Modifier.height(8.dp))
+                ServerField(
+                    label = "Password (opsional)", value = pass,
+                    onChange = { pass = it }, password = true,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Proxy diterapkan saat akun ini dibuka. Akun tanpa proxy ikut proxy global, kalau global mati langsung tanpa proxy.",
+                    fontFamily = NeueEinstellung, fontSize = 12.16.sp, color = p.inkSoft,
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                WideButton(
+                    text = "Simpan",
+                    primary = true,
+                    onClick = {
+                        if (enabled && (host.isBlank() || port.toIntOrNull() == null)) {
+                            Toast.makeText(
+                                context, "Isi host & port dulu Bos",
+                                Toast.LENGTH_LONG,
+                            ).show()
+                            return@WideButton
+                        }
+                        ProxyManager.saveForAccount(
+                            context, selectedId, enabled, host, port, user, pass,
+                        )
+                        val acc = accounts.firstOrNull { it.id == selectedId }
+                        if (acc?.status == AccountStatus.ACTIVE) {
+                            ProxyManager.applyForAccount(context, selectedId)
+                        }
+                        Toast.makeText(
+                            context,
+                            if (enabled) "Proxy ${acc?.label ?: ""} disimpan"
+                            else "Proxy ${acc?.label ?: ""} dimatikan",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                        onDismiss()
+                    },
+                )
+            }
+        }
+    }
+}
+
 /** Dialog proxy global (seperti Muse Multi): host + port, aktif/mati.
- *  Proxy per akun tetap diterapkan saat akun dibuka (ProxyManager),
- *  tapi belum ada UI per akun di v0.1.0. */
+ *  Proxy per akun diatur di Pengaturan (v0.1.32), diterapkan
+ *  saat akun dibuka (ProxyManager). */
 @Composable
 private fun ProxyDialog(onDismiss: () -> Unit) {
     val p = NfdColors

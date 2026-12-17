@@ -301,6 +301,31 @@ class MuseWebViewManager {
                     return true
                 }
 
+                // v0.1.32 (Bos): auth proxy per akun — Chromium minta
+                // kredensial proxy lewat callback ini; jawab hanya
+                // kalau host yang minta = host proxy akun ini.
+                override fun onReceivedHttpAuthRequest(
+                    view: WebView?,
+                    handler: android.webkit.HttpAuthHandler?,
+                    host: String?,
+                    realm: String?,
+                ) {
+                    val proxyHost = com.you.ai.ProxyManager.accountHost(context, account.id)
+                        .substringAfter("://").substringBefore(":").trim()
+                    val user = com.you.ai.ProxyManager.accountUser(context, account.id)
+                    if (com.you.ai.ProxyManager.accountEnabled(context, account.id) &&
+                        user.isNotBlank() && host != null &&
+                        host.equals(proxyHost, ignoreCase = true)
+                    ) {
+                        handler?.proceed(
+                            user,
+                            com.you.ai.ProxyManager.accountPass(context, account.id),
+                        )
+                    } else {
+                        handler?.cancel()
+                    }
+                }
+
                 override fun onPageFinished(view: WebView?, url: String?) {
                     super.onPageFinished(view, url)
                     if (view != null && url?.contains("muse.ai", ignoreCase = true) == true) {

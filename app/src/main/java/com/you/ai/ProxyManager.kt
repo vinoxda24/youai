@@ -59,17 +59,35 @@ object ProxyManager {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString("proxy_port_$accountId", "") ?: ""
 
-    fun saveForAccount(context: Context, accountId: String, host: String, port: String) {
+    fun accountEnabled(context: Context, accountId: String): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean("proxy_enabled_$accountId", accountHost(context, accountId).isNotBlank())
+
+    fun accountUser(context: Context, accountId: String): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString("proxy_user_$accountId", "") ?: ""
+
+    fun accountPass(context: Context, accountId: String): String =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString("proxy_pass_$accountId", "") ?: ""
+
+    fun saveForAccount(
+        context: Context, accountId: String, enabled: Boolean,
+        host: String, port: String, user: String, pass: String,
+    ) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean("proxy_enabled_$accountId", enabled)
             .putString("proxy_host_$accountId", host.trim())
             .putString("proxy_port_$accountId", port.trim())
+            .putString("proxy_user_$accountId", user.trim())
+            .putString("proxy_pass_$accountId", pass)
             .apply()
     }
 
     fun applyForAccount(context: Context, accountId: String) {
         val host = accountHost(context, accountId)
         val port = accountPort(context, accountId)
-        if (host.isNotBlank() && port.isNotBlank()) {
+        if (accountEnabled(context, accountId) && host.isNotBlank() && port.isNotBlank()) {
             applyRule(host, port)
         } else if (isEnabled(context)) {
             applyRule(savedHost(context), savedPort(context))
