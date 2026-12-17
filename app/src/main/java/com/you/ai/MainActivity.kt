@@ -552,6 +552,7 @@ class MainActivity : ComponentActivity() {
             AutoRelayService.processQueue(this)
         }
         showPermissionsOnboarding = !isPermissionsOnboarded()
+        maybeRequestBubblePermissionFirstLaunch()
 
         if (!webViewManager.isMultiProfileSupported) {
             Toast.makeText(
@@ -3133,6 +3134,42 @@ class MainActivity : ComponentActivity() {
         val targetAccountId = intent?.getStringExtra(MuseNotificationHelper.EXTRA_ACCOUNT_ID) ?: return
         val target = accounts.firstOrNull { it.id == targetAccountId } ?: return
         openAccount(target)
+    }
+
+    /**
+     * v0.1.50 (Bos): izin bubble diminta saat pertama kali buka
+     * app sesudah instal — sekali saja, sesudah itu tombol Izin
+     * Bubble di Pengaturan. Bubble tidak punya izin runtime,
+     * jalannya lewat pengaturan bubble sistem.
+     */
+    private fun maybeRequestBubblePermissionFirstLaunch() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        val prefs = getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("bubble_permission_asked", false)) return
+        prefs.edit().putBoolean("bubble_permission_asked", true).apply()
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE)
+            as? android.app.NotificationManager
+        if (manager?.areBubblesAllowed() == true) return
+        AlertDialog.Builder(this)
+            .setTitle("Izinkan Bubble Chat")
+            .setMessage("Biar chat grup muncul sebagai bubble melayang kayak Messenger, izinkan bubble buat YouAi di pengaturan sistem.")
+            .setPositiveButton("Izinkan") { _, _ ->
+                runCatching {
+                    startActivity(
+                        Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_BUBBLE_SETTINGS)
+                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+                    )
+                }.onFailure {
+                    runCatching {
+                        startActivity(
+                            Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+                        )
+                    }
+                }
+            }
+            .setNegativeButton("Nanti", null)
+            .show()
     }
 
     private fun requestNotificationPermissionIfNeeded() {

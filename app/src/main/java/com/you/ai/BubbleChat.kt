@@ -134,11 +134,9 @@ object BubbleChat {
                 .getInt("panel_height_dp_v4", 0)
         }.getOrDefault(0)
         if (custom > 0) return custom.coerceIn(240, maxOf(240, screenDp))
-        return when (bubbleSize(context)) {
-            "kecil" -> (screenDp * 0.55f).toInt()
-            "besar" -> (screenDp * 0.92f).toInt()
-            else -> (screenDp * 0.78f).toInt()
-        }
+        // v0.1.50 (Bos): setting Kecil/Sedang/Besar dihapus,
+        // default awal 78% layar, sesudah itu resize seret tepi.
+        return (screenDp * 0.78f).toInt()
     }
 
     fun panelOffsetDp(context: Context): Int = runCatching {
@@ -175,34 +173,6 @@ object BubbleChat {
                 .putInt("panel_offset_dp_v4", offsetDp.coerceAtLeast(0))
                 .putInt("panel_width_dp_v5", widthDp.coerceIn(220, maxOf(220, screenWDp)))
                 .putInt("panel_offset_x_dp_v5", offsetXDp.coerceAtLeast(0))
-                .apply()
-        }
-    }
-
-    fun bubbleSize(context: Context): String =
-        runCatching {
-            context.getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
-                .getString("bubble_size", "sedang") ?: "sedang"
-        }.getOrDefault("sedang")
-
-    fun setBubbleSize(context: Context, size: String) {
-        runCatching {
-            val screenDp = screenHeightDp(context)
-            val height = when (size) {
-                "kecil" -> (screenDp * 0.55f).toInt()
-                "besar" -> (screenDp * 0.92f).toInt()
-                else -> (screenDp * 0.78f).toInt()
-            }
-            context.getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
-                .edit().putString("bubble_size", size)
-                // Setting = tinggi awal panel; sesudah itu resize
-                // seret tepi tetap bebas, tidak kekunci setting.
-                .putInt("panel_height_dp_v4", height)
-                .putInt("panel_offset_dp_v4", 0)
-                .putInt("panel_width_dp_v5", screenWidthDp(context))
-                .putInt("panel_offset_x_dp_v5", 0)
-                .remove("bubble_height_dp_v2")
-                .remove("bubble_height_dp_v3")
                 .apply()
         }
     }
@@ -759,7 +729,7 @@ fun BubbleChatScreen(
                 ),
                 shape = RoundedCornerShape(999.dp)
             ) {
-                Text("Buka Youai", fontSize = 13.sp)
+                Text(if (panelWidthDp < 300f) "↗" else "Buka Youai", fontSize = 13.sp)
             }
         }
 
@@ -825,7 +795,7 @@ fun BubbleChatScreen(
                 ) {
                     Column(
                         modifier = Modifier
-                            .widthIn(max = 280.dp)
+                            .widthIn(max = maxOf(120f, panelWidthDp - 64f).dp)
                             .background(
                                 if (own) BubbleAccent else BubblePanel,
                                 RoundedCornerShape(16.dp)
