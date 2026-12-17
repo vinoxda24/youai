@@ -78,6 +78,7 @@ fun NfdButton(
 ) {
     val p = NfdColors
     val lab = LocalGlassLab.current
+    val linkContext = LocalContext.current
     val hazeState = LocalHazeState.current
     // v0.1.1: warna solid ikut palet — bila "Tema Warna Dinamis"
     // menyala, p.btn sudah berisi warna dinamis sistem (diatur di
@@ -606,17 +607,66 @@ fun MessageBubble(
                 // v0.2.6: tag @all ditandai tebal berwarna di
                 // bubble — kelihatan sebagai tag semua anggota.
                 text = buildAnnotatedString {
-                    val regex = Regex("(?i)(?<![A-Za-z0-9_.-])@all(?![A-Za-z0-9_.-])")
+                    // v0.1.63 (Bos: link di grup belum bisa
+                    // diklik): URL jadi link klik buka browser
+                    // (ACTION_VIEW + NEW_TASK biar jalan juga
+                    // dari panel overlay Orbis), @all tetap
+                    // tebal berwarna seperti sebelumnya.
+                    val regex = Regex(
+                        "(?i)(?<![A-Za-z0-9_.-])@all(?![A-Za-z0-9_.-])" +
+                            "|https?://[^\\s<>]+|www\\.[^\\s<>]+"
+                    )
                     var last = 0
                     regex.findAll(displayText).forEach { match ->
+                        var value = match.value
+                        var end = match.range.last + 1
+                        val isAll = value.equals("@all", ignoreCase = true)
+                        if (!isAll) {
+                            // Tanda baca penutup kalimat bukan
+                            // bagian link.
+                            while (value.isNotEmpty() &&
+                                value.last() in ".,;:!?)]}\"'"
+                            ) {
+                                value = value.dropLast(1); end--
+                            }
+                            if (value.isEmpty()) return@forEach
+                        }
                         append(displayText.substring(last, match.range.first))
-                        withStyle(
-                            SpanStyle(
-                                color = if (me) meText else p.gold2,
-                                fontWeight = FontWeight.Bold,
-                            ),
-                        ) { append(match.value) }
-                        last = match.range.last + 1
+                        if (isAll) {
+                            withStyle(
+                                SpanStyle(
+                                    color = if (me) meText else p.gold2,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                            ) { append(value) }
+                        } else {
+                            val url = if (value.startsWith("www.", true)) {
+                                "https://$value"
+                            } else value
+                            pushLink(
+                                androidx.compose.ui.text.LinkAnnotation.Clickable(
+                                    tag = url,
+                                    styles = androidx.compose.ui.text.TextLinkStyles(
+                                        style = SpanStyle(
+                                            color = if (me) meText else p.gold2,
+                                            fontWeight = FontWeight.SemiBold,
+                                            textDecoration =
+                                                androidx.compose.ui.text.style.TextDecoration.Underline,
+                                        )
+                                    ),
+                                ) {
+                                    runCatching {
+                                        linkContext.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        )
+                                    }
+                                }
+                            )
+                            append(value)
+                            pop()
+                        }
+                        last = end
                     }
                     append(displayText.substring(last))
                 },
