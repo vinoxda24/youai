@@ -48,6 +48,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.focus.FocusRequester
@@ -62,7 +63,10 @@ import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import com.you.ai.ui.LocalGroup
+import com.you.ai.ui.AgentStore
 import com.you.ai.ui.LocalGroupMessage
+import com.you.ai.ui.NfdGroupChat
+import com.you.ai.ui.NfdTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -289,7 +293,10 @@ object BubbleChat {
 object BubbleReplySender {
 
     /** Simpan pesan sendiri ke data lokal grup (tampil di chat). */
-    fun appendLocal(context: Context, group: LocalGroup, text: String) {
+    fun appendLocal(
+        context: Context, group: LocalGroup, text: String,
+        replyTo: LocalGroupMessage? = null
+    ) {
         val repo = GroupRepository(context)
         val message = LocalGroupMessage(
             id = repo.newMessageId(),
@@ -297,23 +304,34 @@ object BubbleReplySender {
             senderLabel = "Kamu",
             text = text,
             epochMs = System.currentTimeMillis(),
-            senderId = "user"
+            senderId = "user",
+            replyToLabel = replyTo?.senderLabel,
+            replyToText = replyTo?.let { BridgeQuote.displayText(it.text) }
         )
         repo.saveMessages(repo.loadMessages() + message)
     }
 
-    suspend fun send(context: Context, group: LocalGroup, text: String): Boolean {
+    suspend fun send(
+        context: Context, group: LocalGroup, text: String,
+        replyTo: LocalGroupMessage? = null,
+        appendLocalMessage: Boolean = true
+    ): Boolean {
         val clean = text.trim()
         if (clean.isBlank()) return false
-        appendLocal(context, group, clean)
+        if (appendLocalMessage) appendLocal(context, group, clean, replyTo)
+        // v0.1.52: kutipan Balas dari panel (chat app) ikut terkirim
+        // marker yang sama seperti sendGroupMessage di app.
+        val outgoing = replyTo?.let {
+            BridgeQuote.encode(it.senderLabel, BridgeQuote.displayText(it.text), clean)
+        } ?: clean
         val settings = BridgeSettingsStore.load(context)
         return runCatching {
             when {
                 group.privateAccountId?.startsWith("bridge:") == true -> {
-                    sendBridge(context, group, PrivateBridge.encode(group.name, clean), settings)
+                    sendBridge(context, group, PrivateBridge.encode(group.name, outgoing), settings)
                 }
                 group.privateAccountId == null && group.transportMode == "bridge" -> {
-                    sendBridge(context, group, clean, settings)
+                    sendBridge(context, group, outgoing, settings)
                 }
                 group.privateAccountId == null &&
                     group.transportMode in setOf("supabase", "cloudflare", "realtime") -> {
@@ -334,13 +352,13 @@ object BubbleReplySender {
                     } else {
                         RealtimeBackend.SUPABASE
                     }
-                    OwnMessageStore.recordPending(context, backend, room, clean)
+                    OwnMessageStore.recordPending(context, backend, room, outgoing)
                     val rowId = if (cf != null) {
                         CloudflareRelayClient.post(
-                            cf, settings.memberName, clean, null, room
+                            cf, settings.memberName, outgoing, null, room
                         )
                     } else {
-                        MuseRealtimeClient.post(settings, clean, null, room)
+                        MuseRealtimeClient.post(settings, outgoing, null, room)
                     }
                     OwnMessageStore.recordRowId(context, backend, room, rowId)
                     BridgePollingService.startIfNeeded(context)
@@ -348,7 +366,7 @@ object BubbleReplySender {
                 else -> {
                     // Chat pribadi relay WebView: antre, app yang
                     // melanjutkan saat dibuka (tidak bisa dari latar).
-                    OutboxStore.enqueue(context, "realtime", group.id, group.name, clean, emptyList())
+                    OutboxStore.enqueue(context, "realtime", group.id, group.name, outgoing, emptyList())
                 }
             }
             true
@@ -364,7 +382,7 @@ object BubbleReplySender {
             } else {
                 "realtime"
             }
-            OutboxStore.enqueue(context, kind, group.id, group.name, clean, emptyList())
+            OutboxStore.enqueue(context, kind, group.id, group.name, outgoing, emptyList())
             false
         }
     }
@@ -441,9 +459,9 @@ class BubbleActivity : ComponentActivity() {
             window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         }
         setContent {
-          androidx.compose.material3.MaterialTheme(
-            colorScheme = androidx.compose.material3.darkColorScheme()
-          ) {
+          // v0.1.52 (Bos): panel bubble samain kayak chat di app —
+          // tema app yang sama, bukan tema mini sendiri.
+          NfdTheme {
             val groupId by groupIdState
             val groupName by groupNameState
             BubbleChatScreen(
@@ -505,6 +523,13 @@ fun BubbleChatScreen(
     var currentGroupName by remember(groupId) { mutableStateOf(groupName) }
     var showList by remember(groupId) { mutableStateOf(false) }
     var messages by remember(currentGroupId) { mutableStateOf<List<LocalGroupMessage>>(emptyList()) }
+    var currentGroup by remember(currentGroupId) { mutableStateOf<LocalGroup?>(null) }
+    val bubbleAccounts = remember {
+        runCatching { AccountRepository(context).loadAccounts() }.getOrDefault(emptyList())
+    }
+    val bubbleAgents = remember {
+        runCatching { AgentStore.load(context) }.getOrDefault(emptyList())
+    }
     var draft by remember(currentGroupId) { mutableStateOf("") }
     // v0.1.41 (Bos): fokus input Balas awet — pesan baru masuk
     // (reload 3 detik) tidak boleh bikin keyboard/fokus hilang.
@@ -583,9 +608,12 @@ fun BubbleChatScreen(
 
     fun reload() {
         if (currentGroupId == null) return
-        messages = GroupRepository(context).loadMessages()
+        val repo = GroupRepository(context)
+        currentGroup = repo.loadGroups().firstOrNull { it.id == currentGroupId }
+        // Sama seperti app: semua pesan grup urut waktu.
+        messages = repo.loadMessages()
             .filter { it.groupId == currentGroupId }
-            .takeLast(50)
+            .sortedBy { it.epochMs }
     }
 
     LaunchedEffect(currentGroupId) {
@@ -640,6 +668,7 @@ fun BubbleChatScreen(
             .offset(y = panelOffsetDp.dp)
             .fillMaxWidth()
             .height(minOf(panelHeightDp.dp, availableHeight))
+            .clip(RoundedCornerShape(20.dp))
             .background(BubbleBg, RoundedCornerShape(20.dp))
             .border(
                 if (resizing) 2.dp else 1.dp,
@@ -647,6 +676,123 @@ fun BubbleChatScreen(
                 RoundedCornerShape(20.dp)
             )
     ) {
+    // v0.1.52 (Bos): panel bubble = chat di app persis
+    // (NfdGroupChat yang sama: header PP/nama/sedang bekerja,
+    // chip anggota, pesan avatar, composer +/mic/kirim).
+    // Bubble tidak dihapus, resize atas/bawah saja.
+    val appGroup = currentGroup
+    if (!showList && appGroup != null) {
+        val pendingRuns by RelayRunStore.pendingRuns.collectAsState()
+        val relayRunning = pendingRuns.any { it.groupId == appGroup.id } ||
+            RelayRunStore.load(context)?.groupId == appGroup.id
+        NfdGroupChat(
+            group = appGroup,
+            messages = messages,
+            accounts = bubbleAccounts,
+            agents = bubbleAgents,
+            relayRunning = relayRunning,
+            relayStatusText = "",
+            onBack = { showList = true },
+            onSend = { text, reply ->
+                scope.launch {
+                    withContext(Dispatchers.IO) {
+                        BubbleReplySender.send(context, appGroup, text, reply)
+                    }
+                    reload()
+                }
+            },
+            onToggleQa = { enabled ->
+                val repo = GroupRepository(context)
+                repo.saveGroups(repo.loadGroups().map {
+                    if (it.id == appGroup.id) it.copy(qaMode = enabled) else it
+                })
+                reload()
+            },
+            onEditMessage = { message, text ->
+                if (message.senderId == "user" && text.isNotBlank()) {
+                    val repo = GroupRepository(context)
+                    repo.saveMessages(repo.loadMessages().map {
+                        if (it.id == message.id) it.copy(text = text.trim()) else it
+                    })
+                    reload()
+                }
+            },
+            onDeleteMessage = { message ->
+                if (message.senderId == "user") {
+                    val repo = GroupRepository(context)
+                    repo.saveMessages(repo.loadMessages().filterNot { it.id == message.id })
+                    reload()
+                }
+            },
+            onStopRelay = {
+                RelayRunStore.clearQueue(context)
+                RelayRunStore.clear(context)
+                AutoRelayService.requestStop(context)
+            },
+            onSendMarkerText = { marker ->
+                scope.launch {
+                    withContext(Dispatchers.IO) {
+                        TeamStore.sendMarker(context, marker)
+                        BubbleReplySender.send(
+                            context, appGroup, marker,
+                            appendLocalMessage = false
+                        )
+                    }
+                    reload()
+                }
+            },
+            onAttachAction = { onOpenApp() },
+            onCreatePoll = { question, options ->
+                val marker = TeamStore.addPoll(
+                    context, appGroup.id, appGroup.name, question, options
+                )
+                if (marker != null) {
+                    scope.launch {
+                        withContext(Dispatchers.IO) {
+                            TeamStore.sendMarker(context, marker)
+                            BubbleReplySender.send(
+                                context, appGroup, marker,
+                                appendLocalMessage = false
+                            )
+                        }
+                        reload()
+                    }
+                }
+            },
+            onDeletePoll = { pollId ->
+                val marker = TeamStore.deletePoll(context, pollId, appGroup.name)
+                if (marker != null) {
+                    scope.launch {
+                        withContext(Dispatchers.IO) {
+                            TeamStore.sendMarker(context, marker)
+                            BubbleReplySender.send(
+                                context, appGroup, marker,
+                                appendLocalMessage = false
+                            )
+                        }
+                        reload()
+                    }
+                }
+            },
+            onSetTransportMode = { mode ->
+                val repo = GroupRepository(context)
+                repo.saveGroups(repo.loadGroups().map {
+                    if (it.id == appGroup.id) it.copy(transportMode = mode) else it
+                })
+                reload()
+            },
+            onSetRelayRounds = { rounds ->
+                val repo = GroupRepository(context)
+                repo.saveGroups(repo.loadGroups().map {
+                    if (it.id == appGroup.id) {
+                        it.copy(relayEnabled = rounds > 0, relayRounds = rounds.coerceAtLeast(1))
+                    } else it
+                })
+                reload()
+            },
+            onOpenAccount = { onOpenApp() }
+        )
+    } else {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -868,6 +1014,7 @@ fun BubbleChatScreen(
                 Text(if (sending) "…" else "Kirim", fontWeight = FontWeight.Bold)
             }
         }
+    }
     }
     // v0.1.52 (Bos): resize tepi atas/bawah saja seperti
     // v0.1.49, pojokan + panah pojok dihapus. Garis pegangan
