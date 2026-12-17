@@ -1243,7 +1243,19 @@ private fun PengaturanPage(
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 WideButton(text = "Tes Bubble", primary = false, withBg = true, onClick = {
-                    com.you.ai.MuseNotificationHelper.showTestBubble(context)
+                    if (com.you.ai.FloatingBubbleService.canShow(context)) {
+                        com.you.ai.FloatingBubbleService.expand(context, null, "Grup")
+                    } else {
+                        runCatching {
+                            context.startActivity(
+                                android.content.Intent(
+                                    android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    android.net.Uri.parse("package:" + context.packageName)
+                                )
+                            )
+                        }
+                        com.you.ai.MuseNotificationHelper.showTestBubble(context)
+                    }
                 })
             }
         }
