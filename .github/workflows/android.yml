@@ -26,7 +26,7 @@ jobs:
       # APK unsigned di-push ke branch apk-dist (tetap private),
       # diambil via SSH lalu di-sign lokal.
       - name: Push APK ke branch apk-dist
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/rollback-v0.1.42'
         run: |
           cp app/build/outputs/apk/release/app-release-unsigned.apk /tmp/app-release-unsigned.apk
           git config user.name "youai-ci"
