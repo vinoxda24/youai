@@ -898,21 +898,21 @@ fun BubbleChatScreen(
     // v0.1.50 koreksi Bos: resize di pojokan saja, ngga perlu
     // tepi atas/bawah/kiri/kanan. Ditarik keluar melebar +
     // memanjang, didorong ke dalam mengecil. Geter tetap.
+    // v0.1.51 (Bos: kebanyakan tanda panahnya): panah tampil satu
+    // saja pojok bawah kanan; pojok lain tetap zona seret tanpa
+    // panah.
     Box(
         modifier = Modifier.align(Alignment.TopStart).size(36.dp)
-            .resizeHandle(left = true, top = true),
-        contentAlignment = Alignment.TopStart
-    ) { Text("↖", color = if (resizing) BubbleAccent else BubbleMuted, fontSize = 14.sp) }
+            .resizeHandle(left = true, top = true)
+    )
     Box(
         modifier = Modifier.align(Alignment.TopEnd).size(36.dp)
-            .resizeHandle(right = true, top = true),
-        contentAlignment = Alignment.TopEnd
-    ) { Text("↗", color = if (resizing) BubbleAccent else BubbleMuted, fontSize = 14.sp) }
+            .resizeHandle(right = true, top = true)
+    )
     Box(
         modifier = Modifier.align(Alignment.BottomStart).size(36.dp)
-            .resizeHandle(left = true, bottom = true),
-        contentAlignment = Alignment.BottomStart
-    ) { Text("↙", color = if (resizing) BubbleAccent else BubbleMuted, fontSize = 14.sp) }
+            .resizeHandle(left = true, bottom = true)
+    )
     Box(
         modifier = Modifier.align(Alignment.BottomEnd).size(36.dp)
             .resizeHandle(right = true, bottom = true),
