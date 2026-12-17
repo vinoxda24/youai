@@ -10,15 +10,19 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -38,12 +42,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -100,36 +103,49 @@ object BubbleChat {
      * v0.1.34 (Bos): ukuran jendela bubble bisa diatur —
      * Kecil/Sedang/Besar, default Sedang (600dp, ukuran lama).
      */
-    fun bubbleHeightDp(context: Context): Int {
-        // Besar = maksimal ukuran sistem saja (tinggi layar),
-        // jangan lebih biar ngga kemana-mana (Bos).
-        val screenDp = runCatching {
-            val metrics = context.resources.displayMetrics
-            (metrics.heightPixels / metrics.density).toInt()
-        }.getOrDefault(900)
-        // v0.1.35 (Bos): hasil seret handle resize pojok jadi
-        // ukuran tersimpan, menang atas Kecil/Sedang/Besar.
+    fun screenHeightDp(context: Context): Int = runCatching {
+        val metrics = context.resources.displayMetrics
+        (metrics.heightPixels / metrics.density).toInt()
+    }.getOrDefault(900)
+
+    /**
+     * v0.1.49 (Bos): resize panel chat langsung kayak sistem,
+     * atas-bawah saja. BubbleMetadata desiredHeight cuma bisa
+     * minta tinggi jendela ke sistem (tidak bisa di-resize user
+     * langsung), jadi jendela diminta setinggi layar +
+     * transparan, panel chat di dalamnya yang tingginya
+     * berubah langsung saat tepi atas/bawah diseret.
+     */
+    fun bubbleHeightDp(context: Context): Int = screenHeightDp(context)
+
+    /** Tinggi panel chat: hasil resize tersimpan, atau default
+     *  dari setting Kecil/Sedang/Besar. */
+    fun panelHeightDp(context: Context): Int {
+        val screenDp = screenHeightDp(context)
         val custom = runCatching {
             context.getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
-                .getInt("bubble_height_dp_v2", 0)
+                .getInt("panel_height_dp_v4", 0)
         }.getOrDefault(0)
-        if (custom > 0) return custom.coerceIn(200, maxOf(200, screenDp))
+        if (custom > 0) return custom.coerceIn(240, maxOf(240, screenDp))
         return when (bubbleSize(context)) {
             "kecil" -> (screenDp * 0.55f).toInt()
-            "besar" -> screenDp
-            // v0.1.37 (Bos): default lebih besar seperti mockup.
+            "besar" -> (screenDp * 0.92f).toInt()
             else -> (screenDp * 0.78f).toInt()
         }
     }
 
-    /** Simpan tinggi hasil seret resize (maks ukuran sistem). */
-    fun setBubbleHeightDp(context: Context, heightDp: Int) {
+    fun panelOffsetDp(context: Context): Int = runCatching {
+        context.getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
+            .getInt("panel_offset_dp_v4", 0)
+    }.getOrDefault(0).coerceAtLeast(0)
+
+    fun savePanelSize(context: Context, heightDp: Int, offsetDp: Int) {
         runCatching {
-            val metrics = context.resources.displayMetrics
-            val screenDp = (metrics.heightPixels / metrics.density).toInt()
+            val screenDp = screenHeightDp(context)
             context.getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
                 .edit()
-                .putInt("bubble_height_dp_v2", heightDp.coerceIn(200, maxOf(200, screenDp)))
+                .putInt("panel_height_dp_v4", heightDp.coerceIn(240, maxOf(240, screenDp)))
+                .putInt("panel_offset_dp_v4", offsetDp.coerceAtLeast(0))
                 .apply()
         }
     }
@@ -141,11 +157,22 @@ object BubbleChat {
         }.getOrDefault("sedang")
 
     fun setBubbleSize(context: Context, size: String) {
-        // v0.1.46 (Bos): setting ukuran cuma default awal,
-        // JANGAN menimpa/menghapus hasil resize seret pojok.
         runCatching {
+            val screenDp = screenHeightDp(context)
+            val height = when (size) {
+                "kecil" -> (screenDp * 0.55f).toInt()
+                "besar" -> (screenDp * 0.92f).toInt()
+                else -> (screenDp * 0.78f).toInt()
+            }
             context.getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
-                .edit().putString("bubble_size", size).apply()
+                .edit().putString("bubble_size", size)
+                // Setting = tinggi awal panel; sesudah itu resize
+                // seret tepi tetap bebas, tidak kekunci setting.
+                .putInt("panel_height_dp_v4", height)
+                .putInt("panel_offset_dp_v4", 0)
+                .remove("bubble_height_dp_v2")
+                .remove("bubble_height_dp_v3")
+                .apply()
         }
     }
 
@@ -422,8 +449,14 @@ class BubbleActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         readIntent(intent)
-        // v0.1.45 (Bos): floating dihapus — satu panel
-        // bubble saja, resize-nya di panel ini.
+        // v0.1.49 (Bos): satu panel bubble, jendela transparan
+        // setinggi layar, panel di-resize seret tepi atas/bawah.
+        runCatching {
+            window.setBackgroundDrawable(
+                android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
+            )
+            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        }
         setContent {
           androidx.compose.material3.MaterialTheme(
             colorScheme = androidx.compose.material3.darkColorScheme()
@@ -497,6 +530,42 @@ fun BubbleChatScreen(
     var sending by remember(currentGroupId) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
+    // v0.1.49 (Bos): resize panel langsung kayak sistem —
+    // seret tepi atas/bawah, geter saat mulai, tersimpan.
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val screenHeightDp = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+    var panelHeightDp by remember {
+        mutableFloatStateOf(BubbleChat.panelHeightDp(context).toFloat())
+    }
+    var panelOffsetDp by remember {
+        mutableFloatStateOf(BubbleChat.panelOffsetDp(context).toFloat())
+    }
+    var resizing by remember { mutableStateOf(false) }
+    fun vibrate() {
+        runCatching {
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE)
+                    as? android.os.VibratorManager)?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                context.getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vibrator?.vibrate(
+                    android.os.VibrationEffect.createOneShot(
+                        35L, android.os.VibrationEffect.DEFAULT_AMPLITUDE
+                    )
+                )
+            } else {
+                @Suppress("DEPRECATION") vibrator?.vibrate(35L)
+            }
+        }
+    }
+    fun savePanel() {
+        BubbleChat.savePanelSize(
+            context, panelHeightDp.toInt(), panelOffsetDp.toInt()
+        )
+    }
 
     fun reload() {
         if (currentGroupId == null) return
@@ -521,55 +590,35 @@ fun BubbleChatScreen(
         if (replyFocused) runCatching { replyFocus.requestFocus() }
     }
 
-    // v0.1.35 (Bos): tekan lama pojok atas-kanan / atas-kiri
-    // memunculkan handle resize; seret handle besar/kecilkan
-    // jendela bubble (tinggi; lebar ikut sistem), hasil seret
-    // tersimpan persisten.
-    var showHandles by remember(groupId) { mutableStateOf(false) }
-    var dragHeightDp by remember(groupId) {
-        mutableStateOf(BubbleChat.bubbleHeightDp(context).toFloat())
-    }
-    // v0.1.38 (Bos): resize ngaco/lompat — seret dihitung dari
-    // titik awal (kumulatif, bukan delta kecil yang jitter),
-    // pratinjau isi mengikuti jari mulus, ukuran final sesuai
-    // seretan dan tersimpan. Jendela sistem baru diterapkan
-    // sekali di akhir seret (posting ulang), tidak lompat di
-    // tengah seret.
-    var dragStartHeightDp by remember(groupId) { mutableStateOf(0f) }
-    var dragTotalYDp by remember(groupId) { mutableStateOf(0f) }
-    var resizing by remember(groupId) { mutableStateOf(false) }
-    // v0.1.46 (Bos): tinggi panel asli di layar, titik awal
-    // resize bebas — bukan dari setting Kecil/Sedang/Besar.
-    var actualHeightDp by remember(groupId) { mutableStateOf(0f) }
-    val density = LocalDensity.current
-    fun applyResize() {
-        resizing = false
-        val target = dragHeightDp.toInt().coerceIn(200, 2000)
-        dragHeightDp = target.toFloat()
-        BubbleChat.setBubbleHeightDp(context, target)
-        if (groupId != null) {
-            MuseNotificationHelper.refreshBubble(context, groupId, groupName)
-        }
-    }
-
-    Box(
+    // Luar panel transparan: tap di luar = tutup panel
+    // (balik ke ikon bubble), seperti jendela sistem.
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(BubbleBg)
-            .onSizeChanged { size ->
-                if (!resizing && size.height > 0) {
-                    actualHeightDp = with(density) { size.height.toDp().value }
-                }
+            .pointerInput(Unit) {
+                detectTapGestures(onTap = { onBack() })
             }
+    ) {
+    val availableHeight = maxHeight
+    Box(
+        modifier = Modifier
+            .align(Alignment.TopCenter)
+            .offset(y = panelOffsetDp.dp)
+            .fillMaxWidth()
+            .height(minOf(panelHeightDp.dp, availableHeight))
+            .background(BubbleBg, RoundedCornerShape(20.dp))
+            .border(
+                if (resizing) 2.dp else 1.dp,
+                if (resizing) BubbleAccent else BubblePanel,
+                RoundedCornerShape(20.dp)
+            )
+            // Tap di dalam panel jangan tembus ke penutup luar.
+            .pointerInput(Unit) { detectTapGestures(onTap = {}) }
     ) {
     Column(
         modifier = Modifier
-            .fillMaxWidth()
-            .then(
-                if (resizing) Modifier.height(dragHeightDp.dp)
-                else Modifier.fillMaxSize()
-            )
-            .padding(12.dp)
+            .fillMaxSize()
+            .padding(horizontal = 12.dp, vertical = 18.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -770,87 +819,74 @@ fun BubbleChatScreen(
             }
         }
     }
-
-        // Zona tekan lama pojok atas-kanan + atas-kiri
-        // (v0.1.45 Bos: resize yang bawah dikeatasin).
+    // Tepi atas: seret naik panel membesar (bawah tetap),
+    // seret turun mengecil. Geter saat mulai, kayak sistem.
+    Box(
+        modifier = Modifier
+            .align(Alignment.TopCenter)
+            .fillMaxWidth()
+            .height(26.dp)
+            .pointerInput(Unit) {
+                detectDragGestures(
+                    onDragStart = { resizing = true; vibrate() },
+                    onDragEnd = { resizing = false; savePanel() },
+                    onDragCancel = { resizing = false; savePanel() },
+                    onDrag = { change, drag ->
+                        change.consume()
+                        val dy = with(density) { drag.y.toDp().value }
+                        val maxH = maxOf(240f, screenHeightDp.toFloat())
+                        val newH = (panelHeightDp - dy).coerceIn(240f, maxH)
+                        val applied = panelHeightDp - newH
+                        panelHeightDp = newH
+                        panelOffsetDp = (panelOffsetDp + applied)
+                            .coerceIn(0f, maxOf(0f, screenHeightDp - 240f))
+                    }
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
         Box(
             modifier = Modifier
-                .align(Alignment.TopEnd)
-                .size(56.dp)
-                .pointerInput(Unit) {
-                    detectTapGestures(onLongPress = { showHandles = true })
-                }
+                .size(width = 44.dp, height = 5.dp)
+                .background(
+                    if (resizing) BubbleAccent else BubbleMuted,
+                    RoundedCornerShape(999.dp)
+                )
         )
+    }
+    // Tepi bawah: seret turun panel membesar, naik mengecil.
+    Box(
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .height(26.dp)
+            .pointerInput(Unit) {
+                detectDragGestures(
+                    onDragStart = { resizing = true; vibrate() },
+                    onDragEnd = { resizing = false; savePanel() },
+                    onDragCancel = { resizing = false; savePanel() },
+                    onDrag = { change, drag ->
+                        change.consume()
+                        val dy = with(density) { drag.y.toDp().value }
+                        val maxH = maxOf(
+                            240f, screenHeightDp - panelOffsetDp
+                        )
+                        panelHeightDp = (panelHeightDp + dy)
+                            .coerceIn(240f, maxH)
+                    }
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
         Box(
             modifier = Modifier
-                .align(Alignment.TopStart)
-                .size(56.dp)
-                .pointerInput(Unit) {
-                    detectTapGestures(onLongPress = { showHandles = true })
-                }
+                .size(width = 44.dp, height = 5.dp)
+                .background(
+                    if (resizing) BubbleAccent else BubbleMuted,
+                    RoundedCornerShape(999.dp)
+                )
         )
-        if (showHandles) {
-            // Handle atas-kanan: seret ke atas = lebih besar.
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(6.dp)
-                    .size(34.dp)
-                    .pointerInput(Unit) {
-                        detectDragGestures(
-                            onDragStart = {
-                                resizing = true
-                                if (actualHeightDp > 0f) dragHeightDp = actualHeightDp
-                                dragStartHeightDp = dragHeightDp
-                                dragTotalYDp = 0f
-                            },
-                            onDragEnd = { applyResize() },
-                            onDragCancel = { applyResize() },
-                            onDrag = { change, drag ->
-                                change.consume()
-                                // Pojok atas-kanan: seret ke
-                                // atas = panel lebih besar.
-                                dragTotalYDp += with(density) { drag.y.toDp().value }
-                                dragHeightDp = (dragStartHeightDp - dragTotalYDp)
-                                    .coerceIn(200f, 2000f)
-                            }
-                        )
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Text("↗", color = BubbleAccent, fontWeight = FontWeight.Bold)
-            }
-            // Handle atas-kiri (dulu bawah-kiri, Bos: dikeatasin):
-            // seret ke atas = lebih besar.
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(6.dp)
-                    .size(34.dp)
-                    .pointerInput(Unit) {
-                        detectDragGestures(
-                            onDragStart = {
-                                resizing = true
-                                if (actualHeightDp > 0f) dragHeightDp = actualHeightDp
-                                dragStartHeightDp = dragHeightDp
-                                dragTotalYDp = 0f
-                            },
-                            onDragEnd = { applyResize() },
-                            onDragCancel = { applyResize() },
-                            onDrag = { change, drag ->
-                                change.consume()
-                                // Pojok atas-kiri: seret ke
-                                // atas = panel lebih besar.
-                                dragTotalYDp += with(density) { drag.y.toDp().value }
-                                dragHeightDp = (dragStartHeightDp - dragTotalYDp)
-                                    .coerceIn(200f, 2000f)
-                            }
-                        )
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Text("↖", color = BubbleAccent, fontWeight = FontWeight.Bold)
-            }
-        }
+    }
+    }
     }
 }
