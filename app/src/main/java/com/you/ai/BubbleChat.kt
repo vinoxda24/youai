@@ -38,6 +38,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -56,6 +57,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationCompat
@@ -606,10 +609,23 @@ fun BubbleChatScreen(
     // jendela bubble persis (tinggi dari slider ukuran
     // v0.1.71), tanpa resize, tanpa area
     // kosong/tembus di bawah panel.
-    Box(
+    // v0.1.72 (Bos: sekalian coba pasang box panel):
+    // BoxWithConstraints + density scaling — panel
+    // dikecilkan (slider), text+icon ikut mengecil
+    // proporsional. Acuan tinggi desain 640dp, scale
+    // di-clamp 0,75-1,0 (lantai resmi, jangan kekecilan).
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(BubbleBg)
+    ) {
+    val panelScale = (maxHeight.value / 640f).coerceIn(0.75f, 1f)
+    val baseDensity = LocalDensity.current
+    CompositionLocalProvider(
+        LocalDensity provides Density(
+            density = baseDensity.density * panelScale,
+            fontScale = baseDensity.fontScale
+        )
     ) {
     Box(
         modifier = Modifier
@@ -1017,6 +1033,7 @@ fun BubbleChatScreen(
                 Text(if (sending) "…" else "Kirim", fontWeight = FontWeight.Bold)
             }
         }
+    }
     }
     }
     }
