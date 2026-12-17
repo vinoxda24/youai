@@ -1334,6 +1334,16 @@ class MainActivity : ComponentActivity() {
         // v0.1.8: kutipan (Balas) JANGAN dibuang di jalur ini — dulu
         // encode dikirim tanpa replyTo, jadi balasan ke pesan anggota
         // di ruang pribadi kehilangan kutipannya.
+        // v0.1.74 (Bos: realtime DM semua): DM presiden kirim
+        // langsung ke room Supabase nama presiden, bukan
+        // Bridge/relay WebView yang lama.
+        if (MuseRealtimeClient.isPresidentDm(group.name)) {
+            val realtimeText = replyTo?.let {
+                BridgeQuote.encode(it.senderLabel, BridgeQuote.displayText(it.text), clean)
+            } ?: clean
+            sendRealtimeMessage(group, realtimeText, attachments)
+            return
+        }
         if (group.privateAccountId?.startsWith("bridge:") == true) {
             val privateText = replyTo?.let {
                 BridgeQuote.encode(it.senderLabel, BridgeQuote.displayText(it.text), clean)
@@ -1525,9 +1535,11 @@ class MainActivity : ComponentActivity() {
         // v0.1.28 (Bos): jalur dipilih per grup di panel Jalur
         // kirim, bukan server global. Cloudflare cukup URL
         // Worker + nama anggota; Supabase pakai pengaturan lama.
-        val useCloudflare = group.transportMode == "cloudflare" ||
+        // v0.1.74: DM presiden selalu Supabase (retry outbox ikut).
+        val useCloudflare = !MuseRealtimeClient.isPresidentDm(group.name) &&
+            (group.transportMode == "cloudflare" ||
             (group.transportMode == "realtime" &&
-                RealtimeBackend.cloudflare(this) != null)
+                RealtimeBackend.cloudflare(this) != null))
         val cf = if (useCloudflare) {
             RealtimeBackend.cloudflareSettings(this)
         } else {

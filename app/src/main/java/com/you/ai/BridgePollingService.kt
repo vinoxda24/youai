@@ -420,6 +420,17 @@ class BridgePollingService : Service() {
     /** v0.1.28 (Bos): jalur per grup — siklus Supabase dan
      *  Cloudflare jalan bersamaan, tiap grup dibaca dari jalur
      *  yang dipilih di panel Jalur kirim. */
+    /** Grup siklus realtime per backend; DM presiden selalu
+     *  masuk siklus Supabase (v0.1.74, Bos). */
+    private fun realtimeGroupsFor(
+        backend: String,
+        groups: List<LocalGroup>
+    ): List<LocalGroup> = groups.filter { group ->
+        (group.transportMode == backend && group.privateAccountId == null) ||
+            (backend == RealtimeBackend.SUPABASE &&
+                MuseRealtimeClient.isPresidentDm(group.name))
+    }
+
     private suspend fun realtimeCycle() = coroutineScope {
         launch { realtimeCycleFor(RealtimeBackend.SUPABASE) }
         launch { realtimeCycleFor(RealtimeBackend.CLOUDFLARE) }
@@ -439,8 +450,10 @@ class BridgePollingService : Service() {
             return
         }
         val groupRepository = GroupRepository(this)
-        val realtimeGroups = groupRepository.loadGroups()
-            .filter { it.transportMode == backend && it.privateAccountId == null }
+        // v0.1.74 (Bos): DM presiden ikut siklus Supabase
+        // WebSocket walau transport/private tersimpan bukan
+        // supabase — room-nya nama presiden.
+        val realtimeGroups = realtimeGroupsFor(backend, groupRepository.loadGroups())
         if (realtimeGroups.isEmpty()) return
 
         fun cursorOf(group: LocalGroup): Long =
@@ -580,10 +593,7 @@ class BridgePollingService : Service() {
                 runCatching {
                     val groupsNow = GroupRepository(this@BridgePollingService)
                         .loadGroups()
-                        .filter {
-                            it.transportMode == backend &&
-                                it.privateAccountId == null
-                        }
+                        .let { realtimeGroupsFor(backend, it) }
                     if (groupsNow.isNotEmpty()) {
                         processRealtimeRows(
                             listOf(row), groupsNow, settings, emptySet(), backend
@@ -652,10 +662,7 @@ class BridgePollingService : Service() {
                 heartbeatTick++
                 if (heartbeatTick % 2 == 0) {
                     val groupsNow = groupRepository.loadGroups()
-                        .filter {
-                            it.transportMode == backend &&
-                                it.privateAccountId == null
-                        }
+                        .let { realtimeGroupsFor(backend, it) }
                     groupsNow.filter { cursorOf(it) > 0L }.forEach { group ->
                         val rows = runCatching { fetchAfterOf(group) }.getOrNull()
                         if (!rows.isNullOrEmpty()) {
@@ -675,8 +682,7 @@ class BridgePollingService : Service() {
 
         // Fallback poll ringan sekali sebelum reconnect (loop luar
         // memberi jeda REALTIME_RETRY_MS).
-        val groupsNow = groupRepository.loadGroups()
-            .filter { it.transportMode == backend && it.privateAccountId == null }
+        val groupsNow = realtimeGroupsFor(backend, groupRepository.loadGroups())
         val cursored = groupsNow.filter { cursorOf(it) > 0L }
         cursored.forEach { group ->
             val rows = runCatching { fetchAfterOf(group) }.getOrNull()
@@ -827,6 +833,22 @@ class BridgePollingService : Service() {
                     val idSet = ids()
                     if (localId in idSet) return@forEach
                     val quote = BridgeQuote.parse(row.text)
+                    // v0.1.74: impor pertama DM presiden — riwayat
+                    // yang sudah ada lokal (jalur lama) jangan
+                    // didobel; cocokkan pengirim (alias presiden)
+                    // + isi persis.
+                    if (group.id in initialGroupIds) {
+                        val incomingText =
+                            TeamStore.stripTextVoteMarker(quote?.text ?: row.text).trim()
+                        val duplicate = list.any { existing ->
+                            existing.groupId == group.id &&
+                                existing.text.trim() == incomingText &&
+                                MemberIdentity.samePerson(
+                                    existing.senderLabel, row.sender
+                                )
+                        }
+                        if (duplicate) return@forEach
+                    }
                     val local = LocalGroupMessage(
                         id = localId,
                         groupId = group.id,

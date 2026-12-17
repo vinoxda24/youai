@@ -370,17 +370,23 @@ object BubbleReplySender {
         val settings = BridgeSettingsStore.load(context)
         return runCatching {
             when {
-                group.privateAccountId?.startsWith("bridge:") == true -> {
+                // v0.1.74 (Bos): DM presiden dari panel juga
+                // langsung Supabase, bukan Bridge/relay.
+                !MuseRealtimeClient.isPresidentDm(group.name) &&
+                    group.privateAccountId?.startsWith("bridge:") == true -> {
                     sendBridge(context, group, PrivateBridge.encode(group.name, outgoing), settings)
                 }
-                group.privateAccountId == null && group.transportMode == "bridge" -> {
+                !MuseRealtimeClient.isPresidentDm(group.name) &&
+                    group.privateAccountId == null && group.transportMode == "bridge" -> {
                     sendBridge(context, group, outgoing, settings)
                 }
-                group.privateAccountId == null &&
-                    group.transportMode in setOf("supabase", "cloudflare", "realtime") -> {
-                    val useCloudflare = group.transportMode == "cloudflare" ||
+                MuseRealtimeClient.isPresidentDm(group.name) ||
+                    (group.privateAccountId == null &&
+                    group.transportMode in setOf("supabase", "cloudflare", "realtime")) -> {
+                    val useCloudflare = !MuseRealtimeClient.isPresidentDm(group.name) &&
+                        (group.transportMode == "cloudflare" ||
                         (group.transportMode == "realtime" &&
-                            RealtimeBackend.cloudflare(context) != null)
+                            RealtimeBackend.cloudflare(context) != null))
                     val cf = if (useCloudflare) {
                         RealtimeBackend.cloudflareSettings(context)
                     } else {

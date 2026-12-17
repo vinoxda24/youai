@@ -45,6 +45,21 @@ object MuseRealtimeClient {
         return if (slug.isBlank() || slug == "sky" || slug == ROOM) ROOM else slug
     }
 
+    /** v0.1.74 (Bos: pasang realtime DM semua): DM presiden =
+     *  room Supabase bernama presiden (soekarno..prabowo +
+     *  vinoxda200). DM ini WAJIB jalur WebSocket Supabase
+     *  kirim+terima, apa pun transportMode/privateAccountId
+     *  tersimpan — sebelumnya DM ke-exclude filter realtime
+     *  (private/transport webview/bridge/cloudflare) jadi
+     *  pesan DM lama masuknya. */
+    val PRESIDENT_DM_ROOMS = setOf(
+        "soekarno", "soeharto", "bjhabibie", "gusdur",
+        "megawati", "sby", "jokowidodo", "prabowo", "vinoxda200"
+    )
+
+    fun isPresidentDm(groupName: String): Boolean =
+        roomForGroup(groupName) in PRESIDENT_DM_ROOMS
+
     private val attachmentMarkerRegex = Regex(
         """\[lampiran-storage: ([^|\]]+)\|([^|\]]+)\|(\d+)\|(https?://[^\]]+)\]"""
     )
