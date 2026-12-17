@@ -1759,6 +1759,7 @@ fun NfdGroupChat(
                         MessageBubble(
                             from = if (sys) null else displayMemberLabel(msg.senderLabel),
                             displayName = { displayMemberLabel(it) },
+                            fillWidth = true,
                             text = msg.text,
                             me = me,
                             sys = sys,
@@ -1808,7 +1809,7 @@ fun NfdGroupChat(
                             showRing = false,
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Box(modifier = Modifier.weight(1f, fill = false)) {
+                        Box(modifier = Modifier.weight(1f)) {
                         if (swipeX != 0f) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_dz_reply),
@@ -1827,6 +1828,7 @@ fun NfdGroupChat(
                         MessageBubble(
                             from = displayMemberLabel(msg.senderLabel),
                             displayName = { displayMemberLabel(it) },
+                            fillWidth = true,
                             text = msg.text,
                             me = false,
                             sys = false,

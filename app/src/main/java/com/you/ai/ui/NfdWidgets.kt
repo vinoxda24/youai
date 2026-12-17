@@ -424,6 +424,9 @@ fun MessageBubble(
     /** v0.4.42: petakan nama mentah kutipan ke nama tampil
      *  akun orang yang sama (vinoxda_9 -> vinoxda9). */
     displayName: (String) -> String = { it },
+    /** v0.1.64 (Bos screenshot kotak merah): bubble chat grup
+     *  dilebarin penuh — PP + nama + pesan kutipan ikut lebar. */
+    fillWidth: Boolean = false,
 ) {
     val p = NfdColors
     val lab = LocalGlassLab.current
@@ -493,7 +496,10 @@ fun MessageBubble(
             // membungkus isi persis (wrap content), bukan selalu
             // 82% lebar layar — gambar kecil tidak lagi menyisakan
             // ruang kosong besar di kanan/bawah. Maks 340dp.
-            .widthIn(max = 340.dp)
+            .then(
+                if (fillWidth) Modifier.fillMaxWidth()
+                else Modifier.widthIn(max = 340.dp)
+            )
             .then(
                 // v0.1.12: bubble ikut Glass Lab (blur + opasitas) —
                 // dulu warnanya mentah dari palet tanpa Haze, jadi
