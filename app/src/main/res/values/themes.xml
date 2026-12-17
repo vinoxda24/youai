@@ -15,11 +15,14 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
     </style>
-    <!-- v0.1.69 (Bos): tema bubble balik v0.1.48 — jendela
-         opak, panel mengisi jendela persis. -->
+    <!-- v0.1.78 (Bos: bg belakang panel ganggu): panel bisa
+         lebih kecil dari jendela, jendela transparan supaya
+         panel melayang tanpa kotak bg. -->
     <style name="Theme.Bubble" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#171423</item>
-        <item name="android:windowIsTranslucent">false</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowShowWallpaper">false</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 </resources>
