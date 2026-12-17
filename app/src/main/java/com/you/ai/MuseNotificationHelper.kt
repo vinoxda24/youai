@@ -403,6 +403,12 @@ object MuseNotificationHelper {
         // di bawah Android 11 / bubble dimatikan user, notifikasi
         // ini tetap tampil biasa.
         BubbleChat.pushShortcut(context, groupId, groupName)
+        // v0.1.44 (Bos): panel floating lagi kebuka + heads-up
+        // notifikasi muncul di atasnya = dobel. Panel kebuka
+        // -> notifikasi senyap (satu saja: panelnya), ikon
+        // bubble tetap melayang.
+        val quiet = silentRestore ||
+            (FloatingBubble.canDraw(context) && FloatingBubble.panelOpen)
         val notification = NotificationCompat.Builder(context, CHANNEL_GROUP_BUBBLE)
             .setSmallIcon(R.drawable.ic_stat_elixir)
             .apply {
@@ -422,9 +428,10 @@ object MuseNotificationHelper {
             // rincian sumber (grup/DM · jalur · room).
             .setWhen(System.currentTimeMillis())
             .setShowWhen(true)
-            // v0.1.44: restore ikon bubble senyap, jangan bunyi lagi.
-            .setOnlyAlertOnce(silentRestore)
-            .setSilent(silentRestore)
+            // v0.1.44: restore ikon / panel kebuka = senyap,
+            // jangan bunyi + heads-up dobel.
+            .setOnlyAlertOnce(quiet)
+            .setSilent(quiet)
             .setSubText(
                 BubbleChat.sourceDetail(
                     runCatching {
@@ -434,11 +441,14 @@ object MuseNotificationHelper {
                 )
             )
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(
+                if (quiet) NotificationCompat.PRIORITY_DEFAULT
+                else NotificationCompat.PRIORITY_HIGH
+            )
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            // v0.1.44: restore ikon jangan auto-cancel, ikon
-            // bubble harus tetap melayang sesudah diklik.
-            .setAutoCancel(!silentRestore)
+            // v0.1.44: restore ikon / panel kebuka jangan
+            // auto-cancel, ikon bubble tetap melayang.
+            .setAutoCancel(!quiet)
             .setContentIntent(openPending)
             .setShortcutId(BubbleChat.shortcutId(groupId))
             .apply {

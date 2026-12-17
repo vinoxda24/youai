@@ -41,6 +41,11 @@ import kotlin.math.roundToInt
 object FloatingBubble {
     const val EXTRA_TOGGLE = "extra_floating_toggle"
 
+    // v0.1.44 (Bos): panel floating lagi kebuka atau tidak —
+    // pesan masuk saat panel kebuka jangan heads-up dobel.
+    @Volatile
+    var panelOpen: Boolean = false
+
     fun canDraw(context: Context): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
             Settings.canDrawOverlays(context)
@@ -188,6 +193,7 @@ class FloatingBubbleService : Service(), LifecycleOwner,
 
     private fun setWindowOpen(open: Boolean) {
         windowOpen = open
+        FloatingBubble.panelOpen = open
         composeView?.visibility = if (open) View.VISIBLE else View.GONE
     }
 
@@ -262,6 +268,7 @@ class FloatingBubbleService : Service(), LifecycleOwner,
     }
 
     override fun onDestroy() {
+        FloatingBubble.panelOpen = false
         lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
         composeView?.let { view ->
             runCatching { windowManager?.removeView(view) }
