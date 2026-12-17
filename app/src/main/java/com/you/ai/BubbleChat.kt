@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -45,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.Alignment
@@ -284,6 +286,40 @@ object BubbleChat {
             .addRemoteInput(remoteInput)
             .setAllowGeneratedReplies(false)
             .build()
+    }
+
+    /**
+     * v0.1.73 (Bos paket Kelola): Kelola di-anchor di header
+     * dalam panel — ketuk membuka setelan bubble app ini
+     * (tujuan sama tombol Kelola sistem; bar sistem di bawah
+     * panel itu UI Android, app tidak bisa memindah/
+     * menghilangkannya).
+     */
+    fun openManageSettings(context: Context) {
+        val bubbleSettings = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_BUBBLE_SETTINGS)
+                .putExtra(
+                    android.provider.Settings.EXTRA_APP_PACKAGE,
+                    context.packageName
+                )
+        } else null
+        val opened = bubbleSettings != null && runCatching {
+            context.startActivity(
+                bubbleSettings.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }.isSuccess
+        if (!opened) {
+            runCatching {
+                context.startActivity(
+                    Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(
+                            android.provider.Settings.EXTRA_APP_PACKAGE,
+                            context.packageName
+                        )
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
+        }
     }
 
     const val EXTRA_GROUP_NAME = "extra_group_name"
@@ -558,13 +594,18 @@ fun BubbleChatScreen(
         mutableStateOf(tampilanPrefs.getInt("grup_grid_cols", 1).coerceIn(1, 3))
     }
     var currentGroup by remember(currentGroupId) { mutableStateOf<LocalGroup?>(null) }
-    val bubbleAccounts = remember {
+    // v0.1.73: akun/agen panel dimuat ulang tiap marker PP
+    // berubah (revision) — dulu remember sekali, panel
+    // memegang avatarUri basi selamanya.
+    val photoRevision = ProfilePhotoStore.revision
+    val bubbleAccounts = remember(photoRevision) {
         runCatching { AccountRepository(context).loadAccounts() }.getOrDefault(emptyList())
     }
-    val bubbleAgents = remember {
+    val bubbleAgents = remember(photoRevision) {
         runCatching { AgentStore.load(context) }.getOrDefault(emptyList())
     }
-    var draft by remember(currentGroupId) { mutableStateOf("") }
+    // v0.1.73: draft composer panel awet rotasi/minimize.
+    var draft by rememberSaveable(currentGroupId) { mutableStateOf("") }
     // v0.1.41 (Bos): fokus input Balas awet — pesan baru masuk
     // (reload 3 detik) tidak boleh bikin keyboard/fokus hilang.
     val replyFocus = remember { FocusRequester() }
@@ -618,6 +659,10 @@ fun BubbleChatScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(BubbleBg)
+            // v0.1.73: composer dikunci IME insets — panel
+            // menyusut di atas keyboard (adjustResize),
+            // composer tetap dasar, tidak crop/reset.
+            .imePadding()
     ) {
     val panelScale = (maxHeight.value / 640f).coerceIn(0.75f, 1f)
     val baseDensity = LocalDensity.current
@@ -745,7 +790,9 @@ fun BubbleChatScreen(
                 reload()
             },
             onOpenAccount = { onOpenApp() },
-            showMemberChips = false
+            showMemberChips = false,
+            onManageClick = { BubbleChat.openManageSettings(context) },
+            imeTranslationEnabled = false
         )
     } else {
     Column(
@@ -814,13 +861,30 @@ fun BubbleChatScreen(
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
             }
+            // v0.1.73: Kelola nempel header dalam panel daftar.
+            Button(
+                onClick = { BubbleChat.openManageSettings(context) },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = BubblePanel,
+                    contentColor = BubbleAccent
+                ),
+                shape = RoundedCornerShape(999.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                    horizontal = 10.dp, vertical = 0.dp
+                )
+            ) {
+                Text("Kelola", fontSize = 12.sp)
+            }
             Button(
                 onClick = onOpenApp,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = BubblePanel,
                     contentColor = BubbleAccent
                 ),
-                shape = RoundedCornerShape(999.dp)
+                shape = RoundedCornerShape(999.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                    horizontal = 10.dp, vertical = 0.dp
+                )
             ) {
                 Text("Buka Youai", fontSize = 13.sp)
             }

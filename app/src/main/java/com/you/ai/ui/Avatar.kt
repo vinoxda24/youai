@@ -105,14 +105,18 @@ private fun readCappedAvatarBytes(input: InputStream, maxBytes: Int): ByteArray?
 private suspend fun decodeAvatarDrawable(
     context: android.content.Context,
     uriString: String,
-    targetPx: Int
+    targetPx: Int,
+    // v0.1.73: revision marker PP ikut kunci cache — marker
+    // berubah, cache bitmap/byte lama tidak dipakai lagi
+    // walau URI-nya sama (isi file ditimpa).
+    photoRevision: Int = 0
 ): Drawable? = withContext(Dispatchers.IO) {
-    val cacheKey = "$uriString@$targetPx"
+    val cacheKey = "$uriString@$targetPx#$photoRevision"
     AvatarBitmapCache.get(cacheKey)?.let {
         return@withContext BitmapDrawable(context.resources, it)
     }
     runCatching {
-        val bytes = AvatarBytesCache.get(uriString) ?: run {
+        val bytes = AvatarBytesCache.get("$uriString#$photoRevision") ?: run {
             val read = if (uriString.startsWith("http://") || uriString.startsWith("https://")) {
                 val connection = (URL(uriString).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 10_000
@@ -130,7 +134,7 @@ private suspend fun decodeAvatarDrawable(
                     readCappedAvatarBytes(it, 4 * 1024 * 1024)
                 }
             }
-            read?.also { AvatarBytesCache.put(uriString, it) }
+            read?.also { AvatarBytesCache.put("$uriString#$photoRevision", it) }
                 ?: return@runCatching null
         }
         val source = ImageDecoder.createSource(ByteBuffer.wrap(bytes))
@@ -180,17 +184,20 @@ fun AccountAvatar(
     // langsung di sini (uriOverride dari parent bisa basi karena
     // parent tidak recompose saat foto berubah di latar belakang).
     val photoRevision = com.you.ai.ProfilePhotoStore.revision
-    val storedUri = remember(photoRevision, label, account?.label, account?.detectedName, photoKey) {
-        photoKey?.let { com.you.ai.ProfilePhotoStore.get(context, it) }
-            ?: com.you.ai.ProfilePhotoStore.get(context, label)
-            ?: account?.label?.let {
-                com.you.ai.ProfilePhotoStore.get(context, it)
-            }
-            ?: account?.detectedName?.let {
-                com.you.ai.ProfilePhotoStore.get(context, it)
-            }
+    // v0.1.73: resolver yang sama dengan panel bubble/app.
+    val uriString = remember(
+        photoRevision, label, account?.label, account?.detectedName,
+        photoKey, uriOverride, account?.avatarUri
+    ) {
+        com.you.ai.ProfilePhotoStore.resolveAvatarUri(
+            context = context,
+            label = label,
+            accountLabel = account?.label,
+            detectedName = account?.detectedName,
+            photoKey = photoKey,
+            fallback = uriOverride ?: account?.avatarUri
+        )
     }
-    val uriString = storedUri ?: uriOverride ?: account?.avatarUri
     // v1.9.207: decode drawable (termasuk GIF) di IO + sampling ke
     // ukuran tampil — factory/update AndroidView di bawah TIDAK lagi
     // decode apa pun di main thread.
@@ -199,9 +206,11 @@ fun AccountAvatar(
             .toInt().coerceIn(48, 512)
     }
     val avatarDrawable by produceState<Drawable?>(
-        initialValue = null, uriString, targetPx
+        initialValue = null, uriString, targetPx, photoRevision
     ) {
-        value = uriString?.let { decodeAvatarDrawable(context, it, targetPx) }
+        value = uriString?.let {
+            decodeAvatarDrawable(context, it, targetPx, photoRevision)
+        }
     }
     Box(
         modifier = modifier
@@ -229,7 +238,7 @@ fun AccountAvatar(
                     }
                 },
                 update = { view ->
-                    val key = uriString to targetPx
+                    val key = Triple(uriString, targetPx, photoRevision)
                     if (view.tag != key) {
                         (view.drawable as? AnimatedImageDrawable)?.stop()
                         view.tag = key

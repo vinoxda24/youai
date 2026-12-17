@@ -58,6 +58,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -689,6 +690,15 @@ fun NfdGroupChat(
     onSetMemberTitle: (MuseAccount, String) -> Unit = { _, _ -> },
     // v0.1.58 (Bos): baris chip anggota dibuang di UI bubble saja.
     showMemberChips: Boolean = true,
+    // v0.1.73 (Bos paket Kelola): tombol Kelola di-anchor di
+    // header DALAM panel bubble (null di app = tidak tampil,
+    // UI app tidak berubah).
+    onManageClick: (() -> Unit)? = null,
+    // v0.1.73 (Bos paket composer IME): panel bubble memakai
+    // imePadding + adjustResize (layout menyusut, composer
+    // tetap di dasar di atas keyboard), bukan translationY
+    // yang memotong isi panel kecil. App tetap cara lama.
+    imeTranslationEnabled: Boolean = true,
 ) {
     val p = NfdColors
     val buzzCtx = androidx.compose.ui.platform.LocalContext.current
@@ -703,6 +713,15 @@ fun NfdGroupChat(
     val lastReadAtOpen = remember(group.id) { context.getSharedPreferences("elixir_group_read", android.content.Context.MODE_PRIVATE).getLong("last_read_" + group.id, 0L) }
     LaunchedEffect(listState.firstVisibleItemIndex, group.id) { context.getSharedPreferences("elixir_scroll", android.content.Context.MODE_PRIVATE).edit().putInt(group.id, listState.firstVisibleItemIndex).apply() }
     var input by remember(group.id) { mutableStateOf(context.getSharedPreferences("elixir_drafts", android.content.Context.MODE_PRIVATE).getString(group.id, "") ?: "") }
+    // v0.1.73: tinggi composer tersimpan per grup — rotasi/
+    // minimize-reopen tidak mereset tinggi kolom yang lagi
+    // berisi teks multi-baris.
+    var savedComposerHeightDp by remember(group.id) {
+        mutableStateOf(
+            context.getSharedPreferences("elixir_composer", android.content.Context.MODE_PRIVATE)
+                .getFloat(group.id, 48f).coerceIn(48f, 120f)
+        )
+    }
     LaunchedEffect(input, group.id) { context.getSharedPreferences("elixir_drafts", android.content.Context.MODE_PRIVATE).edit().putString(group.id, input).apply() }
     // v0.1.6: topik Tanya Jawab (dulu di kartu daftar grup).
     var qaTopic by remember { mutableStateOf("") }
@@ -1065,6 +1084,25 @@ fun NfdGroupChat(
                 FlameGlyph(open = false)
             }
             Spacer(modifier = Modifier.weight(1f))
+            // v0.1.73: Kelola nempel header dalam panel.
+            if (onManageClick != null) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(p.glassSoft, RoundedCornerShape(999.dp))
+                        .clickable { onManageClick() }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Kelola",
+                        fontFamily = NeueEinstellung,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp, color = p.ink, maxLines = 1,
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+            }
             // v0.1.8: warna ikon cari + gerigi NGIKUT DYNAMIC — sama
             // seperti ikon dock: aktif = p.gold (aksen dinamis saat
             // Tema Warna Dinamis nyala, emas Kaca Elegan saat mati);
@@ -2116,7 +2154,24 @@ fun NfdGroupChat(
                 onValueChange = { input = it },
                 placeholder = "Tulis pesan ke ${group.name}…",
                 singleLine = false,
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp, max = 120.dp),
+                modifier = Modifier.weight(1f)
+                    .heightIn(
+                        min = (if (input.isBlank()) 48f
+                            else savedComposerHeightDp).dp,
+                        max = 120.dp
+                    )
+                    .onSizeChanged { size ->
+                        val heightDp = size.height / density.density
+                        if (heightDp in 48f..120f &&
+                            kotlin.math.abs(heightDp - savedComposerHeightDp) > 1f
+                        ) {
+                            savedComposerHeightDp = heightDp
+                            context.getSharedPreferences(
+                                "elixir_composer",
+                                android.content.Context.MODE_PRIVATE
+                            ).edit().putFloat(group.id, heightDp).apply()
+                        }
+                    },
             )
             Box(
                 modifier = Modifier
@@ -2150,7 +2205,10 @@ fun NfdGroupChat(
             modifier = Modifier
                 .weight(1f)
                 .clipToBounds()
-                .graphicsLayer { translationY = -imeBottomPx.toFloat() },
+                .graphicsLayer {
+                    translationY = if (imeTranslationEnabled)
+                        -imeBottomPx.toFloat() else 0f
+                },
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 GroupMessagesListSection()

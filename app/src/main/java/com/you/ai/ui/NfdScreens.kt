@@ -2967,11 +2967,20 @@ fun GroupCard(
                 com.you.ai.MemberIdentity.samePerson(it.label, group.name)
             }
     }
-    val dmPhotoUri = remember(groupPhotoRevision, group.name, dmAccount?.label) {
+    // v0.1.73: resolver sama dengan avatar panel/app
+    // (termasuk detectedName + avatarUri segar akun).
+    val dmPhotoUri = remember(
+        groupPhotoRevision, group.name, dmAccount?.label,
+        dmAccount?.detectedName, dmAccount?.avatarUri
+    ) {
         if (dmAccount == null) null
-        else ProfilePhotoStore.get(context, group.name)
-            ?: ProfilePhotoStore.get(context, dmAccount.label)
-            ?: dmAccount.avatarUri
+        else ProfilePhotoStore.resolveAvatarUri(
+            context = context,
+            label = group.name,
+            accountLabel = dmAccount.label,
+            detectedName = dmAccount.detectedName,
+            fallback = dmAccount.avatarUri
+        )
     }
     // v0.1.1: pesan terakhir + jamnya (pratinjau ala daftar grup
     // Muse Multi: "N anggota • HH:mm" + "Nama: isi").
