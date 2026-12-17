@@ -283,35 +283,6 @@ object MuseNotificationHelper {
      * notifikasi grup diperbarui dengan pesan sendiri (spinner
      * berhenti, bubble tetap tampil pola Messenger).
      */
-    /**
-     * v0.1.35 (Bos): sesudah seret handle resize, posting ulang
-     * notifikasi bubble grup yang sama supaya sistem menerapkan
-     * desiredHeight baru (jendela bubble tidak bisa di-resize
-     * langsung dari dalam activity).
-     */
-    fun refreshBubble(context: Context, groupId: String, groupName: String) {
-        val last = relayHistories[groupId]?.lastOrNull()
-        // v0.1.47 (Bos): posting ulang id sama saat bubble
-        // kebuka diabaikan HiOS, desiredHeight baru tidak
-        // diterapkan — resize kelihatan ngga jalan. Batalkan
-        // dulu, posting lagi autoExpand biar sistem bikin
-        // jendela bubble dengan tinggi baru.
-        runCatching {
-            NotificationManagerCompat.from(context)
-                .cancel(("relay_$groupId").hashCode())
-        }
-        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-        showGroupMessages(
-            context = context,
-            groupId = groupId,
-            groupName = groupName,
-            messages = listOf((last?.sender ?: "NFD") to (last?.text ?: "Bubble YouAi")),
-            showStopAction = false,
-            autoExpandBubble = true
-        )
-        }, 400L)
-    }
-
     fun showOwnBubbleReply(
         context: Context,
         groupId: String,
@@ -439,8 +410,7 @@ object MuseNotificationHelper {
                 if (lastSender != null) {
                     addPerson(senderPerson(context, lastSender, ringByLabel))
                 }
-                // v0.1.45 (Bos): floating dihapus — satu panel
-                // bubble saja, resize di panelnya.
+                // v0.1.48 (Bos): satu panel bubble saja.
                 BubbleChat.bubbleMetadata(
                     context, groupId, groupName, autoExpandBubble
                 )?.let { bubble ->
