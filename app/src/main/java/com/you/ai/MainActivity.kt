@@ -803,6 +803,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         GroupChatNavigation.appInForeground = true
         BridgePollingService.startIfNeeded(this)
+        AutoApproveKeepAliveService.sync(this)
         // v1.9.82: segarkan status izin (mis. kembali dari layar sistem baterai).
         permissionRefreshTick++
         val currentId = activeAccountId

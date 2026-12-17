@@ -1064,6 +1064,9 @@ private fun PengaturanPage(
     var serverBusy by remember { mutableStateOf(false) }
     var showServerPanel by remember { mutableStateOf(false) }
     var showProxyPanel by remember { mutableStateOf(false) }
+    var autoApproveLevel by remember {
+        mutableStateOf(com.you.ai.AutoApproveStore.level(context))
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1123,6 +1126,43 @@ private fun PengaturanPage(
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 WideButton(text = "Buka Server Muse Talk", primary = false, onClick = { showServerPanel = true })
+            }
+        }
+        // --- Auto Approve L2/L3 (Bos v0.1.32) ---
+        GlassCard(shape = RoundedCornerShape(ElixirSpec.CardRadius)) {
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp)) {
+                Text(
+                    text = "Auto Approve",
+                    fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.2.sp, color = p.ink,
+                )
+                SettingRadioRow(
+                    label = "L2 · Semua akun warm saat app dibuka (sekarang)",
+                    selected = autoApproveLevel == 2,
+                    onClick = {
+                        autoApproveLevel = 2
+                        com.you.ai.AutoApproveStore.setLevel(context, 2)
+                        com.you.ai.AutoApproveKeepAliveService.sync(context)
+                    },
+                )
+                SettingRadioRow(
+                    label = "L3 · Full background keep-alive",
+                    selected = autoApproveLevel == 3,
+                    onClick = {
+                        autoApproveLevel = 3
+                        com.you.ai.AutoApproveStore.setLevel(context, 3)
+                        com.you.ai.AutoApproveKeepAliveService.sync(context)
+                        Toast.makeText(
+                            context,
+                            "L3 nyala: WebView dijaga hidup di background, baterai lebih boros",
+                            Toast.LENGTH_LONG,
+                        ).show()
+                    },
+                )
+                Text(
+                    text = "L3 menjaga WebView + scan Auto Approve tetap jalan saat app di background/layar mati (notifikasi tetap tampil). Saklar on/off tetap di halaman Agen.",
+                    fontFamily = NeueEinstellung, fontSize = 12.16.sp, color = p.inkSoft,
+                )
             }
         }
         // --- Proxy per Akun (Bos v0.1.32) ---
@@ -1672,6 +1712,7 @@ private fun AgenPage(
                     onCheckedChange = {
                         autoApprove = it
                         com.you.ai.AutoApproveStore.setEnabled(context, it)
+                        com.you.ai.AutoApproveKeepAliveService.sync(context)
                     },
                 )
             }

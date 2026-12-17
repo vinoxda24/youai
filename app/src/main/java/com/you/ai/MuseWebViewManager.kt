@@ -56,6 +56,28 @@ object AutoApproveStore {
             }
         }.getOrDefault(true)
 
+    /** v0.1.32 (Bos): level Auto Approve. 2 = perilaku lama
+     *  (semua akun warm saat app foreground, default),
+     *  3 = full background keep-alive (foreground service). */
+    fun level(context: Context): Int =
+        runCatching {
+            context.applicationContext
+                .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getInt("level", 2)
+        }.getOrDefault(2)
+
+    fun isLevel3(context: Context): Boolean = level(context) >= 3
+
+    fun setLevel(context: Context, level: Int) {
+        runCatching {
+            context.applicationContext
+                .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putInt("level", if (level >= 3) 3 else 2)
+                .apply()
+        }
+    }
+
     fun setEnabled(context: Context, enabled: Boolean) {
         runCatching {
             context.applicationContext
@@ -84,6 +106,28 @@ object WebViewPowerStore {
                 .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getBoolean(KEY, true)
         }.getOrDefault(true)
+
+    /** v0.1.32 (Bos): level Auto Approve. 2 = perilaku lama
+     *  (semua akun warm saat app foreground, default),
+     *  3 = full background keep-alive (foreground service). */
+    fun level(context: Context): Int =
+        runCatching {
+            context.applicationContext
+                .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getInt("level", 2)
+        }.getOrDefault(2)
+
+    fun isLevel3(context: Context): Boolean = level(context) >= 3
+
+    fun setLevel(context: Context, level: Int) {
+        runCatching {
+            context.applicationContext
+                .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putInt("level", if (level >= 3) 3 else 2)
+                .apply()
+        }
+    }
 
     fun setEnabled(context: Context, enabled: Boolean) {
         runCatching {
@@ -137,6 +181,20 @@ class MuseWebViewManager {
             }
         }
         autoApproveHandler.postDelayed(tick, 2000)
+    }
+
+    /** v0.1.32 L3: dipanggil foreground service tiap 2 detik —
+     *  timer JS + WebView semua akun warm tetap hidup dan scan
+     *  Auto Approve jalan walau app di background/layar mati. */
+    fun keepAliveTick() {
+        startAutoApproveLoop()
+        cachedWebViews.values.toList().forEach { wv ->
+            runCatching {
+                wv.resumeTimers()
+                wv.onResume()
+                wv.evaluateJavascript(AUTO_APPROVE_JS, null)
+            }
+        }
     }
 
     fun setAccountEventCallbacks(
