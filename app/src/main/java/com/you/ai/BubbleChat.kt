@@ -75,7 +75,7 @@ object BubbleChat {
 
     // v0.1.35 (Bos): id baru biar shortcut lama berikon kotak
     // tidak nyangkut di sistem.
-    fun shortcutId(groupId: String): String = "youai_group_v5_$groupId"
+    fun shortcutId(groupId: String): String = "youai_group_v6_$groupId"
 
     /**
      * v0.1.38 (Bos): rincian sumber chat buat header bubble —
@@ -182,7 +182,7 @@ object BubbleChat {
             // v0.1.35: buang shortcut id lama (ikon kotak).
             runCatching {
                 ShortcutManagerCompat.removeDynamicShortcuts(
-                    context, listOf("youai_group_$groupId", "youai_group_v2_$groupId", "youai_group_v3_$groupId", "youai_group_v4_$groupId")
+                    context, listOf("youai_group_$groupId", "youai_group_v2_$groupId", "youai_group_v3_$groupId", "youai_group_v4_$groupId", "youai_group_v5_$groupId")
                 )
             }
             val shortcut = ShortcutInfoCompat.Builder(context, shortcutId(groupId))
