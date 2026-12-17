@@ -1069,6 +1069,9 @@ private fun PengaturanPage(
     var autoApproveLevel by remember {
         mutableStateOf(com.you.ai.AutoApproveStore.level(context))
     }
+    var bubbleSize by remember {
+        mutableStateOf(com.you.ai.BubbleChat.bubbleSize(context))
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1200,18 +1203,41 @@ private fun PengaturanPage(
                     text = com.you.ai.MuseNotificationHelper.bubbleStatus(context),
                     fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft,
                 )
-                // v0.1.52 (Bos): tombol izin di Pengaturan dihapus —
-                // izin bubble/baterai/autostart keluar pas pertama
-                // kali instal/buka saja. Tes Bubble tetap.
+                // v0.1.34 (Bos): ukuran jendela bubble Kecil/Sedang/Besar.
                 Text(
-                    text = "Ukuran panel: seret tepi atas/bawah panel chat",
-                    fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft,
-                    modifier = Modifier.padding(top = 6.dp),
+                    text = "Ukuran awal bubble (resize seret pojok bebas, tidak kekunci ini)",
+                    fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.5.sp, color = p.ink,
+                    modifier = Modifier.padding(top = 10.dp),
+                )
+                SettingRadioRow(
+                    label = "Kecil",
+                    selected = bubbleSize == "kecil",
+                    onClick = {
+                        bubbleSize = "kecil"
+                        com.you.ai.BubbleChat.setBubbleSize(context, "kecil")
+                    },
+                )
+                SettingRadioRow(
+                    label = "Sedang",
+                    selected = bubbleSize == "sedang",
+                    onClick = {
+                        bubbleSize = "sedang"
+                        com.you.ai.BubbleChat.setBubbleSize(context, "sedang")
+                    },
+                )
+                SettingRadioRow(
+                    label = "Besar",
+                    selected = bubbleSize == "besar",
+                    onClick = {
+                        bubbleSize = "besar"
+                        com.you.ai.BubbleChat.setBubbleSize(context, "besar")
+                    },
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 WideButton(text = "Tes Bubble", primary = false, withBg = true, onClick = {
                     com.you.ai.MuseNotificationHelper.showTestBubble(context)
-                    // v0.1.54 (Bos): toast Tes bubble dikirim dibuang.
+                    Toast.makeText(context, "Tes bubble dikirim, keluar app buat lihat", Toast.LENGTH_LONG).show()
                 })
             }
         }
@@ -1625,10 +1651,9 @@ private fun GridGlyph(cols: Int, tint: Color) {
     }
 }
 
-/** Dock setting grid 1/2/3 (pil kaca ikon saja).
- *  v0.1.54 (Bos): grup bubble tambah mode 4x4. */
+/** Dock setting grid 1/2/3 (pil kaca ikon saja). */
 @Composable
-fun GridDock(gridCols: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier, cellWidth: androidx.compose.ui.unit.Dp = 36.dp, options: List<Int> = listOf(1, 2, 3)) {
+private fun GridDock(gridCols: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier, cellWidth: androidx.compose.ui.unit.Dp = 36.dp) {
     val p = NfdColors
     Row(
         modifier = modifier
@@ -1643,7 +1668,7 @@ fun GridDock(gridCols: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        options.forEach { cols ->
+        listOf(1, 2, 3).forEach { cols ->
             val on = cols == gridCols
             Box(
                 modifier = Modifier
@@ -2886,10 +2911,8 @@ private fun UnreadBadge(count: Int) {
     }
 }
 
-// v0.1.53 (Bos): kartu daftar dipakai juga di panel bubble,
-// daftar chat bubble sama persis daftar chat di app.
 @Composable
-fun GroupCard(
+private fun GroupCard(
     modifier: Modifier = Modifier,
     group: LocalGroup,
     lastMessage: LocalGroupMessage?,
@@ -2901,9 +2924,6 @@ fun GroupCard(
     onLongPress: () -> Unit = {},
     onOpenMenu: () -> Unit = {},
     gridCols: Int = 1,
-    // v0.1.54 (Bos): kartu grup di panel bubble mode grid
-    // 2x2/3x3/4x4 cuma PP sama nama saja.
-    bubbleGrid: Boolean = false,
 ) {
     val buzzCtx = androidx.compose.ui.platform.LocalContext.current
     // v0.1.6: KARTU GRUP DIRAPIHKAN ala Muse Multi (screenshot
@@ -2983,7 +3003,7 @@ fun GroupCard(
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             if (groupPhotoUri != null) {
-                AccountAvatar(account = null, label = group.name, size = if (gridCols >= 4) 36.dp else if (gridCols >= 3) 42.dp else 48.dp,
+                AccountAvatar(account = null, label = group.name, size = if (gridCols >= 3) 42.dp else 48.dp,
                     ringColor = p.gold2, photoKey = "grup-${group.id}",
                     showRing = false)
             } else if (group.privateAccountId != null || dmPhotoUri != null) {
@@ -2993,49 +3013,45 @@ fun GroupCard(
                 // v0.1.29: grup DM satu anggota sama.
                 val first = dmAccount ?: members.firstOrNull()
                 AccountAvatar(account = first, label = group.name,
-                    size = if (gridCols >= 4) 36.dp else if (gridCols >= 3) 42.dp else 48.dp,
+                    size = if (gridCols >= 3) 42.dp else 48.dp,
                     ringColor = p.gold2, showRing = false)
             } else {
-                DefaultGroupLogo(size = if (gridCols >= 4) 36.dp else if (gridCols >= 3) 42.dp else 48.dp)
+                DefaultGroupLogo(size = if (gridCols >= 3) 42.dp else 48.dp)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                if (group.pinned && !bubbleGrid) Icon(painterResource(R.drawable.ic_dz_thumbtack), contentDescription = "Disematkan", tint = p.gold,
+                if (group.pinned) Icon(painterResource(R.drawable.ic_dz_thumbtack), contentDescription = "Disematkan", tint = p.gold,
                     modifier = Modifier.size(12.dp).padding(end = 2.dp))
                 Text(text = group.name, fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
-                    fontSize = if (gridCols >= 4) 12.sp else if (gridCols >= 3) 13.sp else 14.5.sp, color = p.ink,
+                    fontSize = if (gridCols >= 3) 13.sp else 14.5.sp, color = p.ink,
                     maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             }
-            // Bubble grid: anggota/preview/Supabase aktif/
-            // jam/badge dihapus, cuma PP + nama.
-            if (!bubbleGrid) {
-                Text(text = "$memberCount anggota", fontFamily = NeueEinstellung,
-                    fontSize = 11.sp, color = p.inkSoft, maxLines = 1, softWrap = false,
-                    overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-                Text(text = lastMessage?.let { "$antrePrefix${it.senderLabel}: ${BridgeQuote.displayText(it.text)}" } ?: "Belum ada pesan",
-                    fontFamily = NeueEinstellung, fontSize = 11.5.sp, color = p.ink,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-                if (gridCols < 3) {
-                    Box(modifier = Modifier.clip(RoundedCornerShape(999.dp))
-                        .nfdGlass(RoundedCornerShape(999.dp), p.glassSoft)
-                        .padding(horizontal = 9.dp, vertical = 3.dp)) {
-                        Text(text = when {
-                                relayRunning -> "Rotasi jalan"
-                                autoRunning -> "Otomatis jalan"
-                                group.transportMode == "cloudflare" -> "Cloudflare aktif"
-                                group.transportMode == "supabase" -> "Supabase aktif"
-                                group.qaMode -> "Tanya Jawab"
-                                group.relayEnabled -> "Rotasi siap"
-                                else -> "Grup lokal"
-                            }, fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
-                            fontSize = 10.5.sp, color = p.ok, maxLines = 1, softWrap = false)
-                    }
+            Text(text = "$memberCount anggota", fontFamily = NeueEinstellung,
+                fontSize = 11.sp, color = p.inkSoft, maxLines = 1, softWrap = false,
+                overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            Text(text = lastMessage?.let { "$antrePrefix${it.senderLabel}: ${BridgeQuote.displayText(it.text)}" } ?: "Belum ada pesan",
+                fontFamily = NeueEinstellung, fontSize = 11.5.sp, color = p.ink,
+                maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            if (gridCols < 3) {
+                Box(modifier = Modifier.clip(RoundedCornerShape(999.dp))
+                    .nfdGlass(RoundedCornerShape(999.dp), p.glassSoft)
+                    .padding(horizontal = 9.dp, vertical = 3.dp)) {
+                    Text(text = when {
+                            relayRunning -> "Rotasi jalan"
+                            autoRunning -> "Otomatis jalan"
+                            group.transportMode == "cloudflare" -> "Cloudflare aktif"
+                            group.transportMode == "supabase" -> "Supabase aktif"
+                            group.qaMode -> "Tanya Jawab"
+                            group.relayEnabled -> "Rotasi siap"
+                            else -> "Grup lokal"
+                        }, fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
+                        fontSize = 10.5.sp, color = p.ok, maxLines = 1, softWrap = false)
                 }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (lastTime.isNotEmpty()) Text(text = lastTime, fontFamily = NeueEinstellung,
-                        fontWeight = FontWeight.SemiBold, fontSize = 11.sp,
-                        color = p.inkSoft.copy(alpha = 0.75f), maxLines = 1, softWrap = false)
-                    if (unreadCount > 0) UnreadBadge(unreadCount)
-                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (lastTime.isNotEmpty()) Text(text = lastTime, fontFamily = NeueEinstellung,
+                    fontWeight = FontWeight.SemiBold, fontSize = 11.sp,
+                    color = p.inkSoft.copy(alpha = 0.75f), maxLines = 1, softWrap = false)
+                if (unreadCount > 0) UnreadBadge(unreadCount)
             }
         }
       } else {
@@ -3205,7 +3221,7 @@ private fun MemberAvatarStack(members: List<MuseAccount>, compact: Boolean = fal
  *  count null = pil tanpa lencana jumlah (Broadcast v0.4.13),
  *  gaya/ukuran sama persis dengan pil filter. */
 @Composable
-fun GroupFilterPill(
+private fun GroupFilterPill(
     label: String,
     count: Int?,
     on: Boolean,

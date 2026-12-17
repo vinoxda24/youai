@@ -26,11 +26,9 @@ object BatteryOpt {
     }
 
     /**
-     * v0.1.50 (Bos): buka pengaturan autostart OEM (TECNO/HiOS:
-     * Phone Master Auto-start management) — tanpa ini bubble
-     * tidak muncul kalau app belum dibuka/dibunuh sistem.
-     * Komponen OEM tidak resmi, dicek resolve dulu, gagal ->
-     * halaman info app.
+     * v0.1.55 (Bos): buka pengaturan autostart OEM (TECNO/HiOS:
+     * Phone Master Auto-start management), cuma dari layar izin
+     * pertama instal/buka. Gagal -> halaman info app.
      */
     fun openAutostartSettings(activity: Activity) {
         val candidates = listOf(

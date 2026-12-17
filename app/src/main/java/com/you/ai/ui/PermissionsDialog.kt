@@ -39,6 +39,9 @@ fun PermissionsOnboardingDialog(
     onRequestCamera: () -> Unit,
     mediaGranted: Boolean,
     onRequestMedia: () -> Unit,
+    bubbleGranted: Boolean,
+    onRequestBubble: () -> Unit,
+    onRequestAutostart: () -> Unit,
     onContinue: () -> Unit,
 ) {
     val p = NfdColors
@@ -66,6 +69,18 @@ fun PermissionsOnboardingDialog(
                     desc = "Berjalan di latar belakang saat rotasi.",
                     granted = batteryExempt,
                     onRequest = onRequestBattery,
+                )
+                PermissionRow(
+                    label = "Bubble",
+                    desc = "Panel chat melayang di atas app lain.",
+                    granted = bubbleGranted,
+                    onRequest = onRequestBubble,
+                )
+                PermissionRow(
+                    label = "Autostart",
+                    desc = "Jalan sendiri sesudah HP restart / app dibunuh sistem.",
+                    granted = false,
+                    onRequest = onRequestAutostart,
                 )
                 PermissionRow(
                     label = "Kamera",

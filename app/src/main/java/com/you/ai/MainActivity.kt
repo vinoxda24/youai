@@ -552,7 +552,6 @@ class MainActivity : ComponentActivity() {
             AutoRelayService.processQueue(this)
         }
         showPermissionsOnboarding = !isPermissionsOnboarded()
-        maybeRequestBubblePermissionFirstLaunch()
 
         if (!webViewManager.isMultiProfileSupported) {
             Toast.makeText(
@@ -794,6 +793,9 @@ class MainActivity : ComponentActivity() {
                             onRequestCamera = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
                             mediaGranted = isMediaGranted(),
                             onRequestMedia = { mediaPermissionLauncher.launch(mediaPermissions()) },
+                            bubbleGranted = isBubbleGranted(),
+                            onRequestBubble = { openBubbleSettings() },
+                            onRequestAutostart = { BatteryOpt.openAutostartSettings(this@MainActivity) },
                             onContinue = {
                                 markPermissionsOnboarded()
                                 showPermissionsOnboarding = false
@@ -1382,21 +1384,16 @@ class MainActivity : ComponentActivity() {
             } else clean
             clearStaleRelayState()
             val trigger = quotePrefix + triggerText
-            // v0.1.51 (Bos: DM/grup langsung terkirim, antre tidak
-            // macet): grup relay pun diantre persisten bila lari lain
-            // jalan — dulu startRelay menolak diam-diam dan pesan
-            // grup hilang. Antre segrup digabung service jadi satu
-            // kiriman (dequeueMergedNext).
-            if (relayRunningGroupId != null || autoRunningGroupId != null ||
-                RelayRunStore.load(this) != null ||
-                RelayRunStore.loadQueue(this).isNotEmpty()
+            if (group.privateAccountId != null &&
+                (relayRunningGroupId != null || autoRunningGroupId != null ||
+                    RelayRunStore.load(this) != null ||
+                    RelayRunStore.loadQueue(this).isNotEmpty())
             ) {
                 // v0.4.18: antre PERSISTEN (bukan RAM Activity) — service
                 // melanjutkan berurutan sampai habis walau Activity mati.
                 val queued = RelayRunStore.enqueue(
                     this,
-                    allowDuplicate = true,
-                    run = RelayRun(
+                    RelayRun(
                         groupId = group.id,
                         groupName = group.name,
                         mode = RelayRun.MODE_RELAY,
@@ -1417,14 +1414,9 @@ class MainActivity : ComponentActivity() {
                 )
                 RelayLog.add(
                     "ROTASI",
-                    if (queued) "chat \"${group.name}\": pesan diantre persisten"
-                    else "chat \"${group.name}\": pesan sama sudah terantre — tidak didobel"
+                    if (queued) "chat pribadi \"${group.name}\": pesan diantre persisten"
+                    else "chat pribadi \"${group.name}\": pesan sama sudah terantre — tidak didobel"
                 )
-                // Status jelas: Bos lihat berapa pesan menunggu.
-                val waiting = RelayRunStore.loadQueue(this).size
-                if (waiting > 0) {
-                    relayStatusText = "Antre $waiting pesan — dikirim berurutan…"
-                }
                 AutoRelayService.processQueue(this)
             } else {
                 startRelay(group, trigger, attachments.map { it.uri })
@@ -2364,6 +2356,31 @@ class MainActivity : ComponentActivity() {
         ) == PackageManager.PERMISSION_GRANTED
     }
 
+    private fun isBubbleGranted(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
+            ?: return false
+        return runCatching { manager.areBubblesAllowed() }.getOrDefault(false)
+    }
+
+    private fun openBubbleSettings() {
+        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_BUBBLE_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+        } else {
+            Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+        }
+        runCatching { startActivity(intent) }.onFailure {
+            runCatching {
+                startActivity(
+                    Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+                )
+            }
+        }
+    }
+
     private fun isCameraGranted(): Boolean =
         ContextCompat.checkSelfPermission(
             this, Manifest.permission.CAMERA
@@ -2387,11 +2404,11 @@ class MainActivity : ComponentActivity() {
 
     private fun isPermissionsOnboarded(): Boolean =
         getSharedPreferences("nfd_prefs", Context.MODE_PRIVATE)
-            .getBoolean("permissions_onboarded", false)
+            .getBoolean("permissions_onboarded_v55", false)
 
     private fun markPermissionsOnboarded() {
         getSharedPreferences("nfd_prefs", Context.MODE_PRIVATE)
-            .edit().putBoolean("permissions_onboarded", true).apply()
+            .edit().putBoolean("permissions_onboarded_v55", true).apply()
     }
 
     /** Pemanasan sesi saat aplikasi dibuka (v1.6.7, v1.6.9).
@@ -2413,9 +2430,6 @@ class MainActivity : ComponentActivity() {
     private fun startOutboxRetry() {
         if (outboxRetryJob?.isActive == true) return
         outboxRetryJob = lifecycleScope.launch {
-            // v0.1.51: retry cepat dulu (4 dtk), mundur bertahap
-            // maks 20 dtk — dulu langsung 20 dtk tiap gagal.
-            var backoffMs = 4_000L
             while (true) {
                 val entry = OutboxStore.peek(this@MainActivity) ?: break
                 if (groups.isEmpty()) {
@@ -2445,10 +2459,8 @@ class MainActivity : ComponentActivity() {
                 if (ok) {
                     OutboxStore.remove(this@MainActivity, entry.id)
                     RelayLog.add("OUTBOX", "pesan antre terkirim ke \"${group.name}\"")
-                    backoffMs = 4_000L
                 } else {
-                    delay(backoffMs)
-                    backoffMs = (backoffMs * 2).coerceAtMost(20_000L)
+                    delay(20_000L)
                 }
             }
         }
@@ -3149,89 +3161,6 @@ class MainActivity : ComponentActivity() {
         val targetAccountId = intent?.getStringExtra(MuseNotificationHelper.EXTRA_ACCOUNT_ID) ?: return
         val target = accounts.firstOrNull { it.id == targetAccountId } ?: return
         openAccount(target)
-    }
-
-    /**
-     * v0.1.50 (Bos): izin bubble diminta saat pertama kali buka
-     * app sesudah instal — sekali saja, sesudah itu tombol Izin
-     * Bubble di Pengaturan. Bubble tidak punya izin runtime,
-     * jalannya lewat pengaturan bubble sistem.
-     */
-    private fun maybeRequestBubblePermissionFirstLaunch() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
-        val prefs = getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
-        if (prefs.getBoolean("bubble_permission_asked", false)) {
-            maybeRequestBatteryAutostartFirstLaunch()
-            return
-        }
-        prefs.edit().putBoolean("bubble_permission_asked", true).apply()
-        val manager = getSystemService(Context.NOTIFICATION_SERVICE)
-            as? android.app.NotificationManager
-        if (manager?.areBubblesAllowed() == true) {
-            maybeRequestBatteryAutostartFirstLaunch()
-            return
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Izinkan Bubble Chat")
-            .setMessage("Biar chat grup muncul sebagai bubble melayang kayak Messenger, izinkan bubble buat YouAi di pengaturan sistem.")
-            .setPositiveButton("Izinkan") { _, _ ->
-                runCatching {
-                    startActivity(
-                        Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_BUBBLE_SETTINGS)
-                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
-                    )
-                }.onFailure {
-                    runCatching {
-                        startActivity(
-                            Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
-                        )
-                    }
-                }
-                maybeRequestBatteryAutostartFirstLaunch()
-            }
-            .setNegativeButton("Nanti") { _, _ ->
-                maybeRequestBatteryAutostartFirstLaunch()
-            }
-            .setOnCancelListener { maybeRequestBatteryAutostartFirstLaunch() }
-            .show()
-    }
-
-    /**
-     * v0.1.50 (Bos): bubble tidak muncul kalau app tidak dibuka
-     * karena dibunuh baterai/autostart TECNO — minta izin
-     * baterai unrestricted + autostart saat pertama buka, sekali
-     * saja berurutan sesudah izin bubble.
-     */
-    private fun maybeRequestBatteryAutostartFirstLaunch() {
-        val prefs = getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
-        if (prefs.getBoolean("battery_autostart_asked", false)) return
-        prefs.edit().putBoolean("battery_autostart_asked", true).apply()
-        runCatching {
-            AlertDialog.Builder(this)
-                .setTitle("Baterai Tanpa Batas")
-                .setMessage("Biar bubble chat tetap muncul walau app tidak dibuka, izinkan YouAi mengabaikan optimasi baterai (unrestricted).")
-                .setPositiveButton("Izinkan") { _, _ ->
-                    BatteryOpt.requestExemption(this)
-                    showAutostartDialog()
-                }
-                .setNegativeButton("Nanti") { _, _ -> showAutostartDialog() }
-                .setOnCancelListener { showAutostartDialog() }
-                .show()
-        }
-    }
-
-    private fun showAutostartDialog() {
-        runCatching {
-            AlertDialog.Builder(this)
-                .setTitle("Izinkan Autostart")
-                .setMessage("Nyalakan autostart YouAi di Phone Master (Auto-start management) biar app bisa jalan sendiri dan bubble muncul tanpa membuka app dulu.")
-                .setPositiveButton("Buka Autostart") { _, _ ->
-                    BatteryOpt.openAutostartSettings(this)
-                }
-                .setNegativeButton("Nanti", null)
-                .show()
-        }
     }
 
     private fun requestNotificationPermissionIfNeeded() {

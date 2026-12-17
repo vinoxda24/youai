@@ -130,9 +130,9 @@ class AutoRelayService : Service() {
                 // bila service sedang diam. Lari tersimpan yang tidak ada
                 // service-nya dulu memblokir semua kiriman selamanya.
                 if (loopJob?.isActive != true) {
-                    val saved = freshSavedRun()
+                    val saved = RelayRunStore.load(this)
                     val next = saved?.copy(resumed = true)
-                        ?: RelayRunStore.dequeueMergedNext(this)
+                        ?: RelayRunStore.dequeueNext(this)
                     if (next != null) {
                         RelayLog.add("ROTASI", "lanjutkan ${if (saved != null) "lari tersimpan" else "antrean"} grup \"${next.groupName}\"")
                         startForegroundForRun(next)
@@ -156,9 +156,9 @@ class AutoRelayService : Service() {
             // Restart sistem setelah proses mati (START_STICKY): lanjutkan
             // lari tersimpan, atau berhenti bila tidak ada lari aktif.
             null -> {
-                val saved = freshSavedRun()
+                val saved = RelayRunStore.load(this)
                 val next = saved?.copy(resumed = true)
-                    ?: RelayRunStore.dequeueMergedNext(this)
+                    ?: RelayRunStore.dequeueNext(this)
                 if (next != null) {
                     RelayLog.add("ROTASI", "service restart — lanjutkan ${if (saved != null) "lari" else "antrean"} grup \"${next.groupName}\" dari putaran ${next.currentRound}")
                     startForegroundForRun(next)
@@ -348,37 +348,7 @@ class AutoRelayService : Service() {
         // yang bisa mati/terlewat. loopJob lari ini sedang mengakhiri
         // dirinya, jadi kosongkan dulu supaya startRun tidak menolak.
         loopJob = null
-        // v0.1.51: gagal cepat (composer hilang / pesan tidak
-        // terkirim) dicoba ulang otomatis maks 2x, ditaruh di
-        // BELAKANG antrean supaya pesan lain jalan dulu. Timeout
-        // tunggu balasan / akun offline / dihentikan Bos tidak
-        // diulang (mengulang = antre macet lagi 2,5 menit).
-        if (!stopRequested && run != null && outcome is RelayOutcome.Failed &&
-            run.retries < 2 && !run.isAuto &&
-            !outcome.reason.contains("tidak jawab") &&
-            !outcome.reason.contains("tidak konek") &&
-            !outcome.reason.contains("dihentikan")
-        ) {
-            RelayRunStore.enqueue(
-                this,
-                run.copy(
-                    retries = run.retries + 1,
-                    currentRound = 1,
-                    memberIndex = 0,
-                    transcript = emptyList(),
-                    seenCount = emptyMap(),
-                    turnsUsed = 0,
-                    startMessageSent = false,
-                    startedAt = System.currentTimeMillis()
-                ),
-                allowDuplicate = true
-            )
-            RelayLog.add(
-                "ROTASI",
-                "lari \"${run.groupName}\" gagal (${outcome.reason}) — retry otomatis ${run.retries + 1}/2 di belakang antrean"
-            )
-        }
-        val next = if (stopRequested) null else RelayRunStore.dequeueMergedNext(this)
+        val next = if (stopRequested) null else RelayRunStore.dequeueNext(this)
         if (next != null) {
             RelayLog.add("ROTASI", "lanjut antrean grup \"${next.groupName}\" (${RelayRunStore.loadQueue(this).size} tersisa)")
             startForegroundForRun(next)
@@ -387,24 +357,6 @@ class AutoRelayService : Service() {
         }
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         stopSelf()
-    }
-
-    /** v0.1.51: lari relay tersimpan yang sudah basi (>10 menit,
-     *  proses mati di tengah tunggu balasan) dibuang, bukan
-     *  dilanjutkan mengulang prompt lama dan memblokir antrean
-     *  baru. Mode Otomatis tidak dibuang (lari panjang sah). */
-    private fun freshSavedRun(): RelayRun? {
-        val saved = RelayRunStore.load(this) ?: return null
-        val ageMs = System.currentTimeMillis() - saved.startedAt
-        if (!saved.isAuto && saved.startedAt > 0L && ageMs > 10 * 60_000L) {
-            RelayLog.add(
-                "ROTASI",
-                "lari tersimpan \"${saved.groupName}\" basi (${ageMs / 60_000} menit) — dibuang, antrean baru jalan"
-            )
-            RelayRunStore.clear(this)
-            return null
-        }
-        return saved
     }
 
     private fun runFromIntent(intent: Intent): RelayRun? {
