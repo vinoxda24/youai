@@ -1205,7 +1205,7 @@ private fun PengaturanPage(
                 )
                 // v0.1.34 (Bos): ukuran jendela bubble Kecil/Sedang/Besar.
                 Text(
-                    text = "Ukuran awal bubble (resize seret tepi atas/bawah panel)",
+                    text = "Ukuran awal bubble (resize seret semua tepi panel atas/bawah/kiri/kanan)",
                     fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
                     fontSize = 13.5.sp, color = p.ink,
                     modifier = Modifier.padding(top = 10.dp),
