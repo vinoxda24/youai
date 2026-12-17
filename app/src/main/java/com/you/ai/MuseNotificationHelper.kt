@@ -415,9 +415,16 @@ object MuseNotificationHelper {
         }
     }
 
-    /** v0.1.33 (Bos): tes bubble tanpa nunggu pesan grup. */
+    /**
+     * v0.1.33 (Bos): tes bubble tanpa nunggu pesan grup.
+     * v0.1.34 (Bos): default bubble = chat terakhir yang dibuka
+     * Bos; belum ada -> grup pertama.
+     */
     fun showTestBubble(context: Context) {
-        val group = runCatching { GroupRepository(context).loadGroups().firstOrNull() }.getOrNull()
+        val groups = runCatching { GroupRepository(context).loadGroups() }
+            .getOrDefault(emptyList())
+        val lastId = GroupChatNavigation.lastOpenedGroupId(context)
+        val group = groups.firstOrNull { it.id == lastId } ?: groups.firstOrNull()
         showGroupMessages(
             context = context,
             groupId = group?.id ?: "tes-bubble",

@@ -60,20 +60,16 @@ class BridgePollingService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // v1.9.166: notifikasi foreground service SELALU tampil di
-        // shade/lock screen HP Bos (bagian Senyap) walau channel
-        // IMPORTANCE_MIN + VISIBILITY_SECRET (v1.9.164/165). Jadi
-        // penuhi kewajiban startForeground lalu LANGSUNG lepas
-        // notifikasinya; service + polling 12 detik tetap jalan
-        // sebagai started service START_STICKY tanpa notifikasi
-        // menunggu. Notifikasi pesan grup asli channel terpisah.
+        // v0.1.34 (Bos): foreground TIDAK dilepas lagi. Cara lama
+        // (v1.9.166: startForeground lalu langsung stopForeground)
+        // membuat proses jadi cached biasa — di TECNO proses
+        // dibekukan/dibunuh saat app background, WebSocket +
+        // polling mati, pesan grup asli tidak pernah jadi bubble
+        // (Tes Bubble jalan karena app sedang foreground).
+        // Notifikasi FGS tetap senyap: channel IMPORTANCE_MIN +
+        // VISIBILITY_SECRET + FOREGROUND_SERVICE_DEFERRED.
         runCatching { ensureChannel() }
         runCatching { startForeground(NOTIF_ID, buildNotification()) }
-        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
-        runCatching {
-            (getSystemService(NOTIFICATION_SERVICE) as? NotificationManager)
-                ?.cancel(NOTIF_ID)
-        }
         if (pollingJob?.isActive != true) {
             pollingJob = serviceScope.launch {
                 while (isActive) {
@@ -103,6 +99,26 @@ class BridgePollingService : Service() {
             }
         }
         return START_STICKY
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // v0.1.34 (Bos): app digeser dari recents -> jadwalkan
+        // service hidup lagi, bubble grup tetap jalan.
+        runCatching {
+            val restart = Intent(applicationContext, BridgePollingService::class.java)
+            val pending = PendingIntent.getService(
+                applicationContext, 9103, restart,
+                PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val alarm = getSystemService(Context.ALARM_SERVICE)
+                as? android.app.AlarmManager
+            alarm?.set(
+                android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                SystemClock.elapsedRealtime() + 5_000L,
+                pending
+            )
+        }
+        super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {
@@ -573,6 +589,7 @@ class BridgePollingService : Service() {
         }
         try {
             // Heartbeat tiap 25 detik selama tersambung.
+            var heartbeatTick = 0
             while (!disconnected.isCompleted) {
                 val reason = kotlinx.coroutines.withTimeoutOrNull(25_000L) {
                     disconnected.await()
@@ -586,6 +603,27 @@ class BridgePollingService : Service() {
                 if (!heartbeatOk) {
                     RelayLog.add("REALTIME", "heartbeat $backend gagal, reconnect")
                     break
+                }
+                // v0.1.34 (Bos): catch-up REST berkala (~50 detik)
+                // walau socket kelihatan hidup — socket bisa mati
+                // diam-diam (proses dibekukan TECNO) dan heartbeat
+                // lokal tetap "berhasil", pesan grup hilang tanpa
+                // notifikasi. Dedupe id lokal menjaga tidak dobel.
+                heartbeatTick++
+                if (heartbeatTick % 2 == 0) {
+                    val groupsNow = groupRepository.loadGroups()
+                        .filter {
+                            it.transportMode == backend &&
+                                it.privateAccountId == null
+                        }
+                    groupsNow.filter { cursorOf(it) > 0L }.forEach { group ->
+                        val rows = runCatching { fetchAfterOf(group) }.getOrNull()
+                        if (!rows.isNullOrEmpty()) {
+                            processRealtimeRows(
+                                rows, listOf(group), settings, emptySet(), backend
+                            )
+                        }
+                    }
                 }
             }
         } finally {
@@ -656,10 +694,19 @@ class BridgePollingService : Service() {
                     MuseRealtimeClient.roomForGroup(it.name) == row.room
                 }
                 if (matchingGroups.isEmpty()) return@forEach
-                val ownMessage =
+                val ownName =
                     PrivateBridge.normalize(row.sender) ==
                         PrivateBridge.normalize(settings.memberName)
-                if (ownMessage) return@forEach
+                // v0.1.34 (Bos): nama sama != pasti kiriman sendiri.
+                // NFD/rt.py dan perangkat lain memakai nama yang
+                // sama; yang dilewati hanya kiriman app ini sendiri
+                // (OwnMessageStore). Impor riwayat pertama tetap
+                // melewati nama sendiri supaya tidak dobel dengan
+                // salinan lokal "Kamu".
+                val isInitialRow = matchingGroups.all { it.id in initialGroupIds }
+                if (ownName && (isInitialRow ||
+                        OwnMessageStore.consumeOwn(this, backend, row))
+                ) return@forEach
                 // v0.4.22: vote marker teks anggota diimpor; baris
                 // marker tidak tampil, penjelasan sesudahnya tampil
                 // (dipotong saat pesan lokal dibuat di bawah).

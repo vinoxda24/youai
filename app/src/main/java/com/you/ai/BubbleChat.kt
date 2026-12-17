@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -69,6 +70,53 @@ object BubbleChat {
 
     fun shortcutId(groupId: String): String = "youai_group_$groupId"
 
+    /**
+     * v0.1.34 (Bos): ukuran jendela bubble bisa diatur —
+     * Kecil/Sedang/Besar, default Sedang (600dp, ukuran lama).
+     */
+    fun bubbleHeightDp(context: Context): Int {
+        // Besar = maksimal ukuran sistem saja (tinggi layar),
+        // jangan lebih biar ngga kemana-mana (Bos).
+        val screenDp = runCatching {
+            val metrics = context.resources.displayMetrics
+            (metrics.heightPixels / metrics.density).toInt()
+        }.getOrDefault(900)
+        return when (bubbleSize(context)) {
+            "kecil" -> minOf(400, screenDp)
+            "besar" -> screenDp
+            else -> minOf(600, screenDp)
+        }
+    }
+
+    fun bubbleSize(context: Context): String =
+        runCatching {
+            context.getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
+                .getString("bubble_size", "sedang") ?: "sedang"
+        }.getOrDefault("sedang")
+
+    fun setBubbleSize(context: Context, size: String) {
+        runCatching {
+            context.getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
+                .edit().putString("bubble_size", size).apply()
+        }
+    }
+
+    /**
+     * v0.1.34 (Bos): ikon bubble bundar — logo robot di-crop
+     * lingkaran, luar lingkaran transparan, tanpa kotak putih.
+     * Adaptive bitmap supaya sistem tidak menaruhnya di bg putih.
+     */
+    fun bubbleIcon(context: Context): IconCompat {
+        val bitmap = android.graphics.BitmapFactory.decodeResource(
+            context.resources, R.drawable.ic_bubble_robot
+        )
+        return if (bitmap != null) {
+            IconCompat.createWithAdaptiveBitmap(bitmap)
+        } else {
+            IconCompat.createWithResource(context, R.mipmap.ic_launcher)
+        }
+    }
+
     /** Intent membuka chat mini di dalam bubble. */
     fun bubbleIntent(context: Context, groupId: String, groupName: String): Intent =
         Intent(context, BubbleActivity::class.java).apply {
@@ -87,7 +135,7 @@ object BubbleChat {
             val shortcut = ShortcutInfoCompat.Builder(context, shortcutId(groupId))
                 .setShortLabel(groupName.ifBlank { "Grup" })
                 .setLongLabel(groupName.ifBlank { "Grup Youai" })
-                .setIcon(IconCompat.createWithResource(context, R.mipmap.ic_launcher))
+                .setIcon(bubbleIcon(context))
                 .setIntent(bubbleIntent(context, groupId, groupName))
                 .setLongLived(true)
                 // v0.1.33: shortcut percakapan wajib Person, tanpa
@@ -96,7 +144,7 @@ object BubbleChat {
                     androidx.core.app.Person.Builder()
                         .setName(groupName.ifBlank { "Grup" })
                         .setKey(shortcutId(groupId))
-                        .setIcon(IconCompat.createWithResource(context, R.mipmap.ic_launcher))
+                        .setIcon(bubbleIcon(context))
                         .build()
                 )
                 .setCategories(setOf("android.shortcut.conversation"))
@@ -124,9 +172,9 @@ object BubbleChat {
         )
         return NotificationCompat.BubbleMetadata.Builder(
             pending,
-            IconCompat.createWithResource(context, R.mipmap.ic_launcher)
+            bubbleIcon(context)
         )
-            .setDesiredHeight(600)
+            .setDesiredHeight(bubbleHeightDp(context))
             .setAutoExpandBubble(autoExpand)
             .setSuppressNotification(false)
             .build()
@@ -209,17 +257,24 @@ object BubbleReplySender {
                     } else {
                         null
                     }
-                    if (cf != null) {
+                    // v0.1.34 (Bos): tandai kiriman sendiri (lihat
+                    // OwnMessageStore) — echo balas bubble jangan
+                    // memunculkan bubble baru.
+                    val room = MuseRealtimeClient.roomForGroup(group.name)
+                    val backend = if (cf != null) {
+                        RealtimeBackend.CLOUDFLARE
+                    } else {
+                        RealtimeBackend.SUPABASE
+                    }
+                    OwnMessageStore.recordPending(context, backend, room, clean)
+                    val rowId = if (cf != null) {
                         CloudflareRelayClient.post(
-                            cf, settings.memberName, clean, null,
-                            MuseRealtimeClient.roomForGroup(group.name)
+                            cf, settings.memberName, clean, null, room
                         )
                     } else {
-                        MuseRealtimeClient.post(
-                            settings, clean, null,
-                            MuseRealtimeClient.roomForGroup(group.name)
-                        )
+                        MuseRealtimeClient.post(settings, clean, null, room)
                     }
+                    OwnMessageStore.recordRowId(context, backend, room, rowId)
                     BridgePollingService.startIfNeeded(context)
                 }
                 else -> {
@@ -315,7 +370,8 @@ class BubbleActivity : ComponentActivity() {
             BubbleChatScreen(
                 groupId = groupId,
                 groupName = groupName,
-                onOpenApp = { openFullApp(groupId) }
+                onOpenApp = { openFullApp(groupId) },
+                onBack = { finish() }
             )
         }
     }
@@ -357,7 +413,8 @@ private val BubbleMuted = Color(0xFFA79FC4)
 private fun BubbleChatScreen(
     groupId: String?,
     groupName: String,
-    onOpenApp: () -> Unit
+    onOpenApp: () -> Unit,
+    onBack: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var messages by remember(groupId) { mutableStateOf<List<LocalGroupMessage>>(emptyList()) }
@@ -398,12 +455,29 @@ private fun BubbleChatScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text(
-                groupName,
-                color = BubbleText,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.Bold
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // v0.1.34 (Bos): tombol kembali bundar pojok kiri
+                // atas header — tap tutup bubble.
+                Button(
+                    onClick = onBack,
+                    modifier = Modifier.size(40.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = BubblePanel,
+                        contentColor = BubbleAccent
+                    ),
+                    shape = androidx.compose.foundation.shape.CircleShape
+                ) {
+                    Text("‹", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                }
+                Text(
+                    groupName,
+                    color = BubbleText,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(start = 8.dp)
+                )
+            }
             Button(
                 onClick = onOpenApp,
                 colors = ButtonDefaults.buttonColors(
@@ -476,7 +550,7 @@ private fun BubbleChatScreen(
                 value = draft,
                 onValueChange = { draft = it },
                 modifier = Modifier.weight(1f),
-                placeholder = { Text("Balas…", color = BubbleMuted) },
+                placeholder = { Text("Balas...", color = BubbleMuted) },
                 shape = RoundedCornerShape(999.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedTextColor = BubbleText,

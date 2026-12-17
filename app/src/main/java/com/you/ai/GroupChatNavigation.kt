@@ -32,4 +32,22 @@ object GroupChatNavigation {
 
     /** v1.9.166: pesan mention (@bos/@all) tujuan ketukan notifikasi. */
     var pendingMentionMessageId by mutableStateOf<String?>(null)
+
+    /**
+     * v0.1.34 (Bos): chat terakhir yang dibuka Bos, persisten —
+     * default bubble/Tes Bubble membuka chat ini, bukan grup
+     * pertama. Diupdate tiap Bos membuka chat grup.
+     */
+    fun saveLastOpenedGroup(context: android.content.Context, groupId: String) {
+        runCatching {
+            context.getSharedPreferences("youai_navigation", android.content.Context.MODE_PRIVATE)
+                .edit().putString("last_opened_group_id", groupId).apply()
+        }
+    }
+
+    fun lastOpenedGroupId(context: android.content.Context): String? =
+        runCatching {
+            context.getSharedPreferences("youai_navigation", android.content.Context.MODE_PRIVATE)
+                .getString("last_opened_group_id", null)
+        }.getOrNull()
 }

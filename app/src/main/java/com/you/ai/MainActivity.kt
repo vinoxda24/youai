@@ -578,6 +578,16 @@ class MainActivity : ComponentActivity() {
                         GroupChatNavigation.pendingMentionMessageId = null
                     }
                 }
+                // v0.1.34 (Bos): catat chat terakhir dibuka buat
+                // default bubble + status grup terbuka buat
+                // supresi notifikasi (openGroupId sebelumnya tidak
+                // pernah di-set).
+                LaunchedEffect(openGroup?.id) {
+                    GroupChatNavigation.openGroupId = openGroup?.id
+                    openGroup?.id?.let { groupId ->
+                        GroupChatNavigation.saveLastOpenedGroup(this@MainActivity, groupId)
+                    }
+                }
                 LaunchedEffect(activeAccountId) {
                     configureSystemBars(isHome = activeAccountId == null)
                     if (activeAccountId == null) {
@@ -1570,17 +1580,26 @@ class MainActivity : ComponentActivity() {
                         JSONArray().apply { uploaded.forEach { put(it) } }
                     )
                 }
-                if (cf != null) {
+                // v0.1.34 (Bos): tandai kiriman app ini sendiri
+                // supaya echo-nya tidak jadi bubble, tapi pesan
+                // nama-sama dari NFD/perangkat lain tetap bubble.
+                val room = MuseRealtimeClient.roomForGroup(group.name)
+                val backend = if (cf != null) {
+                    RealtimeBackend.CLOUDFLARE
+                } else {
+                    RealtimeBackend.SUPABASE
+                }
+                OwnMessageStore.recordPending(this@MainActivity, backend, room, text)
+                val rowId = if (cf != null) {
                     CloudflareRelayClient.post(
-                        cf, settings.memberName, text, attachmentJson,
-                        MuseRealtimeClient.roomForGroup(group.name)
+                        cf, settings.memberName, text, attachmentJson, room
                     )
                 } else {
                     MuseRealtimeClient.post(
-                        settings, text, attachmentJson,
-                        MuseRealtimeClient.roomForGroup(group.name)
+                        settings, text, attachmentJson, room
                     )
                 }
+                OwnMessageStore.recordRowId(this@MainActivity, backend, room, rowId)
             }.onSuccess {
                 RelayLog.add(
                     "REALTIME",

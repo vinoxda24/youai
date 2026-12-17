@@ -1067,6 +1067,9 @@ private fun PengaturanPage(
     var autoApproveLevel by remember {
         mutableStateOf(com.you.ai.AutoApproveStore.level(context))
     }
+    var bubbleSize by remember {
+        mutableStateOf(com.you.ai.BubbleChat.bubbleSize(context))
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1197,6 +1200,37 @@ private fun PengaturanPage(
                 Text(
                     text = com.you.ai.MuseNotificationHelper.bubbleStatus(context),
                     fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft,
+                )
+                // v0.1.34 (Bos): ukuran jendela bubble Kecil/Sedang/Besar.
+                Text(
+                    text = "Ukuran bubble",
+                    fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.5.sp, color = p.ink,
+                    modifier = Modifier.padding(top = 10.dp),
+                )
+                SettingRadioRow(
+                    label = "Kecil",
+                    selected = bubbleSize == "kecil",
+                    onClick = {
+                        bubbleSize = "kecil"
+                        com.you.ai.BubbleChat.setBubbleSize(context, "kecil")
+                    },
+                )
+                SettingRadioRow(
+                    label = "Sedang",
+                    selected = bubbleSize == "sedang",
+                    onClick = {
+                        bubbleSize = "sedang"
+                        com.you.ai.BubbleChat.setBubbleSize(context, "sedang")
+                    },
+                )
+                SettingRadioRow(
+                    label = "Besar",
+                    selected = bubbleSize == "besar",
+                    onClick = {
+                        bubbleSize = "besar"
+                        com.you.ai.BubbleChat.setBubbleSize(context, "besar")
+                    },
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 WideButton(text = "Izin Bubble", primary = false, withBg = true, onClick = {
