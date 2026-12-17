@@ -141,19 +141,17 @@ object BubbleChat {
         val screenDp = screenHeightDp(context)
         val custom = runCatching {
             context.getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
-                .getInt("panel_height_dp_v6", 0)
+                .getInt("panel_height_dp_v4", 0)
         }.getOrDefault(0)
         if (custom > 0) return custom.coerceIn(240, maxOf(240, screenDp))
-        // v0.1.58 (Bos balik v0.1.53, kotak merah): panel
-        // default penuh jendela bubble, area bawah panel tidak
-        // tembus Pengaturan. Resize tepi atas/bawah tetap,
-        // hasil resize tersimpan di kunci v6.
-        return screenDp
+        // v0.1.50 (Bos): setting Kecil/Sedang/Besar dihapus,
+        // default awal 78% layar, sesudah itu resize seret tepi atas/bawah.
+        return (screenDp * 0.78f).toInt()
     }
 
     fun panelOffsetDp(context: Context): Int = runCatching {
         context.getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
-            .getInt("panel_offset_dp_v6", 0)
+            .getInt("panel_offset_dp_v4", 0)
     }.getOrDefault(0).coerceAtLeast(0)
 
     fun savePanelSize(context: Context, heightDp: Int, offsetDp: Int) {
@@ -161,8 +159,8 @@ object BubbleChat {
             val screenDp = screenHeightDp(context)
             context.getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
                 .edit()
-                .putInt("panel_height_dp_v6", heightDp.coerceIn(240, maxOf(240, screenDp)))
-                .putInt("panel_offset_dp_v6", offsetDp.coerceAtLeast(0))
+                .putInt("panel_height_dp_v4", heightDp.coerceIn(240, maxOf(240, screenDp)))
+                .putInt("panel_offset_dp_v4", offsetDp.coerceAtLeast(0))
                 .remove("panel_width_dp_v5")
                 .remove("panel_offset_x_dp_v5")
                 .apply()
@@ -684,16 +682,6 @@ fun BubbleChatScreen(
             }
     ) {
     val availableHeight = maxHeight
-    // v0.1.58: tinggi awal = tinggi jendela asli dari sistem
-    // (bukan perkiraan layar), panel penuh tanpa sisa bawah.
-    LaunchedEffect(availableHeight) {
-        if (panelHeightDp > availableHeight.value) {
-            panelHeightDp = availableHeight.value
-        }
-        if (panelOffsetDp + panelHeightDp > availableHeight.value) {
-            panelOffsetDp = maxOf(0f, availableHeight.value - panelHeightDp)
-        }
-    }
     Box(
         modifier = Modifier
             .align(Alignment.TopCenter)
