@@ -108,16 +108,16 @@ class FloatingBubbleService : Service(), LifecycleOwner,
         // v0.1.41 (Bos): pesan masuk saat floating kebuka tidak
         // boleh mencuri fokus keyboard — jendela yang sudah ada
         // jangan disentuh (tidak setWindowOpen/update layout).
-        // v0.1.43: toggle dari klik ikon bubble sistem.
+        // v0.1.43 (Bos): ada pesan -> ikon bubble saja, panel
+        // floating keluar sesudah ikon diklik, diklik lagi baru
+        // nutup. Pesan masuk tidak membuka panel sendiri dan
+        // tidak mengganggu yang sedang ngetik.
         val toggle = intent?.getBooleanExtra(FloatingBubble.EXTRA_TOGGLE, false) == true
         if (composeView == null) {
             attachWindow()
-            setWindowOpen(true)
+            setWindowOpen(toggle)
         } else if (toggle) {
             setWindowOpen(!windowOpen)
-        } else if (!windowOpen) {
-            // Pesan baru masuk: panel tampil lagi.
-            setWindowOpen(true)
         }
         lifecycleRegistry.currentState = Lifecycle.State.RESUMED
         return START_STICKY
