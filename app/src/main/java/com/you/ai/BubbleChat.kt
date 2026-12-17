@@ -44,6 +44,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.Alignment
@@ -133,7 +134,7 @@ object BubbleChat {
      * transparan, panel chat di dalamnya yang ukuran dan
      * posisinya berubah langsung saat tepi atas/bawah diseret.
      */
-    fun bubbleHeightDp(context: Context): Int = panelHeightDp(context)
+    fun bubbleHeightDp(context: Context): Int = screenHeightDp(context)
 
     /** Tinggi panel chat: hasil resize tersimpan, atau default
      *  dari setting Kecil/Sedang/Besar. */
@@ -454,18 +455,18 @@ class BubbleActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         readIntent(intent)
-        // v0.1.55 (Bos): edit v0.1.53, layout saja — panel
-        // mengisi jendela, latar opak, tinggi jendela =
-        // tinggi panel tersimpan, tidak tembus ke belakang.
+        // v0.1.56 (Bos video v0.1.55): jendela bubble penuh
+        // setinggi layar + latar opak, panel di dalamnya.
+        // v0.1.55 minta jendela setinggi panel, jadi area di
+        // bawah jendela tetap app belakang yang kelihatan.
         runCatching {
             window.setBackgroundDrawable(
                 android.graphics.drawable.ColorDrawable(0xFF171423.toInt())
             )
             window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            val density = resources.displayMetrics.density
             window.setLayout(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                (BubbleChat.panelHeightDp(this) * density).toInt()
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT
             )
         }
         setContent {
@@ -591,13 +592,9 @@ fun BubbleChatScreen(
         }
     }
     fun savePanel() {
+        // v0.1.56: simpan saja. Posting ulang bubble (cancel +
+        // autoExpand) bikin panel nutup/buka sendiri habis seret.
         BubbleChat.savePanelSize(context, panelHeightDp.toInt(), 0)
-        val gid = currentGroupId ?: groupId
-        if (gid != null) {
-            MuseNotificationHelper.refreshBubbleHeight(
-                context, gid, currentGroupName
-            )
-        }
     }
     // Seret tepi atas/bawah: sisi seberang tetap, kayak
     // resize jendela sistem. dy dalam dp.
@@ -605,12 +602,9 @@ fun BubbleChatScreen(
         val maxH = maxOf(240f, screenHeightDp * 0.92f)
         if (top) panelHeightDp = (panelHeightDp - dy).coerceIn(240f, maxH)
         if (bottom) panelHeightDp = (panelHeightDp + dy).coerceIn(240f, maxH)
-        runCatching {
-            (context as? android.app.Activity)?.window?.setLayout(
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                with(density) { panelHeightDp.dp.roundToPx() }
-            )
-        }
+        // v0.1.56: jendela tetap penuh, yang berubah panelnya
+        // saja — setLayout jendela saat seret bikin panel
+        // nutup/buka di HiOS.
     }
 
     fun Modifier.resizeHandle(
@@ -667,12 +661,14 @@ fun BubbleChatScreen(
     // detectTapGestures di induk tidak pernah sampai (ketelan
     // panel/anak), jadi area transparan memblokir layar tanpa
     // menutup apa pun. Sentuh di dalam panel tidak diganggu.
+    val currentPanelHeightDp by rememberUpdatedState(panelHeightDp)
+    val currentResizing by rememberUpdatedState(resizing)
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .pointerInput(panelHeightDp) {
+            .background(BubbleBg)
+            .pointerInput(Unit) {
                 val topPx = 0f
-                val bottomPx = topPx + panelHeightDp.dp.toPx()
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -680,7 +676,10 @@ fun BubbleChatScreen(
                             it.pressed && !it.previousPressed
                         } ?: continue
                         val pos = down.position
-                        if (pos.y < topPx || pos.y > bottomPx) {
+                        val bottomPx = topPx + currentPanelHeightDp.dp.toPx()
+                        if (!currentResizing &&
+                            (pos.y < topPx || pos.y > bottomPx)
+                        ) {
                             onBack()
                         }
                     }
@@ -692,11 +691,7 @@ fun BubbleChatScreen(
         modifier = Modifier
             .align(Alignment.TopCenter)
             .fillMaxWidth()
-            .then(
-                if (resizing) Modifier.height(
-                    minOf(panelHeightDp.dp, availableHeight)
-                ) else Modifier.fillMaxHeight()
-            )
+            .height(minOf(panelHeightDp.dp, availableHeight))
             .clip(RoundedCornerShape(20.dp))
             .background(BubbleBg, RoundedCornerShape(20.dp))
             .border(
