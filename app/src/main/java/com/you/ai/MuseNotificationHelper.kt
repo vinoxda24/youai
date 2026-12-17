@@ -18,7 +18,6 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
-import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.IconCompat
 
@@ -46,8 +45,9 @@ object MuseNotificationHelper {
     /** Riwayat giliran per grup (di memori) untuk gaya percakapan notifikasi. */
     private val relayHistories = mutableMapOf<String, MutableList<RelayTurn>>()
 
-    /** Cache avatar notifikasi per warna ring (maks. preset aksen + default). */
-    private val avatarCache = mutableMapOf<Int, Bitmap>()
+    /** Cache avatar notifikasi (satu bitmap, tanpa ring). */
+    @Volatile
+    private var avatarCache: Bitmap? = null
 
     // v1.9.206 (P10): regex mention di-hoist — sebelumnya di-compile
     // ulang tiap pesan yang dicek mentionsBos.
@@ -60,46 +60,30 @@ object MuseNotificationHelper {
     private var channelsEnsured = false
 
     /**
-     * Avatar pengirim seperti di chat (v1.9.161): logo M Muse dengan ring
-     * warna aksen/border akun, bukan lingkaran putih inisial bawaan sistem.
-     * Pengirim tak dikenal memakai ring warna default tema.
-     * v1.9.206 (P10): warna ring diambil dari peta yang dimuat SEKALI per
-     * notifikasi (dulu loadAccounts() per pengirim, sampai 7× per notif).
+     * Avatar pengirim notifikasi: logo Muse saja.
+     * v0.1.72 (Bos: lingkaran navy PP notifikasi masih ada,
+     * hapus): ring/lingkaran border di sekeliling PP dibuang
+     * total — dulu ring aksen/default #2DD4BF digambar stroke
+     * di avatarBitmap, itu lingkaran yang Bos lihat.
      */
     private fun senderPerson(
         context: Context,
-        sender: String,
-        ringByLabel: Map<String, Int> = emptyMap()
+        sender: String
     ): Person {
-        val ringArgb = ringByLabel[sender.lowercase()] ?: android.graphics.Color.parseColor("#2DD4BF")
         return Person.Builder()
             .setName(sender)
             .setImportant(true)
-            .setIcon(IconCompat.createWithBitmap(avatarBitmap(context, ringArgb)))
+            .setIcon(IconCompat.createWithBitmap(avatarBitmap(context)))
             .build()
     }
 
-    /** Peta label/detectedName (lowercase) -> warna ring ARGB, sekali muat. */
-    private fun loadRingColors(context: Context): Map<String, Int> {
-        val accounts = runCatching { AccountRepository(context).loadAccounts() }
-            .getOrNull() ?: return emptyMap()
-        return buildMap {
-            accounts.forEach { account ->
-                val argb = account.accentColor?.toArgb() ?: android.graphics.Color.parseColor("#2DD4BF")
-                put(account.label.lowercase(), argb)
-                account.detectedName?.takeIf { it.isNotBlank() }?.let { name ->
-                    put(name.lowercase(), argb)
-                }
-            }
-        }
-    }
-
-    private fun avatarBitmap(context: Context, ringArgb: Int): Bitmap =
-        avatarCache.getOrPut(ringArgb) {
+    private fun avatarBitmap(context: Context): Bitmap =
+        avatarCache ?: run {
             val size = 192
             val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bitmap)
-            // Logo M memenuhi lingkaran (padding 2dp dari 30dp seperti chat).
+            // Logo memenuhi lingkaran (padding 2dp dari 30dp seperti chat),
+            // tanpa ring border (v0.1.72, Bos).
             val inset = size * 2f / 30f
             val clip = Path().apply {
                 addCircle(size / 2f, size / 2f, size / 2f - inset, Path.Direction.CW)
@@ -114,17 +98,7 @@ object MuseNotificationHelper {
                 )
             }
             canvas.restore()
-            // Ring border 2dp dari 30dp seperti avatar chat.
-            val stroke = size * 2f / 30f
-            canvas.drawCircle(
-                size / 2f, size / 2f, size / 2f - stroke / 2f,
-                Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    style = Paint.Style.STROKE
-                    strokeWidth = stroke
-                    color = ringArgb
-                }
-            )
-            bitmap
+            bitmap.also { avatarCache = it }
         }
 
     fun ensureChannels(context: Context) {
@@ -325,10 +299,6 @@ object MuseNotificationHelper {
         }
         ensureChannels(context)
 
-        // v1.9.206 (P10): akun dimuat sekali per notifikasi, bukan per
-        // pengirim + sekali lagi untuk large icon.
-        val ringByLabel = loadRingColors(context)
-
         val history = relayHistories.getOrPut(groupId) { mutableListOf() }
         if (appendHistory) messages.forEach { (senderLabel, replyText) ->
             val text = BridgeQuote.displayText(replyText).trim().take(800)
@@ -350,7 +320,7 @@ object MuseNotificationHelper {
                 NotificationCompat.MessagingStyle.Message(
                     turn.text,
                     turn.timeMs,
-                    senderPerson(context, turn.sender, ringByLabel)
+                    senderPerson(context, turn.sender)
                 )
             )
         }
@@ -384,12 +354,7 @@ object MuseNotificationHelper {
             .setSmallIcon(R.drawable.ic_stat_elixir)
             .apply {
                 if (lastSender != null) {
-                    setLargeIcon(
-                        avatarBitmap(
-                            context,
-                            ringByLabel[lastSender.lowercase()] ?: android.graphics.Color.parseColor("#2DD4BF")
-                        )
-                    )
+                    setLargeIcon(avatarBitmap(context))
                 }
             }
             .setStyle(style)
@@ -424,7 +389,7 @@ object MuseNotificationHelper {
             .setShortcutId(BubbleChat.shortcutId(groupId))
             .apply {
                 if (lastSender != null) {
-                    addPerson(senderPerson(context, lastSender, ringByLabel))
+                    addPerson(senderPerson(context, lastSender))
                 }
                 // v0.1.68 (Bos): BubbleMetadata balik seperti
                 // v0.1.58 — satu panel bubble sistem saja.
