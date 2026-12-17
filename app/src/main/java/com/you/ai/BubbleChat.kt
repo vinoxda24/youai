@@ -44,7 +44,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.Alignment
@@ -134,31 +133,27 @@ object BubbleChat {
      * transparan, panel chat di dalamnya yang ukuran dan
      * posisinya berubah langsung saat tepi atas/bawah diseret.
      */
-    // v0.1.57 pola Signal (#14591): desiredHeight 90% tinggi
-    // layar dalam dp (setDesiredHeight satuannya dp), bukan
-    // angka tetap / 100% yang ditolak sistem jadi setengah.
-    fun bubbleHeightDp(context: Context): Int =
-        (screenHeightDp(context) * 0.90f).toInt().coerceAtLeast(240)
+    fun bubbleHeightDp(context: Context): Int = screenHeightDp(context)
 
     /** Tinggi panel chat: hasil resize tersimpan, atau default
      *  dari setting Kecil/Sedang/Besar. */
     fun panelHeightDp(context: Context): Int {
         val screenDp = screenHeightDp(context)
-        // v0.1.57 (Bos screenshot v0.1.56 panel setengah, bawah
-        // kosong opak): kunci baru, tinggi tersimpan lama yang
-        // setengah dibuang. Default panel mengisi penuh jendela,
-        // sesudah itu resize seret tepi atas/bawah.
         val custom = runCatching {
             context.getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
-                .getInt("panel_height_dp_v5", 0)
+                .getInt("panel_height_dp_v6", 0)
         }.getOrDefault(0)
         if (custom > 0) return custom.coerceIn(240, maxOf(240, screenDp))
-        return bubbleHeightDp(context)
+        // v0.1.58 (Bos balik v0.1.53, kotak merah): panel
+        // default penuh jendela bubble, area bawah panel tidak
+        // tembus Pengaturan. Resize tepi atas/bawah tetap,
+        // hasil resize tersimpan di kunci v6.
+        return screenDp
     }
 
     fun panelOffsetDp(context: Context): Int = runCatching {
         context.getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
-            .getInt("panel_offset_dp_v4", 0)
+            .getInt("panel_offset_dp_v6", 0)
     }.getOrDefault(0).coerceAtLeast(0)
 
     fun savePanelSize(context: Context, heightDp: Int, offsetDp: Int) {
@@ -166,9 +161,8 @@ object BubbleChat {
             val screenDp = screenHeightDp(context)
             context.getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
                 .edit()
-                .putInt("panel_height_dp_v5", heightDp.coerceIn(240, maxOf(240, screenDp)))
-                .remove("panel_height_dp_v4")
-                .putInt("panel_offset_dp_v4", offsetDp.coerceAtLeast(0))
+                .putInt("panel_height_dp_v6", heightDp.coerceIn(240, maxOf(240, screenDp)))
+                .putInt("panel_offset_dp_v6", offsetDp.coerceAtLeast(0))
                 .remove("panel_width_dp_v5")
                 .remove("panel_offset_x_dp_v5")
                 .apply()
@@ -462,19 +456,13 @@ class BubbleActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         readIntent(intent)
-        // v0.1.56 (Bos video v0.1.55): jendela bubble penuh
-        // setinggi layar + latar opak, panel di dalamnya.
-        // v0.1.55 minta jendela setinggi panel, jadi area di
-        // bawah jendela tetap app belakang yang kelihatan.
+        // v0.1.50 (Bos): satu panel bubble, jendela transparan
+        // setinggi layar, panel di-resize seret semua tepi.
         runCatching {
             window.setBackgroundDrawable(
-                android.graphics.drawable.ColorDrawable(0xFF171423.toInt())
+                android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
             )
             window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            window.setLayout(
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT
-            )
         }
         setContent {
           // v0.1.52 (Bos): panel bubble samain kayak chat di app —
@@ -577,11 +565,8 @@ fun BubbleChatScreen(
     var panelHeightDp by remember {
         mutableFloatStateOf(BubbleChat.panelHeightDp(context).toFloat())
     }
-    // v0.1.57 (Bos): batas gede panel = tinggi jendela bubble
-    // penuh (diisi dari BoxWithConstraints di bawah), bukan
-    // 92% layar — resize bisa gede sampai penuh jendela.
-    var maxPanelDp by remember {
-        mutableFloatStateOf(screenHeightDp.toFloat())
+    var panelOffsetDp by remember {
+        mutableFloatStateOf(BubbleChat.panelOffsetDp(context).toFloat())
     }
     var resizing by remember { mutableStateOf(false) }
     fun vibrate() {
@@ -605,19 +590,23 @@ fun BubbleChatScreen(
         }
     }
     fun savePanel() {
-        // v0.1.56: simpan saja. Posting ulang bubble (cancel +
-        // autoExpand) bikin panel nutup/buka sendiri habis seret.
-        BubbleChat.savePanelSize(context, panelHeightDp.toInt(), 0)
+        BubbleChat.savePanelSize(
+            context, panelHeightDp.toInt(), panelOffsetDp.toInt()
+        )
     }
     // Seret tepi atas/bawah: sisi seberang tetap, kayak
     // resize jendela sistem. dy dalam dp.
     fun applyResize(dy: Float, top: Boolean, bottom: Boolean) {
-        val maxH = maxOf(240f, maxPanelDp)
-        if (top) panelHeightDp = (panelHeightDp - dy).coerceIn(240f, maxH)
-        if (bottom) panelHeightDp = (panelHeightDp + dy).coerceIn(240f, maxH)
-        // v0.1.56: jendela tetap penuh, yang berubah panelnya
-        // saja — setLayout jendela saat seret bikin panel
-        // nutup/buka di HiOS.
+        if (top) {
+            val maxH = maxOf(240f, panelOffsetDp + panelHeightDp)
+            val newH = (panelHeightDp - dy).coerceIn(240f, maxH)
+            panelOffsetDp += panelHeightDp - newH
+            panelHeightDp = newH
+        }
+        if (bottom) {
+            val maxH = maxOf(240f, screenHeightDp - panelOffsetDp)
+            panelHeightDp = (panelHeightDp + dy).coerceIn(240f, maxH)
+        }
     }
 
     fun Modifier.resizeHandle(
@@ -674,14 +663,12 @@ fun BubbleChatScreen(
     // detectTapGestures di induk tidak pernah sampai (ketelan
     // panel/anak), jadi area transparan memblokir layar tanpa
     // menutup apa pun. Sentuh di dalam panel tidak diganggu.
-    val currentPanelHeightDp by rememberUpdatedState(panelHeightDp)
-    val currentResizing by rememberUpdatedState(resizing)
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(BubbleBg)
-            .pointerInput(Unit) {
-                val topPx = 0f
+            .pointerInput(panelOffsetDp, panelHeightDp) {
+                val topPx = panelOffsetDp.dp.toPx()
+                val bottomPx = topPx + panelHeightDp.dp.toPx()
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -689,10 +676,7 @@ fun BubbleChatScreen(
                             it.pressed && !it.previousPressed
                         } ?: continue
                         val pos = down.position
-                        val bottomPx = topPx + currentPanelHeightDp.dp.toPx()
-                        if (!currentResizing &&
-                            (pos.y < topPx || pos.y > bottomPx)
-                        ) {
+                        if (pos.y < topPx || pos.y > bottomPx) {
                             onBack()
                         }
                     }
@@ -700,18 +684,20 @@ fun BubbleChatScreen(
             }
     ) {
     val availableHeight = maxHeight
-    // v0.1.57: panel default penuh jendela; tinggi state
-    // di-clamp ke jendela asli biar seret tepi langsung
-    // terasa (tidak ada sisa tinggi di atas jendela).
+    // v0.1.58: tinggi awal = tinggi jendela asli dari sistem
+    // (bukan perkiraan layar), panel penuh tanpa sisa bawah.
     LaunchedEffect(availableHeight) {
-        maxPanelDp = availableHeight.value
         if (panelHeightDp > availableHeight.value) {
             panelHeightDp = availableHeight.value
+        }
+        if (panelOffsetDp + panelHeightDp > availableHeight.value) {
+            panelOffsetDp = maxOf(0f, availableHeight.value - panelHeightDp)
         }
     }
     Box(
         modifier = Modifier
             .align(Alignment.TopCenter)
+            .offset(y = panelOffsetDp.dp)
             .fillMaxWidth()
             .height(minOf(panelHeightDp.dp, availableHeight))
             .clip(RoundedCornerShape(20.dp))
@@ -721,9 +707,6 @@ fun BubbleChatScreen(
                 if (resizing) BubbleAccent else BubblePanel,
                 RoundedCornerShape(20.dp)
             )
-            // v0.1.57: ruang pegangan resize atas/bawah,
-            // header + composer tidak ketutup handle.
-            .padding(top = 26.dp, bottom = 26.dp)
     ) {
     // v0.1.52 (Bos): panel bubble = chat di app persis
     // (NfdGroupChat yang sama: header PP/nama/sedang bekerja,

@@ -296,33 +296,6 @@ object MuseNotificationHelper {
         showStopAction = false
     )
 
-    /**
-     * v0.1.55 (Bos): sesudah resize panel bubble, posting
-     * ulang bubble desiredHeight baru (= tinggi panel) biar
-     * jendela sistem ikut, tanpa area kosong di bawah panel.
-     */
-    fun refreshBubbleHeight(context: Context, groupId: String, groupName: String) {
-        runCatching {
-            NotificationManagerCompat.from(context)
-                .cancel(("relay_$groupId").hashCode())
-        }
-        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-            val last = relayHistories[groupId]?.lastOrNull()
-            showGroupMessages(
-                context = context,
-                groupId = groupId,
-                groupName = groupName,
-                messages = listOf(
-                    (last?.sender ?: "NFD") to (last?.text ?: "Bubble YouAi")
-                ),
-                showStopAction = false,
-                autoExpandBubble = true,
-                appendHistory = false,
-                silentRestore = true
-            )
-        }, 400L)
-    }
-
     private fun showGroupMessages(
         context: Context,
         groupId: String,

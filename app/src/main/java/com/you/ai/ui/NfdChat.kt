@@ -687,7 +687,7 @@ fun NfdGroupChat(
     onChangeAccountPhoto: (MuseAccount) -> Unit = {},
     onRenameMember: (MuseAccount, String) -> Unit = { _, _ -> },
     onSetMemberTitle: (MuseAccount, String) -> Unit = { _, _ -> },
-    // v0.1.55 (Bos): baris chip anggota dibuang di UI bubble saja.
+    // v0.1.58 (Bos): baris chip anggota dibuang di UI bubble saja.
     showMemberChips: Boolean = true,
 ) {
     val p = NfdColors
