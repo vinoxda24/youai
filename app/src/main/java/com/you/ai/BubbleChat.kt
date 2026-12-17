@@ -714,10 +714,12 @@ fun BubbleChatScreen(
             .imePadding()
     ) {
     val baseDensity = LocalDensity.current
-    val panelScale = minOf(
+    // v0.1.80 (Bos: layout kurang stabil): skala dikuantisasi
+    // per 0,02 supaya text/icon tidak reflow tiap piksel drag.
+    val panelScale = (minOf(
         (maxHeight.value * panelHFrac) / 640f,
         (maxWidth.value * panelWFrac) / 400f
-    ).coerceIn(0.6f, 1f)
+    ).coerceIn(0.6f, 1f) * 50f).toInt() / 50f
     val panelMaxW = maxWidth
     val panelMaxH = maxHeight
     Box(modifier = Modifier.fillMaxSize()) {
@@ -1162,7 +1164,13 @@ fun BubbleChatScreen(
     Box(
         modifier = Modifier
             .align(Alignment.BottomEnd)
-            .padding(end = 6.dp, bottom = 84.dp)
+            // v0.1.80: handle nempel pojok panel, bukan pojok
+            // jendela — dulu panel mengecil handle tetap di
+            // pojok jendela, drag terasa lepas/loncat.
+            .padding(
+                end = panelMaxW * (1f - panelWFrac) / 2f + 6.dp,
+                bottom = panelMaxH * (1f - panelHFrac) + 84.dp
+            )
             .size(34.dp)
             .clip(androidx.compose.foundation.shape.CircleShape)
             .background(BubblePanel.copy(alpha = 0.65f), androidx.compose.foundation.shape.CircleShape)
@@ -1181,7 +1189,17 @@ fun BubbleChatScreen(
             .pointerInput(panelMaxW, panelMaxH) {
                 val winW = with(baseDensity) { panelMaxW.toPx() }
                 val winH = with(baseDensity) { panelMaxH.toPx() }
+                var startW = panelWFrac
+                var startH = panelHFrac
+                var totalX = 0f
+                var totalY = 0f
                 detectDragGestures(
+                    onDragStart = {
+                        startW = panelWFrac
+                        startH = panelHFrac
+                        totalX = 0f
+                        totalY = 0f
+                    },
                     onDragEnd = {
                         bubblePrefs.edit()
                             .putFloat("panel_w_frac_v6", panelWFrac)
@@ -1196,9 +1214,11 @@ fun BubbleChatScreen(
                     }
                 ) { change, dragAmount ->
                     change.consume()
-                    panelWFrac = (panelWFrac + dragAmount.x / winW)
+                    totalX += dragAmount.x
+                    totalY += dragAmount.y
+                    panelWFrac = (startW + totalX / winW)
                         .coerceIn(0.6f, 1f)
-                    panelHFrac = (panelHFrac + dragAmount.y / winH)
+                    panelHFrac = (startH + totalY / winH)
                         .coerceIn(0.45f, 1f)
                 }
             },
