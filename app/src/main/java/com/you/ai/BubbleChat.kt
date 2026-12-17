@@ -38,6 +38,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -707,6 +708,19 @@ fun BubbleChatScreen(
                 modifier = Modifier.weight(1f),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                // v0.1.51 (Bos): indikator sedang bekerja di header
+                // bawah nama panel bubble juga — lari/antre relay
+                // grup ini, hilang sendiri saat selesai.
+                val pendingRuns by RelayRunStore.pendingRuns.collectAsState()
+                val bubbleWorking = !showList &&
+                    pendingRuns.any { it.groupId == currentGroupId }
+                var bubbleDotTick by remember { mutableStateOf(0) }
+                LaunchedEffect(bubbleWorking) {
+                    while (bubbleWorking) {
+                        delay(400)
+                        bubbleDotTick = (bubbleDotTick + 1) % 4
+                    }
+                }
                 Text(
                     if (showList) "Chat" else currentGroupName,
                     color = BubbleText,
@@ -715,8 +729,13 @@ fun BubbleChatScreen(
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
                 Text(
-                    if (showList) "Pilih chat" else BubbleChat.sourceDetail(headerGroup),
-                    color = BubbleMuted,
+                    when {
+                        showList -> "Pilih chat"
+                        bubbleWorking ->
+                            "● sedang bekerja" + ".".repeat(bubbleDotTick)
+                        else -> BubbleChat.sourceDetail(headerGroup)
+                    },
+                    color = if (bubbleWorking) BubbleAccent else BubbleMuted,
                     fontSize = 11.sp,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
