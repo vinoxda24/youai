@@ -902,3 +902,4 @@ fun BubbleChatScreen(
     }
     }
 }
+}
