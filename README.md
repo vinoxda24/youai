@@ -8,10 +8,14 @@ YouAi adalah clone Elixir tanpa glass: fitur utuh, permukaan solid bersih
 gaya Salt, warna dynamic hitam/putih.
 
 - Package: `com.you.ai`
-- Versi saat ini: **v0.1.31** (`versionCode 32`)
+- Versi saat ini: **v0.1.76** (`versionCode 77`)
 - Platform: Android (minSdk 26, targetSdk 34, compileSdk 35), native
   Kotlin + Jetpack Compose
 - Repo build selanjutnya: https://github.com/Fer-Doo/youai
+- v0.1.74: DM presiden realtime lewat WebSocket Supabase (kirim+terima).
+- v0.1.75: panel bubble bisa di-resize dari handle pojok kanan bawah;
+  ukuran kesimpan, text+icon ikut mengecil proporsional.
+- v0.1.76: ketuk dua kali handle panel buat reset ukuran penuh.
 
 ## Kelebihan utama
 
