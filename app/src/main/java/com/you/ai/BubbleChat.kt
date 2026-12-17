@@ -63,6 +63,8 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import com.you.ai.ui.LocalGroup
 import com.you.ai.ui.LocalGroupMessage
+import com.you.ai.ui.GroupCard
+import com.you.ai.ui.GridDock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -514,6 +516,24 @@ fun BubbleChatScreen(
     // sederhana panel bubble, bukan UI app.
     var showList by remember(groupId) { mutableStateOf(true) }
     var messages by remember(currentGroupId) { mutableStateOf<List<LocalGroupMessage>>(emptyList()) }
+    // v0.1.54 (Bos): daftar grup bubble mode grid 1/2/3/4,
+    // kartu grid cuma PP + nama, tanpa Buat grup.
+    var listGroups by remember { mutableStateOf<List<LocalGroup>>(emptyList()) }
+    var listMessages by remember { mutableStateOf<List<LocalGroupMessage>>(emptyList()) }
+    val tampilanPrefs = remember {
+        context.getSharedPreferences("elixir_tampilan", Context.MODE_PRIVATE)
+    }
+    var gridCols by remember {
+        mutableStateOf(
+            tampilanPrefs.getInt(
+                "bubble_grup_grid_cols",
+                tampilanPrefs.getInt("grup_grid_cols", 1)
+            ).coerceIn(1, 4)
+        )
+    }
+    val bubbleAccounts = remember {
+        runCatching { AccountRepository(context).loadAccounts() }.getOrDefault(emptyList())
+    }
     var draft by remember(currentGroupId) { mutableStateOf("") }
     // v0.1.41 (Bos): fokus input Balas awet — pesan baru masuk
     // (reload 3 detik) tidak boleh bikin keyboard/fokus hilang.
@@ -595,8 +615,11 @@ fun BubbleChatScreen(
     }
 
     fun reload() {
+        val repo = GroupRepository(context)
+        listGroups = repo.loadGroups()
+        listMessages = repo.loadMessages()
         if (currentGroupId == null) return
-        messages = GroupRepository(context).loadMessages()
+        messages = listMessages
             .filter { it.groupId == currentGroupId }
             .takeLast(50)
     }
@@ -715,15 +738,14 @@ fun BubbleChatScreen(
                     }
                 }
                 Text(
-                    if (showList) "Chat" else currentGroupName,
+                    if (showList) "GRUP" else currentGroupName,
                     color = BubbleText,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
-                Text(
+                if (!showList) Text(
                     when {
-                        showList -> "Pilih chat"
                         bubbleWorking ->
                             "● sedang bekerja" + ".".repeat(bubbleDotTick)
                         else -> BubbleChat.sourceDetail(headerGroup)
@@ -746,39 +768,82 @@ fun BubbleChatScreen(
         }
 
         if (showList) {
-            val groups = remember(showList) {
-                runCatching { GroupRepository(context).loadGroups() }
-                    .getOrDefault(emptyList())
+            // Daftar grup bubble: dock grid 1/2/3/4 (4x4
+            // PP+nama saja), tanpa tombol Buat grup.
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Spacer(modifier = Modifier.weight(1f))
+                GridDock(
+                    gridCols = gridCols,
+                    onPick = {
+                        gridCols = it
+                        tampilanPrefs.edit()
+                            .putInt("bubble_grup_grid_cols", it).apply()
+                    },
+                    options = listOf(1, 2, 3, 4)
+                )
             }
+            val lastEpoch = listMessages.groupBy { it.groupId }
+                .mapValues { (_, msgs) -> msgs.maxOf { it.epochMs } }
+            val visibleGroups = listGroups.filter {
+                it.privateAccountId == null
+            }.sortedWith(
+                compareByDescending<LocalGroup> { it.pinned }
+                    .thenByDescending { lastEpoch[it.id] ?: 0L }
+                    .thenBy { it.name }
+            )
+            val pendingRuns by RelayRunStore.pendingRuns.collectAsState()
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .padding(vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(
+                    if (gridCols == 1) 8.dp else 14.dp
+                )
             ) {
-                items(groups, key = { it.id }) { group ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(BubblePanel, RoundedCornerShape(16.dp))
-                            .pointerInput(group.id) {
-                                detectTapGestures(onTap = {
-                                    currentGroupId = group.id
-                                    currentGroupName = group.name
+                if (visibleGroups.isEmpty()) {
+                    item {
+                        Text("Belum ada grup.",
+                            color = BubbleMuted, fontSize = 14.sp)
+                    }
+                }
+                items(visibleGroups.chunked(gridCols),
+                    key = { row -> row.joinToString(",") { it.id } }) { rowGroups ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        rowGroups.forEach { group ->
+                            val groupMessages =
+                                listMessages.filter { it.groupId == group.id }
+                            GroupCard(
+                                modifier = Modifier.weight(1f),
+                                group = group,
+                                lastMessage = groupMessages
+                                    .maxByOrNull { it.epochMs },
+                                unreadCount = GroupReadStore.unreadCount(
+                                    context, group.id, groupMessages
+                                ),
+                                accounts = bubbleAccounts,
+                                relayRunning = pendingRuns
+                                    .any { it.groupId == group.id },
+                                onOpenGroupChat = { opened, _ ->
+                                    currentGroupId = opened.id
+                                    currentGroupName = opened.name
                                     showList = false
-                                    GroupChatNavigation.saveLastOpenedGroup(context, group.id)
-                                })
-                            }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            group.name,
-                            color = BubbleText,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                                    GroupChatNavigation
+                                        .saveLastOpenedGroup(context, opened.id)
+                                },
+                                onLongPress = { onOpenApp() },
+                                onOpenMenu = { onOpenApp() },
+                                gridCols = gridCols,
+                                bubbleGrid = true
+                            )
+                        }
+                        repeat(gridCols - rowGroups.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
                     }
                 }
             }

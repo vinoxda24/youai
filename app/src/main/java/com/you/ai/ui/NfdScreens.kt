@@ -1625,9 +1625,10 @@ private fun GridGlyph(cols: Int, tint: Color) {
     }
 }
 
-/** Dock setting grid 1/2/3 (pil kaca ikon saja). */
+/** Dock setting grid 1/2/3 (pil kaca ikon saja).
+ *  v0.1.54 (Bos): grup bubble tambah mode 4x4. */
 @Composable
-fun GridDock(gridCols: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier, cellWidth: androidx.compose.ui.unit.Dp = 36.dp) {
+fun GridDock(gridCols: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier, cellWidth: androidx.compose.ui.unit.Dp = 36.dp, options: List<Int> = listOf(1, 2, 3)) {
     val p = NfdColors
     Row(
         modifier = modifier
@@ -1642,7 +1643,7 @@ fun GridDock(gridCols: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        listOf(1, 2, 3).forEach { cols ->
+        options.forEach { cols ->
             val on = cols == gridCols
             Box(
                 modifier = Modifier
@@ -2900,6 +2901,9 @@ fun GroupCard(
     onLongPress: () -> Unit = {},
     onOpenMenu: () -> Unit = {},
     gridCols: Int = 1,
+    // v0.1.54 (Bos): kartu grup di panel bubble mode grid
+    // 2x2/3x3/4x4 cuma PP sama nama saja.
+    bubbleGrid: Boolean = false,
 ) {
     val buzzCtx = androidx.compose.ui.platform.LocalContext.current
     // v0.1.6: KARTU GRUP DIRAPIHKAN ala Muse Multi (screenshot
@@ -2979,7 +2983,7 @@ fun GroupCard(
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             if (groupPhotoUri != null) {
-                AccountAvatar(account = null, label = group.name, size = if (gridCols >= 3) 42.dp else 48.dp,
+                AccountAvatar(account = null, label = group.name, size = if (gridCols >= 4) 36.dp else if (gridCols >= 3) 42.dp else 48.dp,
                     ringColor = p.gold2, photoKey = "grup-${group.id}",
                     showRing = false)
             } else if (group.privateAccountId != null || dmPhotoUri != null) {
@@ -2989,45 +2993,49 @@ fun GroupCard(
                 // v0.1.29: grup DM satu anggota sama.
                 val first = dmAccount ?: members.firstOrNull()
                 AccountAvatar(account = first, label = group.name,
-                    size = if (gridCols >= 3) 42.dp else 48.dp,
+                    size = if (gridCols >= 4) 36.dp else if (gridCols >= 3) 42.dp else 48.dp,
                     ringColor = p.gold2, showRing = false)
             } else {
-                DefaultGroupLogo(size = if (gridCols >= 3) 42.dp else 48.dp)
+                DefaultGroupLogo(size = if (gridCols >= 4) 36.dp else if (gridCols >= 3) 42.dp else 48.dp)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                if (group.pinned) Icon(painterResource(R.drawable.ic_dz_thumbtack), contentDescription = "Disematkan", tint = p.gold,
+                if (group.pinned && !bubbleGrid) Icon(painterResource(R.drawable.ic_dz_thumbtack), contentDescription = "Disematkan", tint = p.gold,
                     modifier = Modifier.size(12.dp).padding(end = 2.dp))
                 Text(text = group.name, fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
-                    fontSize = if (gridCols >= 3) 13.sp else 14.5.sp, color = p.ink,
+                    fontSize = if (gridCols >= 4) 12.sp else if (gridCols >= 3) 13.sp else 14.5.sp, color = p.ink,
                     maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             }
-            Text(text = "$memberCount anggota", fontFamily = NeueEinstellung,
-                fontSize = 11.sp, color = p.inkSoft, maxLines = 1, softWrap = false,
-                overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-            Text(text = lastMessage?.let { "$antrePrefix${it.senderLabel}: ${BridgeQuote.displayText(it.text)}" } ?: "Belum ada pesan",
-                fontFamily = NeueEinstellung, fontSize = 11.5.sp, color = p.ink,
-                maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-            if (gridCols < 3) {
-                Box(modifier = Modifier.clip(RoundedCornerShape(999.dp))
-                    .nfdGlass(RoundedCornerShape(999.dp), p.glassSoft)
-                    .padding(horizontal = 9.dp, vertical = 3.dp)) {
-                    Text(text = when {
-                            relayRunning -> "Rotasi jalan"
-                            autoRunning -> "Otomatis jalan"
-                            group.transportMode == "cloudflare" -> "Cloudflare aktif"
-                            group.transportMode == "supabase" -> "Supabase aktif"
-                            group.qaMode -> "Tanya Jawab"
-                            group.relayEnabled -> "Rotasi siap"
-                            else -> "Grup lokal"
-                        }, fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
-                        fontSize = 10.5.sp, color = p.ok, maxLines = 1, softWrap = false)
+            // Bubble grid: anggota/preview/Supabase aktif/
+            // jam/badge dihapus, cuma PP + nama.
+            if (!bubbleGrid) {
+                Text(text = "$memberCount anggota", fontFamily = NeueEinstellung,
+                    fontSize = 11.sp, color = p.inkSoft, maxLines = 1, softWrap = false,
+                    overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                Text(text = lastMessage?.let { "$antrePrefix${it.senderLabel}: ${BridgeQuote.displayText(it.text)}" } ?: "Belum ada pesan",
+                    fontFamily = NeueEinstellung, fontSize = 11.5.sp, color = p.ink,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                if (gridCols < 3) {
+                    Box(modifier = Modifier.clip(RoundedCornerShape(999.dp))
+                        .nfdGlass(RoundedCornerShape(999.dp), p.glassSoft)
+                        .padding(horizontal = 9.dp, vertical = 3.dp)) {
+                        Text(text = when {
+                                relayRunning -> "Rotasi jalan"
+                                autoRunning -> "Otomatis jalan"
+                                group.transportMode == "cloudflare" -> "Cloudflare aktif"
+                                group.transportMode == "supabase" -> "Supabase aktif"
+                                group.qaMode -> "Tanya Jawab"
+                                group.relayEnabled -> "Rotasi siap"
+                                else -> "Grup lokal"
+                            }, fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
+                            fontSize = 10.5.sp, color = p.ok, maxLines = 1, softWrap = false)
+                    }
                 }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (lastTime.isNotEmpty()) Text(text = lastTime, fontFamily = NeueEinstellung,
-                    fontWeight = FontWeight.SemiBold, fontSize = 11.sp,
-                    color = p.inkSoft.copy(alpha = 0.75f), maxLines = 1, softWrap = false)
-                if (unreadCount > 0) UnreadBadge(unreadCount)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (lastTime.isNotEmpty()) Text(text = lastTime, fontFamily = NeueEinstellung,
+                        fontWeight = FontWeight.SemiBold, fontSize = 11.sp,
+                        color = p.inkSoft.copy(alpha = 0.75f), maxLines = 1, softWrap = false)
+                    if (unreadCount > 0) UnreadBadge(unreadCount)
+                }
             }
         }
       } else {
