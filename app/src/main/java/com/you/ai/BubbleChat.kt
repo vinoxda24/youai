@@ -420,27 +420,8 @@ class BubbleActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         readIntent(intent)
-        // v0.1.45 (Bos): satu layout — izin floating nyala,
-        // ikon+panel urusan overlay, activity ini cuma sisa
-        // bubble sistem lama sebelum update. Toggle panel
-        // lalu posting ulang notifikasi TANPA BubbleMetadata
-        // supaya jendela bubble sistem kosong abu-abu dibuang
-        // sistem, tidak bergantian sama panel floating.
-        // Izin mati -> panel bubble sistem seperti v0.1.42.
-        val gid = groupIdState.value
-        if (gid != null && FloatingBubble.canDraw(this)) {
-            FloatingBubble.toggle(this, gid, groupNameState.value)
-            val appContext = applicationContext
-            val name = groupNameState.value
-            android.os.Handler(android.os.Looper.getMainLooper())
-                .postDelayed({
-                    MuseNotificationHelper.restoreBubbleIcon(
-                        appContext, gid, name
-                    )
-                }, 600)
-            finish()
-            return
-        }
+        // v0.1.45 (Bos): floating dihapus — satu panel
+        // bubble saja, resize-nya di panel ini.
         setContent {
           androidx.compose.material3.MaterialTheme(
             colorScheme = androidx.compose.material3.darkColorScheme()
@@ -497,10 +478,7 @@ fun BubbleChatScreen(
     groupId: String?,
     groupName: String,
     onOpenApp: () -> Unit,
-    onBack: () -> Unit,
-    floating: Boolean = false,
-    onMove: (Float, Float) -> Unit = { _, _ -> },
-    onResizeWindow: (Float, Float, Boolean) -> Unit = { _, _, _ -> }
+    onBack: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     // v0.1.35 (Bos): back di chat bubble kembali ke daftar chat
@@ -545,7 +523,7 @@ fun BubbleChatScreen(
     // memunculkan handle resize; seret handle besar/kecilkan
     // jendela bubble (tinggi; lebar ikut sistem), hasil seret
     // tersimpan persisten.
-    var showHandles by remember(groupId) { mutableStateOf(floating) }
+    var showHandles by remember(groupId) { mutableStateOf(false) }
     var dragHeightDp by remember(groupId) {
         mutableStateOf(BubbleChat.bubbleHeightDp(context).toFloat())
     }
@@ -560,7 +538,6 @@ fun BubbleChatScreen(
     var resizing by remember(groupId) { mutableStateOf(false) }
     val density = LocalDensity.current
     fun applyResize() {
-        if (floating) { resizing = false; return }
         resizing = false
         val target = dragHeightDp.toInt().coerceIn(200, 2000)
         dragHeightDp = target.toFloat()
@@ -573,11 +550,7 @@ fun BubbleChatScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                BubbleBg,
-                if (floating) RoundedCornerShape(24.dp)
-                else RoundedCornerShape(0.dp)
-            )
+            .background(BubbleBg)
     ) {
     Column(
         modifier = Modifier
@@ -589,16 +562,7 @@ fun BubbleChatScreen(
             .padding(12.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().then(
-                // v0.1.39 (Bos): floating — seret header buat
-                // pindah posisi jendela bebas.
-                if (floating) Modifier.pointerInput(Unit) {
-                    detectDragGestures { change, drag ->
-                        change.consume()
-                        onMove(drag.x, drag.y)
-                    }
-                } else Modifier
-            ),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -833,15 +797,11 @@ fun BubbleChatScreen(
                             onDragCancel = { applyResize() },
                             onDrag = { change, drag ->
                                 change.consume()
-                                if (floating) {
-                                    // Pojok atas-kanan: kanan =
-                                    // lebar+, atas = tinggi+.
-                                    onResizeWindow(drag.x, -drag.y, true)
-                                } else {
-                                    dragTotalYDp += with(density) { drag.y.toDp().value }
-                                    dragHeightDp = (dragStartHeightDp - dragTotalYDp)
-                                        .coerceIn(200f, 2000f)
-                                }
+                                // Pojok atas-kanan: seret ke
+                                // atas = panel lebih besar.
+                                dragTotalYDp += with(density) { drag.y.toDp().value }
+                                dragHeightDp = (dragStartHeightDp - dragTotalYDp)
+                                    .coerceIn(200f, 2000f)
                             }
                         )
                     },
@@ -867,15 +827,11 @@ fun BubbleChatScreen(
                             onDragCancel = { applyResize() },
                             onDrag = { change, drag ->
                                 change.consume()
-                                if (floating) {
-                                    // Pojok atas-kiri: kiri =
-                                    // lebar+, atas = tinggi+.
-                                    onResizeWindow(-drag.x, -drag.y, false)
-                                } else {
-                                    dragTotalYDp += with(density) { drag.y.toDp().value }
-                                    dragHeightDp = (dragStartHeightDp - dragTotalYDp)
-                                        .coerceIn(200f, 2000f)
-                                }
+                                // Pojok atas-kiri: seret ke
+                                // atas = panel lebih besar.
+                                dragTotalYDp += with(density) { drag.y.toDp().value }
+                                dragHeightDp = (dragStartHeightDp - dragTotalYDp)
+                                    .coerceIn(200f, 2000f)
                             }
                         )
                     },

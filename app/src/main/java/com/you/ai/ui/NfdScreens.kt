@@ -1072,22 +1072,6 @@ private fun PengaturanPage(
     var bubbleSize by remember {
         mutableStateOf(com.you.ai.BubbleChat.bubbleSize(context))
     }
-    // v0.1.44 (Bos): status Floating jangan basi — refresh
-    // tiap balik dari layar izin sistem (ON_RESUME), jangan
-    // cuma dibaca sekali pas Pengaturan dibuka.
-    var floatingOn by remember {
-        mutableStateOf(com.you.ai.FloatingBubble.canDraw(context))
-    }
-    DisposableEffect(context) {
-        val activity = context as? androidx.activity.ComponentActivity
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                floatingOn = com.you.ai.FloatingBubble.canDraw(context)
-            }
-        }
-        activity?.lifecycle?.addObserver(observer)
-        onDispose { activity?.lifecycle?.removeObserver(observer) }
-    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1266,25 +1250,6 @@ private fun PengaturanPage(
                                     .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
                             )
                         }
-                    }
-                })
-                Spacer(modifier = Modifier.height(8.dp))
-                // v0.1.39 (Bos): floating/overlay bubble chat.
-                Text(
-                    text = if (floatingOn)
-                        "Floating nyala — izin tampil di atas app lain aktif, panel chat melayang bebas, ikon bubble tetap"
-                    else "Floating mati — izin tampil di atas app lain belum aktif, bubble sistem yang jalan. Tap Izin Floating, nyalakan Youai, lalu balik sini",
-                    fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft,
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                WideButton(text = "Izin Floating", primary = false, withBg = true, onClick = {
-                    runCatching {
-                        context.startActivity(
-                            android.content.Intent(
-                                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                android.net.Uri.parse("package:" + context.packageName)
-                            )
-                        )
                     }
                 })
                 Spacer(modifier = Modifier.height(8.dp))

@@ -314,28 +314,6 @@ object MuseNotificationHelper {
         showStopAction = false
     )
 
-    /**
-     * v0.1.44 (Bos): ikon bubble ngilang sesudah diklik —
-     * BubbleActivity finish() sesudah toggle panel floating
-     * bikin sistem membuang bubble-nya. Posting ulang
-     * notifikasi grup yang sama (riwayat lama, senyap, tanpa
-     * pesan baru) sesudah activity selesai supaya ikon bubble
-     * balik melayang dan bisa diklik lagi buat nutup panel.
-     */
-    fun restoreBubbleIcon(context: Context, groupId: String, groupName: String) {
-        val last = relayHistories[groupId]?.lastOrNull()
-        showGroupMessages(
-            context = context,
-            groupId = groupId,
-            groupName = groupName,
-            messages = listOf((last?.sender ?: "NFD") to (last?.text ?: "Bubble YouAi")),
-            showStopAction = false,
-            autoExpandBubble = false,
-            appendHistory = last == null,
-            silentRestore = true
-        )
-    }
-
     private fun showGroupMessages(
         context: Context,
         groupId: String,
@@ -403,12 +381,7 @@ object MuseNotificationHelper {
         // di bawah Android 11 / bubble dimatikan user, notifikasi
         // ini tetap tampil biasa.
         BubbleChat.pushShortcut(context, groupId, groupName)
-        // v0.1.44 (Bos): panel floating lagi kebuka + heads-up
-        // notifikasi muncul di atasnya = dobel. Panel kebuka
-        // -> notifikasi senyap (satu saja: panelnya), ikon
-        // bubble tetap melayang.
-        val quiet = silentRestore ||
-            (FloatingBubble.canDraw(context) && FloatingBubble.panelOpen)
+        val quiet = silentRestore
         val notification = NotificationCompat.Builder(context, CHANNEL_GROUP_BUBBLE)
             .setSmallIcon(R.drawable.ic_stat_elixir)
             .apply {
@@ -455,21 +428,12 @@ object MuseNotificationHelper {
                 if (lastSender != null) {
                     addPerson(senderPerson(context, lastSender, ringByLabel))
                 }
-                // v0.1.45 (Bos): satu layout saja. Izin floating
-                // nyala -> TANPA BubbleMetadata: jendela bubble
-                // sistem tidak pernah dibuat, jadi tidak ada
-                // layout kedua kosong abu-abu bergantian dengan
-                // panel floating (video Bos v0.1.44). Ikon +
-                // panel satu service overlay, floating cuma
-                // resize panel. Izin mati -> bubble sistem penuh
-                // seperti v0.1.42 yang jalan.
-                if (!FloatingBubble.canDraw(context)) {
-                    BubbleChat.bubbleMetadata(
-                        context, groupId, groupName,
-                        autoExpandBubble
-                    )?.let { bubble ->
-                        setBubbleMetadata(bubble)
-                    }
+                // v0.1.45 (Bos): floating dihapus — satu panel
+                // bubble saja, resize di panelnya.
+                BubbleChat.bubbleMetadata(
+                    context, groupId, groupName, autoExpandBubble
+                )?.let { bubble ->
+                    setBubbleMetadata(bubble)
                 }
                 addAction(BubbleChat.replyAction(context, groupId, groupName))
                 if (showStopAction) addAction(0, "Berhenti", stopPending)
@@ -479,11 +443,6 @@ object MuseNotificationHelper {
         runCatching {
             NotificationManagerCompat.from(context)
                 .notify(("relay_$groupId").hashCode(), notification)
-        }
-        // v0.1.44: restore ikon tidak menyentuh panel floating
-        // (toggle-nya urusan klik ikon lewat BubbleActivity).
-        if (!silentRestore && FloatingBubble.canDraw(context)) {
-            FloatingBubble.show(context, groupId, groupName)
         }
     }
 
