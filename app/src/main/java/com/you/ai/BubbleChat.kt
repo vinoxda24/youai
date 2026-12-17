@@ -652,7 +652,7 @@ fun BubbleChatScreen(
         if (replyFocused) runCatching { replyFocus.requestFocus() }
     }
 
-    // v0.1.75 (Bos: panel kebesaran, ngga bisa di-resize
+    // v0.1.76 (Bos: panel kebesaran, ngga bisa di-resize
     // sesuka gw): panel bisa ditarik dari handle pojok
     // kanan bawah — lebar+tinggi panel berubah, ukuran
     // kesimpan, text+icon ikut mengecil proporsional
@@ -1135,6 +1135,17 @@ fun BubbleChatScreen(
             .clip(androidx.compose.foundation.shape.CircleShape)
             .background(BubblePanel, androidx.compose.foundation.shape.CircleShape)
             .border(1.dp, BubbleAccent, androidx.compose.foundation.shape.CircleShape)
+            .pointerInput(Unit) {
+                // Ketuk dua kali handle: panel balik penuh.
+                detectTapGestures(onDoubleTap = {
+                    panelWFrac = 1f
+                    panelHFrac = 1f
+                    bubblePrefs.edit()
+                        .putFloat("panel_w_frac_v6", 1f)
+                        .putFloat("panel_h_frac_v6", 1f)
+                        .apply()
+                })
+            }
             .pointerInput(panelMaxW, panelMaxH) {
                 val winW = with(baseDensity) { panelMaxW.toPx() }
                 val winH = with(baseDensity) { panelMaxH.toPx() }
