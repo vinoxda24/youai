@@ -27,6 +27,10 @@ object MuseNotificationHelper {
     const val EXTRA_GROUP_ID = "extra_group_id"
     const val EXTRA_MESSAGE_ID = "extra_message_id"
     private const val CHANNEL_MESSAGES = "muse_incoming_messages"
+    // v0.1.33: channel grup BARU — channel lama dibuat tanpa
+    // setAllowBubbles(true) dan sesudah terbuat app tidak bisa
+    // mengubahnya (hanya user), jadi bubble tidak pernah muncul.
+    private const val CHANNEL_GROUP_BUBBLE = "muse_group_bubble_v2"
     private const val CHANNEL_APPROVALS = "muse_approvals"
     private const val CHANNEL_MENTIONS = "muse_mentions"
     private const val MAX_RELAY_HISTORY = 7
@@ -145,6 +149,17 @@ object MuseNotificationHelper {
         ).apply {
             description = "Notifikasi saat anggota men-tag @bos atau @all"
         }
+        val groupBubbleChannel = NotificationChannel(
+            CHANNEL_GROUP_BUBBLE,
+            "Chat Grup YouAi",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Pesan grup dengan bubble chat melayang"
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                setAllowBubbles(true)
+            }
+        }
+        manager.createNotificationChannel(groupBubbleChannel)
         manager.createNotificationChannel(msgChannel)
         manager.createNotificationChannel(approvalChannel)
         manager.createNotificationChannel(mentionChannel)
@@ -286,7 +301,8 @@ object MuseNotificationHelper {
         groupId: String,
         groupName: String,
         messages: List<Pair<String, String>>,
-        showStopAction: Boolean
+        showStopAction: Boolean,
+        autoExpandBubble: Boolean = false
     ) {
         if (messages.isEmpty() || !canPostNotifications(context)) return
         ensureChannels(context)
@@ -345,7 +361,7 @@ object MuseNotificationHelper {
         // di bawah Android 11 / bubble dimatikan user, notifikasi
         // ini tetap tampil biasa.
         BubbleChat.pushShortcut(context, groupId, groupName)
-        val notification = NotificationCompat.Builder(context, CHANNEL_MESSAGES)
+        val notification = NotificationCompat.Builder(context, CHANNEL_GROUP_BUBBLE)
             .setSmallIcon(R.drawable.ic_stat_elixir)
             .apply {
                 if (lastSender != null) {
@@ -368,7 +384,7 @@ object MuseNotificationHelper {
                 if (lastSender != null) {
                     addPerson(senderPerson(context, lastSender, ringByLabel))
                 }
-                BubbleChat.bubbleMetadata(context, groupId, groupName)?.let { bubble ->
+                BubbleChat.bubbleMetadata(context, groupId, groupName, autoExpandBubble)?.let { bubble ->
                     setBubbleMetadata(bubble)
                 }
                 addAction(BubbleChat.replyAction(context, groupId, groupName))
@@ -380,6 +396,36 @@ object MuseNotificationHelper {
             NotificationManagerCompat.from(context)
                 .notify(("relay_$groupId").hashCode(), notification)
         }
+    }
+
+    /** v0.1.33 (Bos): status izin bubble buat kartu Pengaturan. */
+    fun bubbleStatus(context: Context): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return "Android di bawah 11: bubble tidak didukung"
+        ensureChannels(context)
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            ?: return "Status bubble tidak terbaca"
+        val appAllowed = runCatching { manager.areBubblesAllowed() }.getOrDefault(false)
+        val channelAllowed = runCatching {
+            manager.getNotificationChannel(CHANNEL_GROUP_BUBBLE)?.canBubble() == true
+        }.getOrDefault(false)
+        return when {
+            appAllowed && channelAllowed -> "Bubble diizinkan sistem"
+            !appAllowed -> "Bubble belum diizinkan buat YouAi — tap Izin Bubble"
+            else -> "Bubble channel grup mati — tap Izin Bubble"
+        }
+    }
+
+    /** v0.1.33 (Bos): tes bubble tanpa nunggu pesan grup. */
+    fun showTestBubble(context: Context) {
+        val group = runCatching { GroupRepository(context).loadGroups().firstOrNull() }.getOrNull()
+        showGroupMessages(
+            context = context,
+            groupId = group?.id ?: "tes-bubble",
+            groupName = group?.name ?: "Tes Bubble",
+            messages = listOf("NFD" to "Tes bubble YouAi — kalau lingkaran melayang muncul, bubble jalan Bos"),
+            showStopAction = false,
+            autoExpandBubble = true
+        )
     }
 
     /** v1.9.166: @bos/@all (case-insensitive) di teks pesan. */

@@ -1125,7 +1125,7 @@ private fun PengaturanPage(
                     fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft,
                 )
                 Spacer(modifier = Modifier.height(10.dp))
-                WideButton(text = "Buka Server Muse Talk", primary = false, onClick = { showServerPanel = true })
+                WideButton(text = "Buka Server Muse Talk", primary = false, withBg = true, onClick = { showServerPanel = true })
             }
         }
         // --- Auto Approve L2/L3 (Bos v0.1.32) ---
@@ -1183,7 +1183,44 @@ private fun PengaturanPage(
                     fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft,
                 )
                 Spacer(modifier = Modifier.height(10.dp))
-                WideButton(text = "Buka Proxy per Akun", primary = false, onClick = { showProxyPanel = true })
+                WideButton(text = "Buka Proxy per Akun", primary = false, withBg = true, onClick = { showProxyPanel = true })
+            }
+        }
+        // --- Bubble Chat (Bos v0.1.33) ---
+        GlassCard(shape = RoundedCornerShape(ElixirSpec.CardRadius)) {
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp)) {
+                Text(
+                    text = "Bubble Chat",
+                    fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.2.sp, color = p.ink,
+                )
+                Text(
+                    text = com.you.ai.MuseNotificationHelper.bubbleStatus(context),
+                    fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                WideButton(text = "Izin Bubble", primary = false, withBg = true, onClick = {
+                    val intent = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                        android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_BUBBLE_SETTINGS)
+                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+                    } else {
+                        android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+                    }
+                    runCatching { context.startActivity(intent) }.onFailure {
+                        runCatching {
+                            context.startActivity(
+                                android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+                            )
+                        }
+                    }
+                })
+                Spacer(modifier = Modifier.height(8.dp))
+                WideButton(text = "Tes Bubble", primary = false, withBg = true, onClick = {
+                    com.you.ai.MuseNotificationHelper.showTestBubble(context)
+                    Toast.makeText(context, "Tes bubble dikirim, keluar app buat lihat", Toast.LENGTH_LONG).show()
+                })
             }
         }
         Spacer(modifier = Modifier.height(28.dp))
@@ -1468,12 +1505,15 @@ private fun SettingSwitchRow(
 }
 
 @Composable
-private fun WideButton(text: String, primary: Boolean, onClick: () -> Unit) {
+private fun WideButton(text: String, primary: Boolean, withBg: Boolean = false, onClick: () -> Unit) {
     val p = NfdColors
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(999.dp))
+            // v0.1.33 (Bos): bg dikit biar ngga text doang —
+            // permukaan pil solid yang sudah ada (glassSoft).
+            .then(if (withBg) Modifier.background(p.glassSoft) else Modifier)
             .nfdGlass(RoundedCornerShape(999.dp), if (primary) p.glassStrong else p.glassSoft)
             .clickable(onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 13.dp),
@@ -1594,6 +1634,7 @@ private fun GridDock(gridCols: Int, onPick: (Int) -> Unit, modifier: Modifier = 
             // ada (NfdChip/GroupFilterPill off): nfdGlass
             // glassSoft + border edgeSoft.
             .clip(RoundedCornerShape(999.dp))
+            .background(p.glassSoft)
             .nfdGlass(RoundedCornerShape(999.dp), p.glassSoft)
             .padding(3.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1606,7 +1647,7 @@ private fun GridDock(gridCols: Int, onPick: (Int) -> Unit, modifier: Modifier = 
                     .size(width = cellWidth, height = 34.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .then(
-                        if (on) Modifier.nfdGlass(RoundedCornerShape(999.dp), p.glassStrong).border(1.dp, p.edge, RoundedCornerShape(999.dp))
+                        if (on) Modifier.background(p.glassStrong).nfdGlass(RoundedCornerShape(999.dp), p.glassStrong).border(1.dp, p.edge, RoundedCornerShape(999.dp))
                         else Modifier
                     )
                     .clickable { onPick(cols) },
@@ -3163,9 +3204,11 @@ private fun GroupFilterPill(
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
             .then(
-                if (on) Modifier.nfdGlass(RoundedCornerShape(999.dp), p.glassStrong).border(1.dp, p.edge, RoundedCornerShape(999.dp))
-                // v0.1.12: pil filter (off) ikut Glass Lab.
-                else Modifier.nfdGlass(RoundedCornerShape(999.dp), p.glassSoft)
+                // v0.1.33 (Bos): bg pil solid sedikit lebih terang
+                // dari panel, terpilih lebih terang + border tipis
+                // (kayak pil Chat pribadi/Semua chat/Broadcast).
+                if (on) Modifier.background(p.glassStrong).nfdGlass(RoundedCornerShape(999.dp), p.glassStrong).border(1.dp, p.edge, RoundedCornerShape(999.dp))
+                else Modifier.background(p.glassSoft).nfdGlass(RoundedCornerShape(999.dp), p.glassSoft)
             )
             .clickable(onClick = onClick)
             .heightIn(min = 40.dp).padding(horizontal = 12.dp, vertical = 8.dp),

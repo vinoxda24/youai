@@ -90,6 +90,15 @@ object BubbleChat {
                 .setIcon(IconCompat.createWithResource(context, R.mipmap.ic_launcher))
                 .setIntent(bubbleIntent(context, groupId, groupName))
                 .setLongLived(true)
+                // v0.1.33: shortcut percakapan wajib Person, tanpa
+                // ini sistem tidak menganggapnya percakapan bubble.
+                .setPerson(
+                    androidx.core.app.Person.Builder()
+                        .setName(groupName.ifBlank { "Grup" })
+                        .setKey(shortcutId(groupId))
+                        .setIcon(IconCompat.createWithResource(context, R.mipmap.ic_launcher))
+                        .build()
+                )
                 .setCategories(setOf("android.shortcut.conversation"))
                 .build()
             ShortcutManagerCompat.pushDynamicShortcut(context, shortcut)
@@ -103,7 +112,8 @@ object BubbleChat {
     fun bubbleMetadata(
         context: Context,
         groupId: String,
-        groupName: String
+        groupName: String,
+        autoExpand: Boolean = false
     ): NotificationCompat.BubbleMetadata? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
         val pending = PendingIntent.getActivity(
@@ -117,7 +127,7 @@ object BubbleChat {
             IconCompat.createWithResource(context, R.mipmap.ic_launcher)
         )
             .setDesiredHeight(600)
-            .setAutoExpandBubble(false)
+            .setAutoExpandBubble(autoExpand)
             .setSuppressNotification(false)
             .build()
     }

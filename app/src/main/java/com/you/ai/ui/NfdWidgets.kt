@@ -136,12 +136,13 @@ fun NfdChip(
         modifier = modifier
             .clip(RoundedCornerShape(999.dp))
             .then(
-                if (on) Modifier.nfdGlass(RoundedCornerShape(999.dp), p.ok).border(1.dp, p.edge, RoundedCornerShape(999.dp))
+                if (on) Modifier.background(p.ok).nfdGlass(RoundedCornerShape(999.dp), p.ok).border(1.dp, p.edge, RoundedCornerShape(999.dp))
                 // v0.1.8: pil kaca (off) ikut "Besar blur" — dulu
                 // latarnya datar p.glassSoft tanpa Haze, jadi slider
                 // blur tidak pernah mengubah pil apa pun.
                 // v0.1.12: opasitasnya juga ngikut "Opasitas kaca".
-                else Modifier.nfdGlass(RoundedCornerShape(999.dp), p.glassSoft)
+                // v0.1.33 (Bos): bg pil solid lebih terang dari panel.
+                else Modifier.background(p.glassSoft).nfdGlass(RoundedCornerShape(999.dp), p.glassSoft)
             )
             .clickable(onClick = onClick)
             .heightIn(min = 40.dp).padding(horizontal = 12.dp, vertical = 8.dp),
