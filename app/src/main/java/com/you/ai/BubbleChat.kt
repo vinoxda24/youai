@@ -134,7 +134,7 @@ object BubbleChat {
      * transparan, panel chat di dalamnya yang ukuran dan
      * posisinya berubah langsung saat tepi atas/bawah diseret.
      */
-    fun bubbleHeightDp(context: Context): Int = screenHeightDp(context)
+    fun bubbleHeightDp(context: Context): Int = panelHeightDp(context)
 
     /** Tinggi panel chat: hasil resize tersimpan, atau default
      *  dari setting Kecil/Sedang/Besar. */
@@ -455,13 +455,19 @@ class BubbleActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         readIntent(intent)
-        // v0.1.50 (Bos): satu panel bubble, jendela transparan
-        // setinggi layar, panel di-resize seret semua tepi.
+        // v0.1.55 (Bos): edit v0.1.53, layout saja — panel
+        // mengisi jendela, latar opak, tinggi jendela =
+        // tinggi panel tersimpan, tidak tembus ke belakang.
         runCatching {
             window.setBackgroundDrawable(
-                android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
+                android.graphics.drawable.ColorDrawable(0xFF171423.toInt())
             )
             window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            val density = resources.displayMetrics.density
+            window.setLayout(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                (BubbleChat.panelHeightDp(this) * density).toInt()
+            )
         }
         setContent {
           // v0.1.52 (Bos): panel bubble samain kayak chat di app —
@@ -564,9 +570,6 @@ fun BubbleChatScreen(
     var panelHeightDp by remember {
         mutableFloatStateOf(BubbleChat.panelHeightDp(context).toFloat())
     }
-    var panelOffsetDp by remember {
-        mutableFloatStateOf(BubbleChat.panelOffsetDp(context).toFloat())
-    }
     var resizing by remember { mutableStateOf(false) }
     fun vibrate() {
         runCatching {
@@ -589,22 +592,25 @@ fun BubbleChatScreen(
         }
     }
     fun savePanel() {
-        BubbleChat.savePanelSize(
-            context, panelHeightDp.toInt(), panelOffsetDp.toInt()
-        )
+        BubbleChat.savePanelSize(context, panelHeightDp.toInt(), 0)
+        val gid = currentGroupId ?: groupId
+        if (gid != null) {
+            MuseNotificationHelper.refreshBubbleHeight(
+                context, gid, currentGroupName
+            )
+        }
     }
     // Seret tepi atas/bawah: sisi seberang tetap, kayak
     // resize jendela sistem. dy dalam dp.
     fun applyResize(dy: Float, top: Boolean, bottom: Boolean) {
-        if (top) {
-            val maxH = maxOf(240f, panelOffsetDp + panelHeightDp)
-            val newH = (panelHeightDp - dy).coerceIn(240f, maxH)
-            panelOffsetDp += panelHeightDp - newH
-            panelHeightDp = newH
-        }
-        if (bottom) {
-            val maxH = maxOf(240f, screenHeightDp - panelOffsetDp)
-            panelHeightDp = (panelHeightDp + dy).coerceIn(240f, maxH)
+        val maxH = maxOf(240f, screenHeightDp * 0.92f)
+        if (top) panelHeightDp = (panelHeightDp - dy).coerceIn(240f, maxH)
+        if (bottom) panelHeightDp = (panelHeightDp + dy).coerceIn(240f, maxH)
+        runCatching {
+            (context as? android.app.Activity)?.window?.setLayout(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                with(density) { panelHeightDp.dp.roundToPx() }
+            )
         }
     }
 
@@ -665,8 +671,8 @@ fun BubbleChatScreen(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .pointerInput(panelOffsetDp, panelHeightDp) {
-                val topPx = panelOffsetDp.dp.toPx()
+            .pointerInput(panelHeightDp) {
+                val topPx = 0f
                 val bottomPx = topPx + panelHeightDp.dp.toPx()
                 awaitPointerEventScope {
                     while (true) {
@@ -686,9 +692,12 @@ fun BubbleChatScreen(
     Box(
         modifier = Modifier
             .align(Alignment.TopCenter)
-            .offset(y = panelOffsetDp.dp)
             .fillMaxWidth()
-            .height(minOf(panelHeightDp.dp, availableHeight))
+            .then(
+                if (resizing) Modifier.height(
+                    minOf(panelHeightDp.dp, availableHeight)
+                ) else Modifier.fillMaxHeight()
+            )
             .clip(RoundedCornerShape(20.dp))
             .background(BubbleBg, RoundedCornerShape(20.dp))
             .border(
