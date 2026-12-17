@@ -30,7 +30,7 @@ object MuseNotificationHelper {
     // v0.1.33: channel grup BARU — channel lama dibuat tanpa
     // setAllowBubbles(true) dan sesudah terbuat app tidak bisa
     // mengubahnya (hanya user), jadi bubble tidak pernah muncul.
-    private const val CHANNEL_GROUP_BUBBLE = "muse_group_bubble_v2"
+    private const val CHANNEL_GROUP_BUBBLE = "muse_group_bubble_v3"
     private const val CHANNEL_APPROVALS = "muse_approvals"
     private const val CHANNEL_MENTIONS = "muse_mentions"
     private const val MAX_RELAY_HISTORY = 7
@@ -283,6 +283,24 @@ object MuseNotificationHelper {
      * notifikasi grup diperbarui dengan pesan sendiri (spinner
      * berhenti, bubble tetap tampil pola Messenger).
      */
+    /**
+     * v0.1.35 (Bos): sesudah seret handle resize, posting ulang
+     * notifikasi bubble grup yang sama supaya sistem menerapkan
+     * desiredHeight baru (jendela bubble tidak bisa di-resize
+     * langsung dari dalam activity).
+     */
+    fun refreshBubble(context: Context, groupId: String, groupName: String) {
+        val last = relayHistories[groupId]?.lastOrNull()
+        showGroupMessages(
+            context = context,
+            groupId = groupId,
+            groupName = groupName,
+            messages = listOf((last?.sender ?: "NFD") to (last?.text ?: "Bubble YouAi")),
+            showStopAction = false,
+            autoExpandBubble = true
+        )
+    }
+
     fun showOwnBubbleReply(
         context: Context,
         groupId: String,
@@ -405,14 +423,12 @@ object MuseNotificationHelper {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             ?: return "Status bubble tidak terbaca"
         val appAllowed = runCatching { manager.areBubblesAllowed() }.getOrDefault(false)
-        val channelAllowed = runCatching {
-            manager.getNotificationChannel(CHANNEL_GROUP_BUBBLE)?.canBubble() == true
-        }.getOrDefault(false)
-        return when {
-            appAllowed && channelAllowed -> "Bubble diizinkan sistem"
-            !appAllowed -> "Bubble belum diizinkan buat YouAi — tap Izin Bubble"
-            else -> "Bubble channel grup mati — tap Izin Bubble"
-        }
+        // v0.1.35 (Bos): bubble muncul di HP tapi status bilang
+        // channel mati — canBubble() di HiOS/TECNO balikin
+        // false padahal bubble jalan. areBubblesAllowed yang
+        // menentukan; jangan tampilkan mati kalau itu true.
+        return if (appAllowed) "Bubble diizinkan sistem"
+        else "Bubble belum diizinkan buat YouAi — tap Izin Bubble"
     }
 
     /**
@@ -424,7 +440,16 @@ object MuseNotificationHelper {
         val groups = runCatching { GroupRepository(context).loadGroups() }
             .getOrDefault(emptyList())
         val lastId = GroupChatNavigation.lastOpenedGroupId(context)
-        val group = groups.firstOrNull { it.id == lastId } ?: groups.firstOrNull()
+        // v0.1.35 (Bos): default bubble = chat terakhir Bos buka
+        // (termasuk DM), bukan DM NFD/grup pertama. Belum ada
+        // catatan -> grup dengan pesan paling baru.
+        val group = groups.firstOrNull { it.id == lastId }
+            ?: runCatching {
+                val latest = GroupRepository(context).loadMessages()
+                    .maxByOrNull { it.epochMs }
+                groups.firstOrNull { it.id == latest?.groupId }
+            }.getOrNull()
+            ?: groups.firstOrNull()
         showGroupMessages(
             context = context,
             groupId = group?.id ?: "tes-bubble",

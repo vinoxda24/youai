@@ -10,6 +10,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +40,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -68,7 +72,9 @@ object BubbleChat {
     const val ACTION_REPLY = "com.you.ai.action.BUBBLE_REPLY"
     const val KEY_REPLY_TEXT = "bubble_reply_text"
 
-    fun shortcutId(groupId: String): String = "youai_group_$groupId"
+    // v0.1.35 (Bos): id baru biar shortcut lama berikon kotak
+    // tidak nyangkut di sistem.
+    fun shortcutId(groupId: String): String = "youai_group_v2_$groupId"
 
     /**
      * v0.1.34 (Bos): ukuran jendela bubble bisa diatur —
@@ -81,10 +87,29 @@ object BubbleChat {
             val metrics = context.resources.displayMetrics
             (metrics.heightPixels / metrics.density).toInt()
         }.getOrDefault(900)
+        // v0.1.35 (Bos): hasil seret handle resize pojok jadi
+        // ukuran tersimpan, menang atas Kecil/Sedang/Besar.
+        val custom = runCatching {
+            context.getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
+                .getInt("bubble_height_dp", 0)
+        }.getOrDefault(0)
+        if (custom > 0) return custom.coerceIn(300, screenDp)
         return when (bubbleSize(context)) {
             "kecil" -> minOf(400, screenDp)
             "besar" -> screenDp
             else -> minOf(600, screenDp)
+        }
+    }
+
+    /** Simpan tinggi hasil seret resize (maks ukuran sistem). */
+    fun setBubbleHeightDp(context: Context, heightDp: Int) {
+        runCatching {
+            val metrics = context.resources.displayMetrics
+            val screenDp = (metrics.heightPixels / metrics.density).toInt()
+            context.getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
+                .edit()
+                .putInt("bubble_height_dp", heightDp.coerceIn(300, screenDp))
+                .apply()
         }
     }
 
@@ -97,7 +122,8 @@ object BubbleChat {
     fun setBubbleSize(context: Context, size: String) {
         runCatching {
             context.getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
-                .edit().putString("bubble_size", size).apply()
+                .edit().putString("bubble_size", size)
+                .remove("bubble_height_dp").apply()
         }
     }
 
@@ -111,7 +137,11 @@ object BubbleChat {
             context.resources, R.drawable.ic_bubble_robot
         )
         return if (bitmap != null) {
-            IconCompat.createWithAdaptiveBitmap(bitmap)
+            // v0.1.35 (Bos): JANGAN adaptive bitmap — sistem
+            // (TECNO/HiOS) memasker adaptive icon jadi squircle
+            // kotak. Bitmap biasa: alpha lingkaran transparan
+            // di luar robot dipertahankan, ikon benar bundar.
+            IconCompat.createWithBitmap(bitmap)
         } else {
             IconCompat.createWithResource(context, R.mipmap.ic_launcher)
         }
@@ -132,6 +162,12 @@ object BubbleChat {
      */
     fun pushShortcut(context: Context, groupId: String, groupName: String) {
         runCatching {
+            // v0.1.35: buang shortcut id lama (ikon kotak).
+            runCatching {
+                ShortcutManagerCompat.removeDynamicShortcuts(
+                    context, listOf("youai_group_$groupId")
+                )
+            }
             val shortcut = ShortcutInfoCompat.Builder(context, shortcutId(groupId))
                 .setShortLabel(groupName.ifBlank { "Grup" })
                 .setLongLabel(groupName.ifBlank { "Grup Youai" })
@@ -387,6 +423,8 @@ class BubbleActivity : ComponentActivity() {
             intent?.getStringExtra(MuseNotificationHelper.EXTRA_GROUP_ID)
         groupNameState.value =
             intent?.getStringExtra(BubbleChat.EXTRA_GROUP_NAME) ?: "Grup"
+        // v0.1.35 (Bos): chat bubble yang dibuka = chat terakhir.
+        groupIdState.value?.let { GroupChatNavigation.saveLastOpenedGroup(this, it) }
     }
 
     private fun openFullApp(groupId: String?) {
@@ -417,20 +455,25 @@ private fun BubbleChatScreen(
     onBack: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    var messages by remember(groupId) { mutableStateOf<List<LocalGroupMessage>>(emptyList()) }
-    var draft by remember(groupId) { mutableStateOf("") }
-    var sending by remember(groupId) { mutableStateOf(false) }
+    // v0.1.35 (Bos): back di chat bubble kembali ke daftar chat
+    // di dalam bubble (seperti di app), bubble tidak hilang.
+    var currentGroupId by remember(groupId) { mutableStateOf(groupId) }
+    var currentGroupName by remember(groupId) { mutableStateOf(groupName) }
+    var showList by remember(groupId) { mutableStateOf(false) }
+    var messages by remember(currentGroupId) { mutableStateOf<List<LocalGroupMessage>>(emptyList()) }
+    var draft by remember(currentGroupId) { mutableStateOf("") }
+    var sending by remember(currentGroupId) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
 
     fun reload() {
-        if (groupId == null) return
+        if (currentGroupId == null) return
         messages = GroupRepository(context).loadMessages()
-            .filter { it.groupId == groupId }
+            .filter { it.groupId == currentGroupId }
             .takeLast(50)
     }
 
-    LaunchedEffect(groupId) {
+    LaunchedEffect(currentGroupId) {
         reload()
         // Pesan baru dari service polling tampil tanpa tutup bubble.
         while (true) {
@@ -444,10 +487,30 @@ private fun BubbleChatScreen(
         }
     }
 
-    Column(
+    // v0.1.35 (Bos): tekan lama pojok atas-kanan / bawah-kiri
+    // memunculkan handle resize; seret handle besar/kecilkan
+    // jendela bubble (tinggi; lebar ikut sistem), hasil seret
+    // tersimpan persisten.
+    var showHandles by remember(groupId) { mutableStateOf(false) }
+    var dragHeightDp by remember(groupId) {
+        mutableStateOf(BubbleChat.bubbleHeightDp(context).toFloat())
+    }
+    val density = LocalDensity.current
+    fun applyResize() {
+        BubbleChat.setBubbleHeightDp(context, dragHeightDp.toInt())
+        if (groupId != null) {
+            MuseNotificationHelper.refreshBubble(context, groupId, groupName)
+        }
+    }
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(BubbleBg)
+    ) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
             .padding(12.dp)
     ) {
         Row(
@@ -459,7 +522,7 @@ private fun BubbleChatScreen(
                 // v0.1.34 (Bos): tombol kembali bundar pojok kiri
                 // atas header — tap tutup bubble.
                 Button(
-                    onClick = onBack,
+                    onClick = { showList = true },
                     modifier = Modifier.size(40.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
                     colors = ButtonDefaults.buttonColors(
@@ -471,7 +534,7 @@ private fun BubbleChatScreen(
                     Text("‹", fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 }
                 Text(
-                    groupName,
+                    if (showList) "Chat" else currentGroupName,
                     color = BubbleText,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
@@ -490,7 +553,44 @@ private fun BubbleChatScreen(
             }
         }
 
-        LazyColumn(
+        if (showList) {
+            val groups = remember(showList) {
+                runCatching { GroupRepository(context).loadGroups() }
+                    .getOrDefault(emptyList())
+            }
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(groups, key = { it.id }) { group ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(BubblePanel, RoundedCornerShape(16.dp))
+                            .pointerInput(group.id) {
+                                detectTapGestures(onTap = {
+                                    currentGroupId = group.id
+                                    currentGroupName = group.name
+                                    showList = false
+                                    GroupChatNavigation.saveLastOpenedGroup(context, group.id)
+                                })
+                            }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            group.name,
+                            color = BubbleText,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        } else LazyColumn(
             state = listState,
             modifier = Modifier
                 .weight(1f)
@@ -566,13 +666,13 @@ private fun BubbleChatScreen(
             Button(
                 onClick = {
                     val text = draft.trim()
-                    if (text.isBlank() || groupId == null || sending) return@Button
+                    if (text.isBlank() || currentGroupId == null || sending) return@Button
                     sending = true
                     draft = ""
                     scope.launch {
                         val group = withContext(Dispatchers.IO) {
                             GroupRepository(context).loadGroups()
-                                .firstOrNull { it.id == groupId }
+                                .firstOrNull { it.id == currentGroupId }
                         }
                         if (group != null) {
                             withContext(Dispatchers.IO) {
@@ -592,6 +692,82 @@ private fun BubbleChatScreen(
             ) {
                 Text(if (sending) "…" else "Kirim", fontWeight = FontWeight.Bold)
             }
+        }
+    }
+
+        // Zona tekan lama pojok atas-kanan + bawah-kiri.
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .size(56.dp)
+                .pointerInput(Unit) {
+                    detectTapGestures(onLongPress = { showHandles = true })
+                }
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .size(56.dp)
+                .pointerInput(Unit) {
+                    detectTapGestures(onLongPress = { showHandles = true })
+                }
+        )
+        if (showHandles) {
+            // Handle atas-kanan: seret ke atas = lebih besar.
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+                    .size(34.dp)
+                    .background(BubbleAccent, androidx.compose.foundation.shape.CircleShape)
+                    .pointerInput(Unit) {
+                        detectDragGestures(
+                            onDragEnd = { applyResize() },
+                            onDrag = { change, drag ->
+                                change.consume()
+                                dragHeightDp = (dragHeightDp -
+                                    with(density) { drag.y.toDp().value })
+                                    .coerceIn(300f, 2000f)
+                            }
+                        )
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Text("↗", color = BubbleBg, fontWeight = FontWeight.Bold)
+            }
+            // Handle bawah-kiri: seret ke bawah = lebih besar.
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(6.dp)
+                    .size(34.dp)
+                    .background(BubbleAccent, androidx.compose.foundation.shape.CircleShape)
+                    .pointerInput(Unit) {
+                        detectDragGestures(
+                            onDragEnd = { applyResize() },
+                            onDrag = { change, drag ->
+                                change.consume()
+                                dragHeightDp = (dragHeightDp +
+                                    with(density) { drag.y.toDp().value })
+                                    .coerceIn(300f, 2000f)
+                            }
+                        )
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Text("↙", color = BubbleBg, fontWeight = FontWeight.Bold)
+            }
+            Text(
+                "${dragHeightDp.toInt()}dp",
+                color = BubbleAccent,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 6.dp)
+                    .background(BubblePanel, RoundedCornerShape(999.dp))
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            )
         }
     }
 }

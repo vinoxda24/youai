@@ -588,10 +588,10 @@ class BridgePollingService : Service() {
             socket.connect()
         }
         try {
-            // Heartbeat tiap 25 detik selama tersambung.
+            // Heartbeat tiap 15 detik; WebSocket jalur utama, catch-up REST cuma cadangan ~60 detik (Bos).
             var heartbeatTick = 0
             while (!disconnected.isCompleted) {
-                val reason = kotlinx.coroutines.withTimeoutOrNull(25_000L) {
+                val reason = kotlinx.coroutines.withTimeoutOrNull(15_000L) {
                     disconnected.await()
                 }
                 if (reason != null) {
@@ -610,7 +610,7 @@ class BridgePollingService : Service() {
                 // lokal tetap "berhasil", pesan grup hilang tanpa
                 // notifikasi. Dedupe id lokal menjaga tidak dobel.
                 heartbeatTick++
-                if (heartbeatTick % 2 == 0) {
+                if (heartbeatTick % 4 == 0) {
                     val groupsNow = groupRepository.loadGroups()
                         .filter {
                             it.transportMode == backend &&

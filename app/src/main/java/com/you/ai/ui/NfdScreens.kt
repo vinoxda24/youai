@@ -56,6 +56,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -1545,10 +1546,20 @@ private fun WideButton(text: String, primary: Boolean, withBg: Boolean = false, 
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(999.dp))
-            // v0.1.33 (Bos): bg dikit biar ngga text doang —
-            // permukaan pil solid yang sudah ada (glassSoft).
-            .then(if (withBg) Modifier.background(p.glassSoft) else Modifier)
-            .nfdGlass(RoundedCornerShape(999.dp), if (primary) p.glassStrong else p.glassSoft)
+            // v0.1.35 (Bos): bg harus KELIHATAN — glassSoft
+            // sama persis warna kartu (surfaceContainer) jadi
+            // tombol kelihatan text doang di HP. Pil solid
+            // campuran permukaan terang + aksen, border edge.
+            .then(
+                if (withBg) Modifier
+                    .background(lerp(p.glassStrong.copy(alpha = 1f), p.btn, 0.22f), RoundedCornerShape(999.dp))
+                    .border(1.dp, p.edge, RoundedCornerShape(999.dp))
+                else Modifier
+            )
+            .then(
+                if (withBg) Modifier
+                else Modifier.nfdGlass(RoundedCornerShape(999.dp), if (primary) p.glassStrong else p.glassSoft)
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 13.dp),
         contentAlignment = Alignment.Center,

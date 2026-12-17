@@ -206,7 +206,7 @@ class MuseRealtimeSocket(
     private val onDisconnected: (String) -> Unit
 ) {
     private val client = OkHttpClient.Builder()
-        .pingInterval(30, TimeUnit.SECONDS)
+        .pingInterval(20, TimeUnit.SECONDS)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(0, TimeUnit.MILLISECONDS)
         .build()
@@ -215,6 +215,10 @@ class MuseRealtimeSocket(
     private val disconnectNotified = AtomicBoolean(false)
     @Volatile
     private var webSocket: WebSocket? = null
+    // v0.1.35 (Bos): watchdog socket mati diam-diam — catat
+    // pesan terakhir dari server (termasuk balasan heartbeat).
+    @Volatile
+    private var lastSeenMs: Long = System.currentTimeMillis()
 
     fun connect() {
         val base = settings.supabaseUrl.trim().trimEnd('/')
@@ -229,6 +233,7 @@ class MuseRealtimeSocket(
             .build()
         webSocket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                lastSeenMs = System.currentTimeMillis()
                 sendJoin(webSocket)
             }
 
@@ -248,6 +253,9 @@ class MuseRealtimeSocket(
 
     fun heartbeat(): Boolean {
         val socket = webSocket ?: return false
+        // Tidak ada kabar dari server >45 detik = socket mati
+        // diam-diam, walau send() lokal masih "berhasil".
+        if (System.currentTimeMillis() - lastSeenMs > 45_000L) return false
         val payload = JSONObject()
             .put("topic", "phoenix")
             .put("event", "heartbeat")
@@ -294,6 +302,7 @@ class MuseRealtimeSocket(
     }
 
     private fun handleMessage(text: String) {
+        lastSeenMs = System.currentTimeMillis()
         val message = runCatching { JSONObject(text) }.getOrNull() ?: return
         when (message.optString("event")) {
             "postgres_changes" -> {
