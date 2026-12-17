@@ -36,7 +36,7 @@ import kotlin.math.roundToInt
  * saat izin nyala, jadi tidak ada jendela kedua kosong
  * abu-abu bergantian (video Bos v0.1.44). Klik ikon toggle
  * panel, seret ikon pindah, resize pojok atas-kanan/
- * bawah-kiri panah doang, ukuran+posisi tersimpan. Izin
+ * atas-kiri panah doang (Bos: yang bawah dikeatasin), ukuran+posisi tersimpan. Izin
  * overlay mati -> bubble sistem penuh seperti v0.1.42.
  */
 object FloatingBubble {
@@ -320,8 +320,9 @@ class FloatingBubbleService : Service(), LifecycleOwner,
     }
 
     /**
-     * Resize pojok: atas-kanan (lebar+, tinggi dari atas) dan
-     * bawah-kiri (lebar dari kiri, tinggi+). Mulus mengikuti
+     * Resize pojok atas: atas-kanan (lebar+, tinggi dari atas)
+     * dan atas-kiri (lebar+tinggi dari kiri-atas, Bos: resize
+     * yang bawah dikeatasin). Mulus mengikuti
      * jari, maks ukuran sistem (layar).
      */
     private fun resizeWindow(dwPx: Float, dhPx: Float, fromTopRight: Boolean) {
@@ -338,11 +339,13 @@ class FloatingBubbleService : Service(), LifecycleOwner,
             lp.width = newW
             lp.height = newH
         } else {
+            // Atas-kiri: tepi kiri + tepi atas yang bergerak.
             val newW = (lp.width + dwPx.roundToInt())
                 .coerceIn(minW, lp.x + lp.width)
             val newH = (lp.height + dhPx.roundToInt())
-                .coerceIn(minH, metrics.heightPixels - lp.y)
+                .coerceIn(minH, lp.y + lp.height)
             lp.x += lp.width - newW
+            lp.y += lp.height - newH
             lp.width = newW
             lp.height = newH
         }

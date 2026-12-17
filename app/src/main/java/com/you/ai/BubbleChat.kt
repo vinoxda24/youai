@@ -541,7 +541,7 @@ fun BubbleChatScreen(
         if (replyFocused) runCatching { replyFocus.requestFocus() }
     }
 
-    // v0.1.35 (Bos): tekan lama pojok atas-kanan / bawah-kiri
+    // v0.1.35 (Bos): tekan lama pojok atas-kanan / atas-kiri
     // memunculkan handle resize; seret handle besar/kecilkan
     // jendela bubble (tinggi; lebar ikut sistem), hasil seret
     // tersimpan persisten.
@@ -797,7 +797,8 @@ fun BubbleChatScreen(
         }
     }
 
-        // Zona tekan lama pojok atas-kanan + bawah-kiri.
+        // Zona tekan lama pojok atas-kanan + atas-kiri
+        // (v0.1.45 Bos: resize yang bawah dikeatasin).
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
@@ -808,7 +809,7 @@ fun BubbleChatScreen(
         )
         Box(
             modifier = Modifier
-                .align(Alignment.BottomStart)
+                .align(Alignment.TopStart)
                 .size(56.dp)
                 .pointerInput(Unit) {
                     detectTapGestures(onLongPress = { showHandles = true })
@@ -848,10 +849,11 @@ fun BubbleChatScreen(
             ) {
                 Text("↗", color = BubbleAccent, fontWeight = FontWeight.Bold)
             }
-            // Handle bawah-kiri: seret ke bawah = lebih besar.
+            // Handle atas-kiri (dulu bawah-kiri, Bos: dikeatasin):
+            // seret ke atas = lebih besar.
             Box(
                 modifier = Modifier
-                    .align(Alignment.BottomStart)
+                    .align(Alignment.TopStart)
                     .padding(6.dp)
                     .size(34.dp)
                     .pointerInput(Unit) {
@@ -866,12 +868,12 @@ fun BubbleChatScreen(
                             onDrag = { change, drag ->
                                 change.consume()
                                 if (floating) {
-                                    // Pojok bawah-kiri: kiri =
-                                    // lebar+, bawah = tinggi+.
-                                    onResizeWindow(-drag.x, drag.y, false)
+                                    // Pojok atas-kiri: kiri =
+                                    // lebar+, atas = tinggi+.
+                                    onResizeWindow(-drag.x, -drag.y, false)
                                 } else {
                                     dragTotalYDp += with(density) { drag.y.toDp().value }
-                                    dragHeightDp = (dragStartHeightDp + dragTotalYDp)
+                                    dragHeightDp = (dragStartHeightDp - dragTotalYDp)
                                         .coerceIn(200f, 2000f)
                                 }
                             }
@@ -879,7 +881,7 @@ fun BubbleChatScreen(
                     },
                 contentAlignment = Alignment.Center
             ) {
-                Text("↙", color = BubbleAccent, fontWeight = FontWeight.Bold)
+                Text("↖", color = BubbleAccent, fontWeight = FontWeight.Bold)
             }
         }
     }
