@@ -1200,46 +1200,15 @@ private fun PengaturanPage(
                     text = com.you.ai.MuseNotificationHelper.bubbleStatus(context),
                     fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft,
                 )
-                // v0.1.50 (Bos): setting ukuran Kecil/Sedang/Besar
-                // dihapus — ukuran panel diatur langsung seret
-                // pojokan panel, isi ikut menyesuaikan.
+                // v0.1.52 (Bos): tombol izin di Pengaturan dihapus —
+                // izin bubble/baterai/autostart keluar pas pertama
+                // kali instal/buka saja. Tes Bubble tetap.
                 Text(
-                    text = "Ukuran panel: seret pojokan panel chat, ditarik melebar didorong mengecil",
+                    text = "Ukuran panel: seret tepi atas/bawah panel chat",
                     fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft,
                     modifier = Modifier.padding(top = 6.dp),
                 )
                 Spacer(modifier = Modifier.height(10.dp))
-                WideButton(text = "Izin Bubble", primary = false, withBg = true, onClick = {
-                    val intent = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-                        android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_BUBBLE_SETTINGS)
-                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
-                    } else {
-                        android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
-                    }
-                    runCatching { context.startActivity(intent) }.onFailure {
-                        runCatching {
-                            context.startActivity(
-                                android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
-                            )
-                        }
-                    }
-                })
-                Spacer(modifier = Modifier.height(8.dp))
-                Spacer(modifier = Modifier.height(8.dp))
-                WideButton(text = "Izin Baterai (Unrestricted)", primary = false, withBg = true, onClick = {
-                    (context as? android.app.Activity)?.let {
-                        com.you.ai.BatteryOpt.requestExemption(it)
-                    }
-                })
-                Spacer(modifier = Modifier.height(8.dp))
-                WideButton(text = "Izin Autostart", primary = false, withBg = true, onClick = {
-                    (context as? android.app.Activity)?.let {
-                        com.you.ai.BatteryOpt.openAutostartSettings(it)
-                    }
-                })
-                Spacer(modifier = Modifier.height(8.dp))
                 WideButton(text = "Tes Bubble", primary = false, withBg = true, onClick = {
                     com.you.ai.MuseNotificationHelper.showTestBubble(context)
                     Toast.makeText(context, "Tes bubble dikirim, keluar app buat lihat", Toast.LENGTH_LONG).show()

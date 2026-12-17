@@ -439,7 +439,7 @@ object MuseNotificationHelper {
         // false padahal bubble jalan. areBubblesAllowed yang
         // menentukan; jangan tampilkan mati kalau itu true.
         return if (appAllowed) "Bubble diizinkan sistem"
-        else "Bubble belum diizinkan buat YouAi — tap Izin Bubble"
+        else "Bubble belum diizinkan buat YouAi"
     }
 
     /**
