@@ -686,12 +686,14 @@ fun BubbleChatScreen(
         (maxHeight.value * panelHFrac) / 640f,
         (maxWidth.value * panelWFrac) / 400f
     ).coerceIn(0.6f, 1f)
+    val panelMaxW = maxWidth
+    val panelMaxH = maxHeight
     Box(modifier = Modifier.fillMaxSize()) {
     Box(
         modifier = Modifier
             .align(Alignment.TopCenter)
-            .width(maxWidth * panelWFrac)
-            .height(maxHeight * panelHFrac)
+            .width(panelMaxW * panelWFrac)
+            .height(panelMaxH * panelHFrac)
             .clip(RoundedCornerShape(20.dp))
             .background(BubbleBg, RoundedCornerShape(20.dp))
             .border(1.dp, BubblePanel, RoundedCornerShape(20.dp))
@@ -1133,9 +1135,9 @@ fun BubbleChatScreen(
             .clip(androidx.compose.foundation.shape.CircleShape)
             .background(BubblePanel, androidx.compose.foundation.shape.CircleShape)
             .border(1.dp, BubbleAccent, androidx.compose.foundation.shape.CircleShape)
-            .pointerInput(maxWidth, maxHeight) {
-                val winW = with(baseDensity) { maxWidth.toPx() }
-                val winH = with(baseDensity) { maxHeight.toPx() }
+            .pointerInput(panelMaxW, panelMaxH) {
+                val winW = with(baseDensity) { panelMaxW.toPx() }
+                val winH = with(baseDensity) { panelMaxH.toPx() }
                 detectDragGestures(
                     onDragEnd = {
                         bubblePrefs.edit()
