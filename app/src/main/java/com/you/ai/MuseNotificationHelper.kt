@@ -392,6 +392,21 @@ object MuseNotificationHelper {
                 }
             }
             .setStyle(style)
+            // v0.1.38 (Bos): notifikasi macet — id sama tiap
+            // update tanpa when/alert bikin sistem anggap update
+            // senyap. Paksa alert + waktu baru tiap pesan, plus
+            // rincian sumber (grup/DM · jalur · room).
+            .setWhen(System.currentTimeMillis())
+            .setShowWhen(true)
+            .setOnlyAlertOnce(false)
+            .setSubText(
+                BubbleChat.sourceDetail(
+                    runCatching {
+                        GroupRepository(context).loadGroups()
+                            .firstOrNull { it.id == groupId }
+                    }.getOrNull()
+                )
+            )
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
