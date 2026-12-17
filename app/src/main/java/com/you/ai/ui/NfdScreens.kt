@@ -1627,7 +1627,7 @@ private fun GridGlyph(cols: Int, tint: Color) {
 
 /** Dock setting grid 1/2/3 (pil kaca ikon saja). */
 @Composable
-private fun GridDock(gridCols: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier, cellWidth: androidx.compose.ui.unit.Dp = 36.dp) {
+fun GridDock(gridCols: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier, cellWidth: androidx.compose.ui.unit.Dp = 36.dp) {
     val p = NfdColors
     Row(
         modifier = modifier
