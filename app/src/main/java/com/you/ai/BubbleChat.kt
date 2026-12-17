@@ -69,7 +69,6 @@ import com.you.ai.ui.LocalGroupMessage
 import com.you.ai.ui.GroupCard
 import com.you.ai.ui.CreateGroupDialog
 import com.you.ai.ui.GridDock
-import com.you.ai.ui.NfdChip
 import com.you.ai.ui.NfdGroupChat
 import com.you.ai.ui.NfdTheme
 import kotlinx.coroutines.CoroutineScope
@@ -820,7 +819,8 @@ fun BubbleChatScreen(
                 })
                 reload()
             },
-            onOpenAccount = { onOpenApp() }
+            onOpenAccount = { onOpenApp() },
+            showMemberChips = false
         )
     } else {
     Column(
@@ -914,8 +914,6 @@ fun BubbleChatScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                NfdChip(text = "+ Buat grup", on = false,
-                    onClick = { showCreateGroup = true })
                 Spacer(modifier = Modifier.weight(1f))
                 GridDock(
                     gridCols = gridCols,
