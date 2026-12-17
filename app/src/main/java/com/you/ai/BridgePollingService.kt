@@ -51,6 +51,46 @@ class BridgePollingService : Service() {
     // v0.3.13: relay Cloudflare satu socket per room grup realtime.
     @Volatile
     private var cloudflareSockets: List<CloudflareRelaySocket> = emptyList()
+    // v0.1.50 (Bos): wake lock parsial selama service hidup —
+    // tanpa ini CPU tidur, socket/heartbeat beku di TECNO dan
+    // bubble tidak muncul walau baterai unrestricted sudah on.
+    private var wakeLock: android.os.PowerManager.WakeLock? = null
+
+    private fun acquireWakeLock() {
+        if (wakeLock?.isHeld == true) return
+        wakeLock = runCatching {
+            (getSystemService(Context.POWER_SERVICE) as android.os.PowerManager)
+                .newWakeLock(
+                    android.os.PowerManager.PARTIAL_WAKE_LOCK,
+                    "youai:bridge-polling"
+                ).apply { setReferenceCounted(false); acquire() }
+        }.getOrNull()
+    }
+
+    /** Jadwalkan service hidup lagi (watchdog/restart). */
+    private fun scheduleRestart(delayMs: Long) {
+        // Belum terkonfigurasi = memang boleh berhenti, jangan
+        // restart berputar.
+        val settings = runCatching { BridgeSettingsStore.load(this) }.getOrNull()
+        val ready = settings?.isConfigured == true ||
+            (RealtimeBackend.cloudflareSettings(this) != null &&
+                settings?.memberName?.isNotBlank() == true)
+        if (!ready) return
+        runCatching {
+            val restart = Intent(applicationContext, BridgePollingService::class.java)
+            val pending = PendingIntent.getService(
+                applicationContext, 9103, restart,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val alarm = getSystemService(Context.ALARM_SERVICE)
+                as? android.app.AlarmManager
+            alarm?.setAndAllowWhileIdle(
+                android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                SystemClock.elapsedRealtime() + delayMs,
+                pending
+            )
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -69,7 +109,20 @@ class BridgePollingService : Service() {
         // Notifikasi FGS tetap senyap: channel IMPORTANCE_MIN +
         // VISIBILITY_SECRET + FOREGROUND_SERVICE_DEFERRED.
         runCatching { ensureChannel() }
-        runCatching { startForeground(NOTIF_ID, buildNotification()) }
+        acquireWakeLock()
+        // Watchdog: kalau proses dibunuh sistem diam-diam, alarm
+        // ini menghidupkan service lagi tanpa Bos membuka app.
+        scheduleRestart(15 * 60_000L)
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(
+                    NOTIF_ID, buildNotification(),
+                    android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                )
+            } else {
+                startForeground(NOTIF_ID, buildNotification())
+            }
+        }
         if (pollingJob?.isActive != true) {
             pollingJob = serviceScope.launch {
                 while (isActive) {
@@ -102,26 +155,16 @@ class BridgePollingService : Service() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        // v0.1.34 (Bos): app digeser dari recents -> jadwalkan
-        // service hidup lagi, bubble grup tetap jalan.
-        runCatching {
-            val restart = Intent(applicationContext, BridgePollingService::class.java)
-            val pending = PendingIntent.getService(
-                applicationContext, 9103, restart,
-                PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_IMMUTABLE
-            )
-            val alarm = getSystemService(Context.ALARM_SERVICE)
-                as? android.app.AlarmManager
-            alarm?.set(
-                android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP,
-                SystemClock.elapsedRealtime() + 5_000L,
-                pending
-            )
-        }
+        // App digeser dari recents -> service tetap hidup lagi.
+        scheduleRestart(5_000L)
         super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {
+        // Dimatikan sistem -> jadwalkan hidup lagi, bubble tetap jalan.
+        scheduleRestart(5_000L)
+        runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
+        wakeLock = null
         pollingJob?.cancel()
         realtimeJob?.cancel()
         realtimeSocket?.close()
@@ -931,8 +974,8 @@ class BridgePollingService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_elixir)
-            .setContentTitle("Elixir • Chat grup")
-            .setContentText("Menunggu chat Bridge baru")
+            .setContentTitle("YouAi • Chat grup")
+            .setContentText("Menunggu chat grup baru")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_MIN)
