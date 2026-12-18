@@ -967,7 +967,11 @@ fun BubbleChatScreen(
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("—", color = BubbleText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    androidx.compose.foundation.Image(
+                        painter = androidx.compose.ui.res.painterResource(R.drawable.ic_panel_minimize),
+                        contentDescription = "Minimize",
+                        modifier = Modifier.size(28.dp)
+                    )
                 }
                 Box(
                     modifier = Modifier.width(44.dp).height(32.dp)
@@ -977,7 +981,11 @@ fun BubbleChatScreen(
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("✕", color = Color(0xFFE5484D), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    androidx.compose.foundation.Image(
+                        painter = androidx.compose.ui.res.painterResource(R.drawable.ic_panel_close),
+                        contentDescription = "Close",
+                        modifier = Modifier.size(28.dp)
+                    )
                 }
             }
         }
