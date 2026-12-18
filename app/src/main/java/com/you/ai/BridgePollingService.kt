@@ -534,7 +534,7 @@ class BridgePollingService : Service() {
         val rescanPrefs = getSharedPreferences(
             "elixir_marker_rescan", Context.MODE_PRIVATE
         )
-        if (!rescanPrefs.getBoolean("v0129_done", false)) {
+        if (!rescanPrefs.getBoolean("v0197_done", false)) {
             var rescanApplied = false
             var rescanOk = true
             realtimeGroups.forEach { group ->
@@ -560,7 +560,27 @@ class BridgePollingService : Service() {
                     }.getOrNull().orEmpty()
                     else -> emptyList()
                 }
-                val latest = latestCf + latestSb
+                // v0.1.97 (Bos: PP Prabowo/megawati masih
+                // inisial di HP): marker PP lama ada di room
+                // elixir + riwayat Supabase lama, tidak masuk
+                // 100 pesan terakhir you-ai. Rescan sekali lagi
+                // (flag baru) termasuk elixir dua jalur dan
+                // riwayat Supabase lebih dalam.
+                val cfSettings = RealtimeBackend.cloudflareSettings(this)
+                val elixirCf = if (cfSettings != null) runCatching {
+                    CloudflareRelayClient.fetchLatest(
+                        cfSettings, limit = 200, room = "elixir"
+                    )
+                }.getOrNull().orEmpty() else emptyList()
+                val deepSb = if (settings.isConfigured) runCatching {
+                    MuseRealtimeClient.fetchLatest(
+                        settings, limit = 1000,
+                        room = MuseRealtimeClient.roomForGroup(group.name)
+                    ) + MuseRealtimeClient.fetchLatest(
+                        settings, limit = 1000, room = "elixir"
+                    )
+                }.getOrNull().orEmpty() else emptyList()
+                val latest = latestCf + latestSb + elixirCf + deepSb
                 val markerRows = latest.filter { row ->
                     PrivateBridge.normalize(row.sender) !=
                         PrivateBridge.normalize(settings.memberName)
@@ -586,7 +606,7 @@ class BridgePollingService : Service() {
                 }
             }
             if (rescanOk) {
-                rescanPrefs.edit().putBoolean("v0129_done", true).apply()
+                rescanPrefs.edit().putBoolean("v0197_done", true).apply()
             }
             if (rescanApplied) {
                 sendBroadcast(
