@@ -22,7 +22,16 @@ object PushWake {
     private const val PREFS = "youai_push"
 
     fun firebaseReady(ctx: Context): Boolean = runCatching {
+        // v0.2.6: inisialisasi eksplisit — v0.2.2 token tidak
+        // pernah terdaftar di server (ytok kosong, wake sent=0)
+        // walau google_app_id ada di APK. Jangan andalkan
+        // FirebaseInitProvider saja.
+        if (FirebaseApp.getApps(ctx).isEmpty()) {
+            FirebaseApp.initializeApp(ctx.applicationContext)
+        }
         FirebaseApp.getApps(ctx).isNotEmpty()
+    }.onFailure {
+        RelayLog.add("FCM", "Firebase init gagal: ${it.message}")
     }.getOrDefault(false)
 
     fun saveToken(ctx: Context, token: String) {
@@ -35,10 +44,18 @@ object PushWake {
     fun register(ctx: Context, token: String) {
         if (token.isBlank()) return
         Thread {
-            runCatching {
+            // v0.2.6: coba 3x + catat hasil — dulu gagal diam-diam.
+            var attempt = 0
+            var done = false
+            while (!done && attempt < 3) {
+                attempt++
+                done = runCatching {
                 val c = java.net.URL(
                     "https://emai-push.vinoxda-24.workers.dev/register-youai"
                 ).openConnection() as java.net.HttpURLConnection
+                c.connectTimeout = 10_000
+                c.readTimeout = 10_000
+                c.setRequestProperty("User-Agent", "YouAi-Android")
                 c.requestMethod = "POST"
                 c.setRequestProperty("x-key", "d80396c803c255015ee8fd7289b8c7d8")
                 c.setRequestProperty("content-type", "application/json")
@@ -46,24 +63,59 @@ object PushWake {
                 c.outputStream.use {
                     it.write(("{\"token\":\"" + token + "\"}").toByteArray())
                 }
-                if (c.responseCode in 200..299) {
+                val code = c.responseCode
+                RelayLog.add("FCM", "register token HTTP $code (coba $attempt)")
+                if (code in 200..299) {
                     ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                        .edit().putBoolean("registered", true).apply()
+                        .edit().putBoolean("registered", true)
+                        .putLong("registered_at", System.currentTimeMillis())
+                        .apply()
                 }
                 c.disconnect()
+                code in 200..299
+                }.onFailure {
+                    RelayLog.add("FCM", "register gagal: ${it.message}")
+                }.getOrDefault(false)
+                if (!done && attempt < 3) Thread.sleep(3_000L * attempt)
             }
         }.start()
     }
 
-    /** Minta token FCM lalu daftarkan. Aman tanpa Firebase aktif. */
+    @Volatile private var lastRefreshMs = 0L
+
+    /** Minta token FCM lalu daftarkan. Aman tanpa Firebase aktif.
+     *  v0.2.6: dipanggil MainActivity + BridgePollingService;
+     *  throttle 5 menit kecuali belum pernah terdaftar. */
     fun refreshToken(ctx: Context) {
-        if (!firebaseReady(ctx)) return
+        val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val registered = prefs.getBoolean("registered", false)
+        val now = System.currentTimeMillis()
+        if (registered && now - lastRefreshMs < 5 * 60_000L) return
+        lastRefreshMs = now
+        if (!firebaseReady(ctx)) {
+            RelayLog.add("FCM", "Firebase belum siap, token dilewati")
+            return
+        }
         runCatching {
             FirebaseMessaging.getInstance().token
                 .addOnSuccessListener { t ->
-                    if (!t.isNullOrBlank()) saveToken(ctx, t)
+                    if (!t.isNullOrBlank()) {
+                        RelayLog.add("FCM", "token diterima, daftar ke server")
+                        saveToken(ctx, t)
+                    } else {
+                        RelayLog.add("FCM", "token kosong dari Firebase")
+                    }
                 }
-        }
+                .addOnFailureListener { e ->
+                    RelayLog.add("FCM", "ambil token gagal: ${e.message}")
+                    // Coba lagi sekali sesudah 30 detik.
+                    Thread {
+                        Thread.sleep(30_000L)
+                        lastRefreshMs = 0L
+                        refreshToken(ctx)
+                    }.start()
+                }
+        }.onFailure { RelayLog.add("FCM", "refreshToken gagal: ${it.message}") }
     }
 
     /** Bangunkan service chat yang sudah ada (bubble lama). */
@@ -82,6 +134,10 @@ class FcmWakeService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(msg: RemoteMessage) {
+        RelayLog.add(
+            "FCM",
+            "wake diterima room=${msg.data["room"]} dari=${msg.data["sender"]}"
+        )
         PushWake.wakeNow(this, msg.data["sender"] ?: "")
     }
 }

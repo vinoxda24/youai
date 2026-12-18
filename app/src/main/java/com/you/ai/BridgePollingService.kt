@@ -109,6 +109,9 @@ class BridgePollingService : Service() {
         // Notifikasi FGS tetap senyap: channel IMPORTANCE_MIN +
         // VISIBILITY_SECRET + FOREGROUND_SERVICE_DEFERRED.
         runCatching { ensureChannel() }
+        // v0.2.6: daftar token FCM juga dari service — bubble
+        // tanpa buka app tidak boleh bergantung MainActivity.
+        runCatching { PushWake.refreshToken(this) }
         acquireWakeLock()
         // Watchdog: kalau proses dibunuh sistem diam-diam, alarm
         // ini menghidupkan service lagi tanpa Bos membuka app.
