@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -182,6 +183,12 @@ class FloatingBubbleService : Service(), LifecycleOwner,
                             }
                         }
                 ) {
+                    LaunchedEffect(preview) {
+                        if (preview.isNotEmpty()) {
+                            kotlinx.coroutines.delay(5000)
+                            preview = ""
+                        }
+                    }
                     if (badge > 0 && preview.isNotEmpty()) {
                         val bubbleLeft = (circleParams?.x ?: 0) <
                             resources.displayMetrics.widthPixels / 2
