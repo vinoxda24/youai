@@ -2500,7 +2500,7 @@ fun NfdGroupChat(
                                                 fontWeight = FontWeight.SemiBold,
                                                 fontSize = 13.sp,
                                                 color = p.ink,
-                                                maxLines = 2,
+                                                maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                             val detail = listOf(
@@ -2514,14 +2514,34 @@ fun NfdGroupChat(
                                                     fontFamily = NeueEinstellung,
                                                     fontSize = 11.sp,
                                                     color = p.inkSoft,
-                                                    maxLines = 2,
+                                                    maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
                                             }
-                                            // Ketuk pil = lengkap.
-                                            if (expandedTaskKey ==
+                                            // v0.3.62 (Bos): rincian
+                                            // sebaris saja, tidak muat =
+                                            // "Lihat selengkapnya".
+                                            val taskKey =
                                                 task.msgId.ifBlank { "no-${task.no}" }
+                                            if (expandedTaskKey != taskKey &&
+                                                (task.title.length > 42 ||
+                                                    detail.length > 48)
                                             ) {
+                                                Text(
+                                                    text = "Lihat selengkapnya",
+                                                    fontFamily = NeueEinstellung,
+                                                    fontSize = 11.sp,
+                                                    color = p.btn,
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(999.dp))
+                                                        .clickable {
+                                                            expandedTaskKey = taskKey
+                                                        }
+                                                        .padding(vertical = 2.dp),
+                                                )
+                                            }
+                                            // Ketuk pil = lengkap.
+                                            if (expandedTaskKey == taskKey) {
                                                 Text(
                                                     text = listOf(
                                                         task.title,
