@@ -1181,7 +1181,7 @@ fun BubbleChatScreen(
                     androidx.compose.foundation.Image(
                         painter = androidx.compose.ui.res.painterResource(R.drawable.ic_panel_minimize),
                         contentDescription = "Minimize",
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(28.dp).clip(androidx.compose.foundation.shape.CircleShape)
                     )
                 }
                 Box(
@@ -1195,7 +1195,7 @@ fun BubbleChatScreen(
                     androidx.compose.foundation.Image(
                         painter = androidx.compose.ui.res.painterResource(R.drawable.ic_panel_close),
                         contentDescription = "Close",
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(28.dp).clip(androidx.compose.foundation.shape.CircleShape)
                     )
                 }
             }
