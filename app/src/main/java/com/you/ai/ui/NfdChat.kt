@@ -1016,7 +1016,8 @@ fun NfdGroupChat(
             "gagal" in t -> "gagal"
             "stuk" in t || "stuck" in t -> "stuk"
             "selesai" in t || "jadi" in t || "beres" in t -> "selesai"
-            "tes" in t -> "tes"
+            // v0.3.62 (Bos): status tes kuning dihilangkan,
+            // tes dihitung berjalan.
             "belum" in t -> "belum"
             else -> "berjalan"
         }
@@ -1153,7 +1154,7 @@ fun NfdGroupChat(
         // v0.3.60 (Bos): anggota tidak ada tugas (atau cuma
         // tugas selesai) = indikator lampu di header hilang.
         // v0.3.62 (Bos): indikator abu "belum" dihapus.
-        val priority = listOf("berjalan", "tes", "stuk", "gagal")
+        val priority = listOf("berjalan", "stuk", "gagal")
         roadmapTasks.groupBy { canonicalMemberKey(it.owner) }
             .mapNotNull { (key, tasks) ->
                 priority.firstOrNull { status -> tasks.any { it.status == status } }
@@ -1163,7 +1164,6 @@ fun NfdGroupChat(
     }
     fun taskStatusColor(status: String): Color = when (status) {
         "selesai" -> Color(0xFF22C55E)
-        "tes" -> Color(0xFFFACC15)
         "stuk" -> Color(0xFFEF4444)
         "gagal" -> Color.Black
         "belum" -> Color(0xFF9CA3AF)
@@ -1308,7 +1308,7 @@ fun NfdGroupChat(
             ) {
                 if (hasAnyTask) {
                     val headerTaskStatus = listOf(
-                        "berjalan", "tes", "stuk", "gagal",
+                        "berjalan", "stuk", "gagal",
                     ).firstOrNull { status ->
                         roadmapTasks.any { it.status == status }
                     }
@@ -2432,7 +2432,7 @@ fun NfdGroupChat(
                             }
                             roadmapTasks.forEach { task ->
                                 val taskColor = taskStatusColor(task.status)
-                                val blinking = task.status == "berjalan" || task.status == "tes"
+                                val blinking = task.status == "berjalan"
                                 Box {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -2614,7 +2614,7 @@ fun NfdGroupChat(
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 listOf(
-                                    "berjalan", "tes", "selesai",
+                                    "berjalan", "selesai",
                                     "stuk", "gagal",
                                 ).forEach { label ->
                                     Row(
