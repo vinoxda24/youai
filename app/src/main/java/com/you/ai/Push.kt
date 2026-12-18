@@ -119,12 +119,16 @@ object PushWake {
     }
 
     /** Bangunkan service chat yang sudah ada (bubble lama). */
-    fun wakeNow(ctx: Context, sender: String) {
+    fun wakeNow(ctx: Context, sender: String, room: String = "") {
         // Pesan sendiri tidak perlu membangunkan apa pun.
         val own = runCatching { BridgeSettingsStore.load(ctx).memberName }
             .getOrDefault("")
         if (sender.isNotBlank() && sender == own) return
-        runCatching { BridgePollingService.startIfNeeded(ctx) }
+        // v0.3.64 (Bos: bubble ngga muncul kalau app ngga
+        // dibuka): wake FCM harus catch-up SEKARANG, bukan cuma
+        // start service — service yang sudah jalan tapi socket
+        // mati diam-diam tidak mengambil pesan baru sama sekali.
+        runCatching { BridgePollingService.wake(ctx, room) }
     }
 }
 
@@ -138,6 +142,6 @@ class FcmWakeService : FirebaseMessagingService() {
             "FCM",
             "wake diterima room=${msg.data["room"]} dari=${msg.data["sender"]}"
         )
-        PushWake.wakeNow(this, msg.data["sender"] ?: "")
+        PushWake.wakeNow(this, msg.data["sender"] ?: "", msg.data["room"] ?: "")
     }
 }

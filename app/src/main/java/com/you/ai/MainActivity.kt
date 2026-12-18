@@ -527,8 +527,14 @@ class MainActivity : ComponentActivity() {
         }
         telemetryCollector = TelemetryCollector(this)
         runCatching { BridgePollingService.startIfNeeded(this) }
-        runCatching { PushWake.refreshToken(this) }
-        runCatching { MuseNotificationHelper.ensureChannels(this) }
+        // v0.3.64 (Bos log: Skipped 2443 frames, BubbleActivity):
+        // init Firebase + channel notifikasi jangan di main thread
+        // cold start — tunda sesudah frame pertama.
+        lifecycleScope.launch {
+            delay(2_000L)
+            runCatching { PushWake.refreshToken(this@MainActivity) }
+            runCatching { MuseNotificationHelper.ensureChannels(this@MainActivity) }
+        }
         requestNotificationPermissionIfNeeded()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_IMAGES) != PackageManager.PERMISSION_GRANTED
@@ -839,7 +845,8 @@ class MainActivity : ComponentActivity() {
         // v0.3.62 (Bos): bubble ghost dobel + chip Kelola jangan
         // nempel di dalam app — bersihkan semua bubble grup
         // tiap app masuk foreground.
-        MuseNotificationHelper.cancelAllBubbleNotifications(this)
+        // v0.3.64: IPC activeNotifications jangan di main thread.
+        Thread { runCatching { MuseNotificationHelper.cancelAllBubbleNotifications(this) } }.start()
         BridgePollingService.startIfNeeded(this)
         AutoApproveKeepAliveService.sync(this)
         // v1.9.82: segarkan status izin (mis. kembali dari layar sistem baterai).
@@ -2597,7 +2604,9 @@ class MainActivity : ComponentActivity() {
             // Kini: buat WebView-nya saja dan muat URL-nya; kesiapan
             // composer tidak lagi di-poll — giliran/wake-all mengeceknya
             // sendiri saat dibutuhkan.
-            delay(1_500L)
+            // v0.3.64 (Bos: skipped frames): pemanasan WebView
+            // jangan bersaing dengan cold start dari bubble.
+            delay(8_000L)
             if (!WebViewPowerStore.isEnabled(this@MainActivity)) return@launch
             if (relayRunningGroupId != null || autoRunningGroupId != null) return@launch
             // v1.9.206 (P3): akun dimuat async di IO — tunggu sebentar

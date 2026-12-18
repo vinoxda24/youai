@@ -126,6 +126,13 @@ class BridgePollingService : Service() {
                 startForeground(NOTIF_ID, buildNotification())
             }
         }
+        if (intent?.action == ACTION_WAKE) {
+            val room = intent.getStringExtra(EXTRA_WAKE_ROOM) ?: ""
+            serviceScope.launch {
+                runCatching { catchUpNow(room) }
+                    .onFailure { RelayLog.add("FCM", "catch-up wake gagal: ${it.message}") }
+            }
+        }
         if (pollingJob?.isActive != true) {
             pollingJob = serviceScope.launch {
                 while (isActive) {
@@ -176,6 +183,54 @@ class BridgePollingService : Service() {
         cloudflareSockets = emptyList()
         serviceScope.cancel()
         super.onDestroy()
+    }
+
+    /**
+     * v0.3.64 (Bos): FCM wake = ambil pesan baru sekarang juga
+     * (kedua jalur realtime + polling Bridge), jangan menunggu
+     * socket/heartbeat/catch-up berkala. Inilah yang memunculkan
+     * heads-up+bubble tanpa Bos membuka app.
+     */
+    private suspend fun catchUpNow(room: String) {
+        val settings = BridgeSettingsStore.load(this)
+        val groups = GroupRepository(this).loadGroups()
+        listOf(RealtimeBackend.CLOUDFLARE, RealtimeBackend.SUPABASE).forEach { backend ->
+            val cf = if (backend == RealtimeBackend.CLOUDFLARE) {
+                RealtimeBackend.cloudflareSettings(this)
+            } else null
+            if (backend == RealtimeBackend.CLOUDFLARE && cf == null) return@forEach
+            if (cf != null) {
+                if (settings.memberName.isBlank()) return@forEach
+            } else if (!settings.isConfigured) return@forEach
+            val targets = realtimeGroupsFor(backend, groups).filter { group ->
+                room.isBlank() ||
+                    MuseRealtimeClient.roomForGroup(group.name) == room
+            }
+            targets.forEach { group ->
+                val cursor = BridgeSettingsStore.realtimeCursor(this, group.id, backend)
+                val roomName = MuseRealtimeClient.roomForGroup(group.name)
+                val rows = runCatching {
+                    if (cursor > 0L) {
+                        if (cf != null) CloudflareRelayClient.fetchAfter(cf, cursor, roomName)
+                        else MuseRealtimeClient.fetchAfter(settings, cursor, roomName)
+                    } else {
+                        // Belum ada cursor: ambil pesan terakhir saja
+                        // dan proses sebagai pesan baru (bukan impor
+                        // riwayat senyap) supaya bubble tetap muncul.
+                        val latest = if (cf != null) {
+                            CloudflareRelayClient.fetchLatest(cf, room = roomName)
+                        } else {
+                            MuseRealtimeClient.fetchLatest(settings, room = roomName)
+                        }
+                        latest.takeLast(1)
+                    }
+                }.getOrNull().orEmpty()
+                if (rows.isNotEmpty()) {
+                    processRealtimeRows(rows, listOf(group), settings, emptySet(), backend)
+                }
+            }
+        }
+        runCatching { pollOnce() }
     }
 
     /** True bila Bridge masih perlu dijaga; false bila service boleh berhenti. */
@@ -528,6 +583,11 @@ class BridgePollingService : Service() {
             if (!rows.isNullOrEmpty()) {
                 processRealtimeRows(rows, listOf(group), settings, emptySet(), backend)
             }
+        // v0.3.64 (Bos: bubble ngga muncul tanpa buka app):
+        // rescan PP (fetch riwayat dalam per grup) JANGAN
+        // memblokir socket — dulu socket baru connect sesudah
+        // rescan selesai, pesan masuk selama itu tidak jadi bubble.
+        serviceScope.launch {
         }
         // v0.4.68: rescan marker profil (flag v0468_done). Cara
         // lama (semua marker di riwayat terakhir, markerId 0)
@@ -627,6 +687,8 @@ class BridgePollingService : Service() {
                     }
                 )
             }
+        }
+
         }
 
         val disconnected = CompletableDeferred<String>()
@@ -1064,6 +1126,31 @@ class BridgePollingService : Service() {
         // fallback poll). WebSocket sehat = siklus tidak selesai.
         private const val REALTIME_RETRY_MS = 3_000L // v0.1.51: reconnect 12dtk -> 3dtk
         private const val PRIVATE_ID_OFFSET = 1_000_000_000_000L
+
+        const val ACTION_WAKE = "com.you.ai.ACTION_FCM_WAKE"
+        const val EXTRA_WAKE_ROOM = "wake_room"
+
+        /** FCM wake: hidupkan service + catch-up pesan sekarang. */
+        fun wake(context: Context, room: String) {
+            val settings = runCatching { BridgeSettingsStore.load(context) }.getOrNull() ?: return
+            val cloudflareReady = RealtimeBackend.cloudflareSettings(context) != null &&
+                settings.memberName.isNotBlank()
+            if (!settings.isConfigured && !cloudflareReady) return
+            runCatching {
+                ContextCompat.startForegroundService(
+                    context,
+                    Intent(context, BridgePollingService::class.java).apply {
+                        action = ACTION_WAKE
+                        putExtra(EXTRA_WAKE_ROOM, room)
+                    }
+                )
+            }.onFailure { error ->
+                RelayLog.add(
+                    "FCM",
+                    "wake service gagal mulai: ${error.message ?: error.javaClass.simpleName}"
+                )
+            }
+        }
 
         fun startIfNeeded(context: Context) {
             val settings = runCatching { BridgeSettingsStore.load(context) }.getOrNull() ?: return
