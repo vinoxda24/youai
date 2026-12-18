@@ -147,7 +147,7 @@ class FloatingBubbleService : Service(), LifecycleOwner,
     private fun showCircle() {
         if (circleView != null) return
         val density = resources.displayMetrics.density
-        val sizePx = resources.displayMetrics.widthPixels
+        val sizePx = (300 * density).toInt()
         val prefs = getSharedPreferences("youai_bubble", MODE_PRIVATE)
         val params = WindowManager.LayoutParams(
             sizePx, (64 * density).toInt(), overlayType(),
