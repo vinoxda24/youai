@@ -79,6 +79,7 @@ class FloatingBubbleService : Service(), LifecycleOwner,
     private var groupId by mutableStateOf<String?>(null)
     private var groupName by mutableStateOf("Grup")
     private var resetKey by mutableIntStateOf(0)
+    private var preview by mutableStateOf("")
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -99,6 +100,7 @@ class FloatingBubbleService : Service(), LifecycleOwner,
     ): Int {
         intent?.getStringExtra(EXTRA_GROUP_ID)?.let { groupId = it }
         intent?.getStringExtra(EXTRA_GROUP_NAME)?.let { groupName = it }
+        intent?.getStringExtra(EXTRA_PREVIEW)?.let { preview = it }
         when (intent?.action) {
             ACTION_MESSAGE -> {
                 badge++
@@ -144,7 +146,7 @@ class FloatingBubbleService : Service(), LifecycleOwner,
     private fun showCircle() {
         if (circleView != null) return
         val density = resources.displayMetrics.density
-        val sizePx = (64 * density).toInt()
+        val sizePx = (280 * density).toInt()
         val prefs = getSharedPreferences("youai_bubble", MODE_PRIVATE)
         val params = WindowManager.LayoutParams(
             sizePx, sizePx, overlayType(),
@@ -153,6 +155,7 @@ class FloatingBubbleService : Service(), LifecycleOwner,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = prefs.getInt("float_x", 24)
+                .coerceIn(0, (resources.displayMetrics.widthPixels - sizePx).coerceAtLeast(0))
             y = prefs.getInt("float_y", 320)
         }
         circleParams = params
@@ -164,6 +167,7 @@ class FloatingBubbleService : Service(), LifecycleOwner,
                         .pointerInput(Unit) {
                             detectTapGestures(onTap = {
                                 badge = 0
+                                preview = ""
                                 showPanel()
                             })
                         }
@@ -177,13 +181,30 @@ class FloatingBubbleService : Service(), LifecycleOwner,
                             }
                         }
                 ) {
+                    if (badge > 0 && preview.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .padding(end = 70.dp)
+                                .background(Color(0xFF211C33), androidx.compose.foundation.shape.RoundedCornerShape(999.dp))
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = preview,
+                                color = Color(0xFFECE9F7),
+                                fontSize = 13.sp,
+                                maxLines = 1
+                            )
+                        }
+                    }
                     Image(
                         painter = painterResource(
                             R.drawable.ic_bubble_robot
                         ),
                         contentDescription = "Bubble chat",
                         modifier = Modifier
-                            .fillMaxSize()
+                            .align(Alignment.CenterEnd)
+                            .size(64.dp)
                             .padding(2.dp)
                             .clip(CircleShape)
                             .background(Color(0xFF211C33), CircleShape)
@@ -321,6 +342,7 @@ class FloatingBubbleService : Service(), LifecycleOwner,
         const val ACTION_HIDE = "com.you.ai.FLOAT_HIDE"
         const val EXTRA_GROUP_ID = "float_group_id"
         const val EXTRA_GROUP_NAME = "float_group_name"
+        const val EXTRA_PREVIEW = "float_preview"
 
         fun canShow(context: Context): Boolean =
             Settings.canDrawOverlays(context)
@@ -329,7 +351,8 @@ class FloatingBubbleService : Service(), LifecycleOwner,
         fun showMessage(
             context: Context,
             groupId: String,
-            groupName: String
+            groupName: String,
+            preview: String = ""
         ) {
             if (!canShow(context)) return
             runCatching {
@@ -338,6 +361,7 @@ class FloatingBubbleService : Service(), LifecycleOwner,
                         .setAction(ACTION_MESSAGE)
                         .putExtra(EXTRA_GROUP_ID, groupId)
                         .putExtra(EXTRA_GROUP_NAME, groupName)
+                        .putExtra(EXTRA_PREVIEW, preview)
                 )
             }
         }

@@ -296,7 +296,12 @@ object MuseNotificationHelper {
         // v0.1.88 (Bos: bubble ngga muncul): floating
         // ditampilkan DULU, jangan ikut mati kalau izin
         // notifikasi mati.
-        FloatingBubbleService.showMessage(context, groupId, groupName)
+        FloatingBubbleService.showMessage(
+            context, groupId, groupName,
+            messages.lastOrNull()?.let { (sender, text) ->
+                "$sender: " + BridgeQuote.displayText(text).trim().take(40)
+            } ?: ""
+        )
         if (!canPostNotifications(context)) {
             RelayLog.add("BUBBLE", "izin notifikasi mati, floating tetap tampil $groupName")
             return
@@ -356,7 +361,12 @@ object MuseNotificationHelper {
         // v0.1.79 (Bos+NFD overlay): chat masuk -> lingkaran
         // floating + badge bila izin overlay ada; bubble
         // sistem tetap jalan sebagai jalur lama.
-        FloatingBubbleService.showMessage(context, groupId, groupName)
+        FloatingBubbleService.showMessage(
+            context, groupId, groupName,
+            messages.lastOrNull()?.let { (sender, text) ->
+                "$sender: " + BridgeQuote.displayText(text).trim().take(40)
+            } ?: ""
+        )
         val quiet = silentRestore
         val notification = NotificationCompat.Builder(context, CHANNEL_GROUP_BUBBLE)
             .setSmallIcon(R.drawable.ic_stat_elixir)
