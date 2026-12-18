@@ -2394,8 +2394,11 @@ fun NfdGroupChat(
         if (showTaskDialog &&
             roadmapTasks.any { it.status != "selesai" }
         ) {
+                // v0.3.61 (Bos): border panel tugas dibuang
+                // biar lebih rapih — permukaan panel tetap.
                 GlassCard(
                     shape = RoundedCornerShape(16.dp),
+                    showBorder = false,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 4.dp),
@@ -2448,11 +2451,11 @@ fun NfdGroupChat(
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(999.dp))
                                             .background(lab.scaledGlassAlpha(p.glassSoft))
-                                            .border(
-                                                1.5.dp,
-                                                taskColor,
-                                                RoundedCornerShape(999.dp),
-                                            )
+                                            // v0.3.61 (Bos): border
+                                            // pil di panel tugas
+                                            // dibuang biar rapih;
+                                            // status tetap dari
+                                            // lampu PP + teks kanan.
                                             .graphicsLayer {
                                                 alpha = if (blinking) {
                                                     0.55f + 0.45f * lampPulse.value
