@@ -706,7 +706,7 @@ fun BubbleChatScreen(
     }
     var panelWFrac by remember {
         mutableFloatStateOf(
-            bubblePrefs.getFloat("panel_w_frac_v6", 1f).coerceIn(0.6f, 1f)
+            bubblePrefs.getFloat("panel_w_frac_v6", 1f).coerceIn(0.45f, 1f)
         )
     }
     // v0.1.84 (Bos): klik tahan panel -> getar -> border
@@ -723,7 +723,7 @@ fun BubbleChatScreen(
     val haptic = LocalHapticFeedback.current
     var panelHFrac by remember {
         mutableFloatStateOf(
-            bubblePrefs.getFloat("panel_h_frac_v6", 1f).coerceIn(0.45f, 1f)
+            bubblePrefs.getFloat("panel_h_frac_v6", 1f).coerceIn(0.35f, 1f)
         )
     }
     BoxWithConstraints(
@@ -1193,6 +1193,17 @@ fun BubbleChatScreen(
             .height(56.dp)
             .pointerInput(Unit) {
                 detectTapGestures(
+                    // v0.2.0 (Bos: ngga bisa resize): ketuk strip
+                    // sekali juga masuk mode resize, ngga wajib
+                    // klik tahan.
+                    onTap = {
+                        if (!panelLocked) {
+                            haptic.performHapticFeedback(
+                                HapticFeedbackType.LongPress
+                            )
+                            resizeMode = !resizeMode
+                        }
+                    },
                     onLongPress = {
                         if (!panelLocked) {
                             haptic.performHapticFeedback(
@@ -1243,7 +1254,7 @@ fun BubbleChatScreen(
     // v0.1.86 (Bos video jendela mengambang): di mode resize,
     // tarik tepi kiri/kanan/bawah panel langsung buat resize,
     // kek jendela mengambang bawaan HP.
-    if (resizeMode) {
+    if (!panelLocked) {
         var edgeStartW by remember { mutableFloatStateOf(1f) }
         var edgeStartH by remember { mutableFloatStateOf(1f) }
         // Tepi kanan: lebar
@@ -1272,7 +1283,7 @@ fun BubbleChatScreen(
                         val totalX = dragAmount.x
                         panelWFrac = (edgeStartW +
                             totalX / panelMaxW.toPx() * 2f)
-                            .coerceIn(0.6f, 1f)
+                            .coerceIn(0.45f, 1f)
                         edgeStartW = panelWFrac
                     }
                 }
@@ -1302,7 +1313,7 @@ fun BubbleChatScreen(
                         change.consume()
                         panelHFrac = (edgeStartH +
                             dragAmount.y / panelMaxH.toPx())
-                            .coerceIn(0.45f, 1f)
+                            .coerceIn(0.35f, 1f)
                         edgeStartH = panelHFrac
                     }
                 }
@@ -1321,7 +1332,7 @@ fun BubbleChatScreen(
                 end = panelMaxW * (1f - panelWFrac) / 2f + 6.dp,
                 bottom = panelMaxH * (1f - panelHFrac) + 84.dp
             )
-            .size(if (resizeMode) 48.dp else 0.dp)
+            .size(if (panelLocked) 0.dp else 48.dp)
             .clip(androidx.compose.foundation.shape.CircleShape)
             .background(Color.Transparent, androidx.compose.foundation.shape.CircleShape)
             .pointerInput(Unit) {
@@ -1365,10 +1376,10 @@ fun BubbleChatScreen(
                     change.consume()
                     totalX += dragAmount.x
                     totalY += dragAmount.y
-                    panelWFrac = (startW + totalX / winW)
-                        .coerceIn(0.6f, 1f)
-                    panelHFrac = (startH + totalY / winH)
+                    panelWFrac = (startW + 2f * totalX / winW)
                         .coerceIn(0.45f, 1f)
+                    panelHFrac = (startH + totalY / winH)
+                        .coerceIn(0.35f, 1f)
                 }
             },
         contentAlignment = Alignment.Center
