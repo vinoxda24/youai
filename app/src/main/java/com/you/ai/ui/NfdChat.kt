@@ -1301,64 +1301,6 @@ fun NfdGroupChat(
             // Ngga ada tugas belum selesai = tombol Tugas
             // hilang total tanpa sisa ruang kosong.
             // Border tombol Tugas statis, jangan kelap-kelip.
-            val hasAnyTask =
-                roadmapTasks.any { it.status != "selesai" }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                if (hasAnyTask) {
-                    val headerTaskStatus = listOf(
-                        "berjalan", "stuk", "gagal",
-                    ).firstOrNull { status ->
-                        roadmapTasks.any { it.status == status }
-                    }
-                    // v0.3.62 (Bos): indikator abu "belum"
-                    // dihapus — cuma tugas belum = warna Dynamic.
-                    val headerTaskColor = headerTaskStatus
-                        ?.let { taskStatusColor(it) } ?: p.btn
-                    Box(
-                        modifier = Modifier
-                            // v0.3.69 (Bos): sejajar pencarian +
-                            // pengaturan, border statis aja
-                            // (tidak kelap-kelip).
-                            .height(32.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .border(
-                                1.dp, headerTaskColor,
-                                RoundedCornerShape(999.dp),
-                            )
-                            .background(
-                                lab.scaledGlassAlpha(p.glassSoft),
-                                RoundedCornerShape(999.dp),
-                            )
-                            .clickable {
-                                // v0.3.62 (Bos): tombol Tugas
-                                // ditekan keluar 2 panel — panel
-                                // roadmap + panel kontrol/pencarian
-                                // eksklusif, yang tampil 1 saja.
-                                showTaskDialog = !showTaskDialog
-                                if (showTaskDialog) {
-                                    controlsOpen = false
-                                    chatSearchOpen = false
-                                    chatQuery = ""
-                                    profileLabel = null
-                                    detailOpen = false
-                                }
-                            }
-                            .padding(horizontal = 10.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "Tugas",
-                            fontFamily = NeueEinstellung,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 11.sp,
-                            color = Color(0xFFA78BFA),
-                            maxLines = 1,
-                        )
-                    }
-                }
                 // v0.1.8: ikon PENCARIAN di header chat grup.
                 Box(
                     modifier = Modifier
@@ -1463,6 +1405,70 @@ fun NfdGroupChat(
             )
         }
         }
+        }
+        // v0.3.71 (Bos): tombol Tugas pindah gantiin chip
+        // anggota yang dibuang — baris di bawah header.
+        val hasAnyTask =
+            roadmapTasks.any { it.status != "selesai" }
+        if (hasAnyTask) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+
+                val headerTaskStatus = listOf(
+                    "berjalan", "stuk", "gagal",
+                ).firstOrNull { status ->
+                    roadmapTasks.any { it.status == status }
+                }
+                // v0.3.62 (Bos): indikator abu "belum"
+                // dihapus — cuma tugas belum = warna Dynamic.
+                val headerTaskColor = headerTaskStatus
+                    ?.let { taskStatusColor(it) } ?: p.btn
+                Box(
+                    modifier = Modifier
+                        // v0.3.69 (Bos): sejajar pencarian +
+                        // pengaturan, border statis aja
+                        // (tidak kelap-kelip).
+                        .height(32.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .border(
+                            1.dp, headerTaskColor,
+                            RoundedCornerShape(999.dp),
+                        )
+                        .background(
+                            lab.scaledGlassAlpha(p.glassSoft),
+                            RoundedCornerShape(999.dp),
+                        )
+                        .clickable {
+                            // v0.3.62 (Bos): tombol Tugas
+                            // ditekan keluar 2 panel — panel
+                            // roadmap + panel kontrol/pencarian
+                            // eksklusif, yang tampil 1 saja.
+                            showTaskDialog = !showTaskDialog
+                            if (showTaskDialog) {
+                                controlsOpen = false
+                                chatSearchOpen = false
+                                chatQuery = ""
+                                profileLabel = null
+                                detailOpen = false
+                            }
+                        }
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Tugas",
+                        fontFamily = NeueEinstellung,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.sp,
+                        color = Color(0xFFA78BFA),
+                        maxLines = 1,
+                    )
+                }
+            }
         }
         // v0.1.8: BARIS CHIP ANGGOTA di bawah header (ala screenshot
         // M-muse Velix) — scroll horizontal, satu chip per anggota:
