@@ -167,17 +167,22 @@ class FloatingBubbleService : Service(), LifecycleOwner,
                     modifier = Modifier
                         .fillMaxSize()
                         .pointerInput(Unit) {
-                            detectTapGestures(onTap = {
-                                badge = 0
-                                preview = ""
-                                showPanel()
-                            })
-                        }
-                        .pointerInput(Unit) {
+                            var dragged = false
                             detectDragGestures(
-                                onDragEnd = { saveCirclePos() },
+                                onDragStart = { dragged = false },
+                                onDragEnd = {
+                                    if (dragged) saveCirclePos()
+                                    else {
+                                        badge = 0
+                                        preview = ""
+                                        showPanel()
+                                    }
+                                },
                                 onDragCancel = { saveCirclePos() }
                             ) { change, drag ->
+                                if (kotlin.math.abs(drag.x) +
+                                    kotlin.math.abs(drag.y) > 2f
+                                ) dragged = true
                                 change.consume()
                                 moveCircle(drag.x, drag.y)
                             }
