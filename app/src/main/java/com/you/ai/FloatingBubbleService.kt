@@ -278,7 +278,8 @@ class FloatingBubbleService : Service(), LifecycleOwner,
                         },
                         onBack = { collapse() },
                         openChatDirectly = groupId != null,
-                        resetKey = resetKey
+                        resetKey = resetKey,
+                        onClose = { stopSelf() }
                     )
                 }
             }

@@ -614,7 +614,9 @@ fun BubbleChatScreen(
     // resetKey berubah tiap pesan masuk biar panel yang sudah
     // kebuka ikut pindah ke chat pesan terbaru.
     openChatDirectly: Boolean = false,
-    resetKey: Int = 0
+    resetKey: Int = 0,
+    // v0.2.5 (Bos): tombol close panel, bubble ikut hilang.
+    onClose: () -> Unit = onBack
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     // v0.1.35 (Bos): back di chat bubble kembali ke daftar chat
@@ -1254,7 +1256,7 @@ fun BubbleChatScreen(
     Box(
         modifier = Modifier
             .align(Alignment.TopEnd)
-            .padding(end = 8.dp, top = 4.dp)
+            .padding(end = 58.dp, top = 4.dp)
             .width(44.dp)
             .height(32.dp)
             .background(BubblePanel, RoundedCornerShape(999.dp))
@@ -1266,13 +1268,29 @@ fun BubbleChatScreen(
         Text("—", color = BubbleText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
     }
 
+    // Tombol close ✕ paling kanan: panel + bubble hilang.
+    Box(
+        modifier = Modifier
+            .align(Alignment.TopEnd)
+            .padding(end = 8.dp, top = 4.dp)
+            .width(44.dp)
+            .height(32.dp)
+            .background(Color(0xFFE5484D), RoundedCornerShape(999.dp))
+            .pointerInput(Unit) {
+                detectTapGestures(onTap = { onClose() })
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Text("✕", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+    }
+
     if (panelLocked) {
         Text(
             "🔒",
             fontSize = 14.sp,
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(end = 58.dp, top = 6.dp)
+                .padding(end = 108.dp, top = 6.dp)
         )
     }
 
