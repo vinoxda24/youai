@@ -397,16 +397,14 @@ object MuseNotificationHelper {
                 if (lastSender != null) {
                     addPerson(senderPerson(context, lastSender))
                 }
-                // v0.1.82 (Bos video): izin overlay aktif ->
-                // floating saja, bubble sistem dimatikan biar
-                // tidak dobel + tidak ada chip Kelola. Tanpa
-                // izin overlay, bubble sistem tetap jalur lama.
-                if (true) {
-                    BubbleChat.bubbleMetadata(
-                        context, groupId, groupName, autoExpandBubble
-                    )?.let { bubble ->
-                        /* panel sistem dihapus */
-                    }
+                // v0.3.53 (Bos): bubble sistem v0.1.58 dipasang
+                // ulang ke versi sekarang; perubahan sesudahnya
+                // (backup Drive dll) tetap, floating bikinan
+                // tetap mati biar tidak dobel.
+                BubbleChat.bubbleMetadata(
+                    context, groupId, groupName, autoExpandBubble
+                )?.let { bubble ->
+                    setBubbleMetadata(bubble)
                 }
                 addAction(BubbleChat.replyAction(context, groupId, groupName))
                 if (showStopAction) addAction(0, "Berhenti", stopPending)
