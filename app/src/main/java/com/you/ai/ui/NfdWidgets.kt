@@ -533,6 +533,28 @@ fun MessageBubble(
             .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
         androidx.compose.foundation.layout.Column {
+            // v0.3.63 (Bos: format pesan grup): nama pengirim
+            // di atas, pesan yang dikutip tengah, isi pesan bawah.
+            // v0.3.14 (Bos: teks "KAMU" buang, bubble presisikan):
+            // label pengirim hanya untuk pesan anggota lain. Bubble
+            // sendiri tanpa label + tanpa spacer bekasnya, jadi
+            // tingginya rapat mengikuti isi (padding 14/10 tetap).
+            if (from != null && !me) {
+                Text(
+                    text = from.uppercase(),
+                    fontFamily = NeueEinstellung,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 10.sp,
+                    // v0.2.6: label pengirim di bubble sendiri ikut
+                    // btnInk (inkSoft abu di atas aksen pekat pudar).
+                    color = if (me) meText.copy(alpha = 0.90f)
+                        else fromColor ?: p.inkSoft,
+                    letterSpacing = 0.14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+            }
             if (quoteLabel != null && quoteText != null) {
                 // Kotak kutipan persis Muse Multi (QuoteBlock):
                 // bar aksen tegak 3x30 di kiri, label tebal aksen
@@ -575,26 +597,6 @@ fun MessageBubble(
                     }
                 }
                 Spacer(modifier = Modifier.height(6.dp))
-            }
-            // v0.3.14 (Bos: teks "KAMU" buang, bubble presisikan):
-            // label pengirim hanya untuk pesan anggota lain. Bubble
-            // sendiri tanpa label + tanpa spacer bekasnya, jadi
-            // tingginya rapat mengikuti isi (padding 14/10 tetap).
-            if (from != null && !me) {
-                Text(
-                    text = from.uppercase(),
-                    fontFamily = NeueEinstellung,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 10.sp,
-                    // v0.2.6: label pengirim di bubble sendiri ikut
-                    // btnInk (inkSoft abu di atas aksen pekat pudar).
-                    color = if (me) meText.copy(alpha = 0.90f)
-                        else fromColor ?: p.inkSoft,
-                    letterSpacing = 0.14.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
             }
             if (attachments.isNotEmpty()) {
                 BubbleAttachments(attachments, me)
