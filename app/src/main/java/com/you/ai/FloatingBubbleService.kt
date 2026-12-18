@@ -175,7 +175,8 @@ class FloatingBubbleService : Service(), LifecycleOwner,
                                     else {
                                         badge = 0
                                         preview = ""
-                                        showPanel()
+                                        openFullApp()
+                                        stopSelf()
                                     }
                                 },
                                 onDragCancel = { saveCirclePos() }
