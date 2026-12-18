@@ -27,7 +27,7 @@ import java.security.SecureRandom
  * Custom URI scheme aktif. Client ID hasilnya tempel di CLIENT_ID.
  */
 object DriveOAuthConfig {
-    const val CLIENT_ID = "" // <-- Client ID OAuth Android com.you.ai
+    const val CLIENT_ID = "756923385864-91qvapnaoukogm11bl1ij0uhfkr2t5te.apps.googleusercontent.com"
     const val REDIRECT = "com.you.ai:/oauth2redirect"
     const val SCOPE = "https://www.googleapis.com/auth/drive.file openid email"
     val configured get() = CLIENT_ID.isNotBlank()
