@@ -1346,7 +1346,8 @@ fun NfdGroupChat(
                     modifier = Modifier.size(22.dp),
                 )
             }
-            Spacer(modifier = Modifier.width(6.dp))
+            // v0.3.60 (Bos): ikon pencarian + setting dirapetin.
+            Spacer(modifier = Modifier.width(1.dp))
             // v0.1.8: ikon seting (gerigi) SEJAJAR dengan ikon grup
             // (avatar) di header — ketuk untuk buka/tutup kontrol
             // grup. Panel kontrol disembunyikan dari layar chat.
