@@ -213,7 +213,8 @@ class FloatingBubbleService : Service(), LifecycleOwner,
                                     detectTapGestures(onTap = {
                                         badge = 0
                                         preview = ""
-                                        showPanel()
+                                        openFullApp()
+                                        stopSelf()
                                     })
                                 }
                                 .padding(horizontal = 12.dp, vertical = 8.dp)
