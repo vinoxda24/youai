@@ -152,6 +152,20 @@ object BackupManager {
         return true
     }
 
+    /** Backup sebagai teks JSON (buat upload Drive). */
+    fun exportJson(context: Context): String? = runCatching {
+        val tmp = java.io.File(context.cacheDir, "youai-backup-drive.json")
+        if (!exportTo(context, Uri.fromFile(tmp))) return null
+        tmp.readText()
+    }.getOrNull()
+
+    /** Restore dari teks JSON (hasil download Drive). */
+    fun importText(context: Context, text: String): Boolean = runCatching {
+        val tmp = java.io.File(context.cacheDir, "youai-restore-drive.json")
+        tmp.writeText(text)
+        importFrom(context, Uri.fromFile(tmp))
+    }.getOrDefault(false)
+
     fun importFrom(context: Context, uri: Uri): Boolean = runCatching {
         val text = context.contentResolver.openInputStream(uri)?.use {
             it.readBytes().toString(Charsets.UTF_8)
