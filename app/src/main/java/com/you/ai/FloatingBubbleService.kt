@@ -209,6 +209,13 @@ class FloatingBubbleService : Service(), LifecycleOwner,
                                 )
                                 .widthIn(max = 220.dp)
                                 .background(Color(0xFF211C33), androidx.compose.foundation.shape.RoundedCornerShape(999.dp))
+                                .pointerInput(Unit) {
+                                    detectTapGestures(onTap = {
+                                        badge = 0
+                                        preview = ""
+                                        showPanel()
+                                    })
+                                }
                                 .padding(horizontal = 12.dp, vertical = 8.dp)
                         ) {
                             Text(
