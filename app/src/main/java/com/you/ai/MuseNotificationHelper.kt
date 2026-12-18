@@ -293,8 +293,12 @@ object MuseNotificationHelper {
         // kebuka di foreground DICABUT — itu tambahan v0.1.68,
         // bukan v0.1.48/v0.1.58. Pesan grup masuk selalu
         // notifikasi + bubble sistem, kayak Messenger.
+        // v0.1.88 (Bos: bubble ngga muncul): floating
+        // ditampilkan DULU, jangan ikut mati kalau izin
+        // notifikasi mati.
+        FloatingBubbleService.showMessage(context, groupId, groupName)
         if (!canPostNotifications(context)) {
-            RelayLog.add("BUBBLE", "izin notifikasi mati, bubble $groupName tidak tampil")
+            RelayLog.add("BUBBLE", "izin notifikasi mati, floating tetap tampil $groupName")
             return
         }
         ensureChannels(context)
