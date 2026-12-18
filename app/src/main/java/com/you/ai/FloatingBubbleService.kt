@@ -288,6 +288,8 @@ class FloatingBubbleService : Service(), LifecycleOwner,
     }
 
     private fun showPanel() {
+        badge = 0
+        preview = ""
         removeView(circleView); circleView = null
         runCatching {
             val nm = getSystemService(NOTIFICATION_SERVICE)
