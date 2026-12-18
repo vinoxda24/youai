@@ -229,6 +229,21 @@ class FloatingBubbleService : Service(), LifecycleOwner,
 
     private fun saveCirclePos() {
         val params = circleParams ?: return
+        // v0.1.82 (Bos: bisa kek sistem): lingkaran nempel
+        // tepi kiri/kanan terdekat pas drag dilepas.
+        val metrics = resources.displayMetrics
+        val sizePx = (64 * metrics.density).toInt()
+        params.x = if (params.x + sizePx / 2 < metrics.widthPixels / 2) {
+            0
+        } else {
+            metrics.widthPixels - sizePx
+        }
+        params.y = params.y.coerceIn(
+            0, (metrics.heightPixels - sizePx).coerceAtLeast(0)
+        )
+        circleView?.let {
+            runCatching { windowManager.updateViewLayout(it, params) }
+        }
         getSharedPreferences("youai_bubble", MODE_PRIVATE).edit()
             .putInt("float_x", params.x)
             .putInt("float_y", params.y)
