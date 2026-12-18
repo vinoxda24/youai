@@ -927,7 +927,7 @@ fun BubbleChatScreen(
                     }
                 }
                 Text(
-                    if (showList) "GRUP" else currentGroupName,
+                    if (showList) "CHAT" else currentGroupName,
                     color = BubbleText,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
