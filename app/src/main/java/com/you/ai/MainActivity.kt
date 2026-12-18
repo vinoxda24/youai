@@ -510,6 +510,7 @@ class MainActivity : ComponentActivity() {
         }
         telemetryCollector = TelemetryCollector(this)
         runCatching { BridgePollingService.startIfNeeded(this) }
+        runCatching { PushWake.refreshToken(this) }
         runCatching { MuseNotificationHelper.ensureChannels(this) }
         requestNotificationPermissionIfNeeded()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&

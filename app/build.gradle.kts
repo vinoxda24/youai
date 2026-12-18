@@ -6,6 +6,12 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// v0.1.99 FCM: plugin google-services aktif hanya sesudah
+// google-services.json (com.you.ai) dipasang di app/.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 val keystorePropertiesFile = rootProject.file("keystore.properties")
 val keystoreProperties = Properties().apply {
     if (keystorePropertiesFile.exists()) {
@@ -21,8 +27,8 @@ android {
         applicationId = "com.you.ai"
         minSdk = 26
         targetSdk = 34
-        versionCode = 99
-        versionName = "0.1.98"
+        versionCode = 100
+        versionName = "0.1.99"
     }
 
     signingConfigs {
@@ -76,6 +82,8 @@ dependencies {
     implementation("androidx.browser:browser:1.8.0")
     // v1.9.182: WebSocket Supabase Realtime (backend punya Bos).
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // v0.1.99: FCM wake bubble tanpa buka app (pola EmAil).
+    implementation("com.google.firebase:firebase-messaging:24.1.0")
 
     implementation(platform("androidx.compose:compose-bom:2024.10.01"))
     implementation("androidx.compose.ui:ui")
