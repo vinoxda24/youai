@@ -149,7 +149,7 @@ class FloatingBubbleService : Service(), LifecycleOwner,
         val sizePx = resources.displayMetrics.widthPixels
         val prefs = getSharedPreferences("youai_bubble", MODE_PRIVATE)
         val params = WindowManager.LayoutParams(
-            sizePx, sizePx, overlayType(),
+            sizePx, (64 * density).toInt(), overlayType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply {
