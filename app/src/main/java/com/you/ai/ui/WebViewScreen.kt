@@ -501,8 +501,26 @@ fun WebViewWorkspaceScreen(
                 .fillMaxWidth()
                 .background(WebHeaderBg)
                 .padding(vertical = 6.dp),
-            horizontalArrangement = Arrangement.Center,
+            horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
+            Text(
+                text = "Chat baru",
+                fontFamily = NeueEinstellung,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+                color = WebHeaderText,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .clickable {
+                        // v0.3.74 (Bos): WebView ngga bisa nambah
+                        // chat — klik tombol chat baru halaman.
+                        currentWebView?.evaluateJavascript(
+                            "(function(){var s=['[data-testid*=\"new-chat\"]','[data-testid*=\"new_chat\"]','[aria-label*=\"New chat\" i]','[aria-label*=\"Chat baru\" i]','a[href*=\"/chat/new\"]'];for(var i=0;i<s.length;i++){var e=document.querySelector(s[i]);if(e){e.click();return true;}}var b=[].slice.call(document.querySelectorAll('button,a')).filter(function(e){return /new chat|chat baru/i.test(e.textContent||'')});if(b.length){b[0].click();return true;}return false;})()",
+                            null,
+                        )
+                    }
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+            )
             Text(
                 text = "Kecilin",
                 fontFamily = NeueEinstellung,
