@@ -1320,8 +1320,13 @@ fun NfdGroupChat(
                         modifier = Modifier
                             .height(28.dp)
                             .clip(RoundedCornerShape(999.dp))
-                            // v0.3.62 (Bos): border teks
-                            // Tugas dibuang saja.
+                            // v0.3.62 (Bos): teks Tugas tanpa
+                            // border, background kayak pil
+                            // Broadcast, teks lavender.
+                            .background(
+                                lab.scaledGlassAlpha(p.glassSoft),
+                                RoundedCornerShape(999.dp),
+                            )
                             .clickable {
                                 // v0.3.62 (Bos): tombol Tugas
                                 // ditekan keluar 2 panel — panel
@@ -1344,7 +1349,7 @@ fun NfdGroupChat(
                             fontFamily = NeueEinstellung,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 11.sp,
-                            color = headerTaskColor,
+                            color = Color(0xFFA78BFA),
                             maxLines = 1,
                         )
                     }
