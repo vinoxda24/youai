@@ -1186,8 +1186,9 @@ fun BubbleChatScreen(
                 })
             }
     )
-    // Handle resize pojok kanan bawah panel, cuma tampil di
-    // mode resize (klik tahan panel dulu).
+    // v0.1.85 (Bos: tombol panah tidak perlu ada): resize
+    // tarik pojok kanan bawah panel langsung di mode resize,
+    // tanpa tombol panah.
     Box(
         modifier = Modifier
             .align(Alignment.BottomEnd)
@@ -1198,10 +1199,9 @@ fun BubbleChatScreen(
                 end = panelMaxW * (1f - panelWFrac) / 2f + 6.dp,
                 bottom = panelMaxH * (1f - panelHFrac) + 84.dp
             )
-            .size(if (resizeMode) 34.dp else 0.dp)
+            .size(if (resizeMode) 48.dp else 0.dp)
             .clip(androidx.compose.foundation.shape.CircleShape)
-            .background(BubblePanel.copy(alpha = 0.65f), androidx.compose.foundation.shape.CircleShape)
-            .border(1.dp, BubbleAccent, androidx.compose.foundation.shape.CircleShape)
+            .background(Color.Transparent, androidx.compose.foundation.shape.CircleShape)
             .pointerInput(Unit) {
                 // Ketuk dua kali handle: panel balik penuh.
                 detectTapGestures(onDoubleTap = {
@@ -1251,7 +1251,6 @@ fun BubbleChatScreen(
             },
         contentAlignment = Alignment.Center
     ) {
-        Text("⤡", color = BubbleAccent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
     }
     }
     }
