@@ -215,12 +215,12 @@ class FloatingBubbleService : Service(), LifecycleOwner,
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .size(22.dp)
-                                .background(Color(0xFFE5484D), CircleShape),
+                                .background(Color(0xFFB7A6FF), CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = if (badge > 9) "9+" else "$badge",
-                                color = Color.White,
+                                color = Color(0xFF211C33),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold
                             )
