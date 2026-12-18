@@ -900,19 +900,7 @@ fun BubbleChatScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // v0.1.34 (Bos): tombol kembali bundar pojok kiri atas.
-            Button(
-                onClick = { if (showList) onBack() else showList = true },
-                modifier = Modifier.size(28.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = BubblePanel,
-                    contentColor = BubbleAccent
-                ),
-                shape = androidx.compose.foundation.shape.CircleShape
-            ) {
-                Text("‹", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            }
+            Spacer(modifier = Modifier.size(28.dp))
             // v0.1.38 (Bos): nama + rincian sumber pesan di
             // tengah header bubble.
             val headerGroup = remember(currentGroupId, showList) {
@@ -956,19 +944,7 @@ fun BubbleChatScreen(
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
             }
-            Button(
-                onClick = onOpenApp,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = BubblePanel,
-                    contentColor = BubbleAccent
-                ),
-                shape = RoundedCornerShape(999.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    horizontal = 10.dp, vertical = 0.dp
-                )
-            ) {
-                Text("Buka Youai", fontSize = 13.sp)
-            }
+            Spacer(modifier = Modifier.size(28.dp))
         }
 
         if (showList) {
@@ -984,6 +960,20 @@ fun BubbleChatScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                // v0.3.1 (Bos): Buka Youai sebaris dock.
+                Button(
+                    onClick = onOpenApp,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = BubblePanel,
+                        contentColor = BubbleAccent
+                    ),
+                    shape = RoundedCornerShape(999.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                        horizontal = 10.dp, vertical = 0.dp
+                    )
+                ) {
+                    Text("Buka Youai", fontSize = 13.sp)
+                }
                 Spacer(modifier = Modifier.weight(1f))
                 GridDock(
                     gridCols = gridCols,
