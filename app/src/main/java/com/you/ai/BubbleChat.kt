@@ -706,6 +706,13 @@ fun BubbleChatScreen(
     // resize keluar. Di luar mode resize border samar dan
     // handle sembunyi.
     var resizeMode by remember { mutableStateOf(false) }
+    // v0.1.90 (Bos: ngga bisa dikunci kah?): ukuran panel bisa
+    // dikunci. Ketuk 2x bagian atas panel = kunci/buka kunci.
+    // Terkunci: klik tahan tidak membuka mode resize, ukuran
+    // panel tetap. Status kesimpan.
+    var panelLocked by remember {
+        mutableStateOf(bubblePrefs.getBoolean("panel_locked", false))
+    }
     val haptic = LocalHapticFeedback.current
     var panelHFrac by remember {
         mutableFloatStateOf(
@@ -1178,14 +1185,38 @@ fun BubbleChatScreen(
             .width(panelMaxW * panelWFrac * 0.55f)
             .height(56.dp)
             .pointerInput(Unit) {
-                detectTapGestures(onLongPress = {
-                    haptic.performHapticFeedback(
-                        HapticFeedbackType.LongPress
-                    )
-                    resizeMode = !resizeMode
-                })
+                detectTapGestures(
+                    onLongPress = {
+                        if (!panelLocked) {
+                            haptic.performHapticFeedback(
+                                HapticFeedbackType.LongPress
+                            )
+                            resizeMode = !resizeMode
+                        }
+                    },
+                    onDoubleTap = {
+                        haptic.performHapticFeedback(
+                            HapticFeedbackType.LongPress
+                        )
+                        panelLocked = !panelLocked
+                        if (panelLocked) resizeMode = false
+                        bubblePrefs.edit()
+                            .putBoolean("panel_locked", panelLocked)
+                            .apply()
+                    }
+                )
             }
     )
+
+    if (panelLocked) {
+        Text(
+            "🔒",
+            fontSize = 14.sp,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(end = 10.dp, top = 6.dp)
+        )
+    }
 
     // v0.1.86 (Bos video jendela mengambang): di mode resize,
     // tarik tepi kiri/kanan/bawah panel langsung buat resize,
