@@ -299,7 +299,7 @@ object MuseNotificationHelper {
         FloatingBubbleService.showMessage(
             context, groupId, groupName,
             messages.lastOrNull()?.let { (sender, text) ->
-                "$sender: " + BridgeQuote.displayText(text).trim().take(40)
+                "$sender\n" + BridgeQuote.displayText(text).trim().take(40)
             } ?: ""
         )
         if (!canPostNotifications(context)) {
@@ -364,7 +364,7 @@ object MuseNotificationHelper {
         FloatingBubbleService.showMessage(
             context, groupId, groupName,
             messages.lastOrNull()?.let { (sender, text) ->
-                "$sender: " + BridgeQuote.displayText(text).trim().take(40)
+                "$sender\n" + BridgeQuote.displayText(text).trim().take(40)
             } ?: ""
         )
         val quiet = silentRestore
