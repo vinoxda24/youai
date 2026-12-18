@@ -97,6 +97,23 @@ import kotlinx.coroutines.launch
 internal fun canonicalMemberKey(label: String): String =
     com.you.ai.MemberIdentity.canonicalKey(label)
 
+// v0.3.56 (Bos): panel roadmap tugas — pil nomor 1,2,3 dst
+// kelap-kelip ikut progres, lampu di atas PP tiap anggota.
+// Otomatis dari room: Megawati isi jadwal/peta jalan format
+// "[roadmap] 1 | tugas | PJ | jadwal" (boleh banyak baris),
+// anggota lapor "[progres] nama | 1 | berjalan/tes/selesai/
+// stuk/gagal/belum". Format lama progres:/jadi:/stuck:/gagal:
+// tetap dibaca sebagai tugas anggota itu.
+internal data class RoadmapTask(
+    val no: Int,
+    val title: String,
+    val owner: String,
+    val schedule: String,
+    val status: String,
+    val epochMs: Long,
+    val msgId: String,
+)
+
 internal fun dedupMemberLabels(labels: List<String>): List<String> =
     labels.filter { it.isNotBlank() }.distinctBy { canonicalMemberKey(it) }
 
@@ -966,6 +983,164 @@ fun NfdGroupChat(
     // tampil. Chat pribadi tetap 1.
     val memberCount = if (group.privateAccountId != null) 1
         else memberLabels.size.coerceAtLeast(1)
+    // v0.3.56 (Bos): roadmap tugas otomatis dari laporan room.
+    fun normTaskStatus(raw: String): String {
+        val t = raw.lowercase()
+        return when {
+            "gagal" in t -> "gagal"
+            "stuk" in t || "stuck" in t -> "stuk"
+            "selesai" in t || "jadi" in t || "beres" in t -> "selesai"
+            "tes" in t -> "tes"
+            "belum" in t -> "belum"
+            else -> "berjalan"
+        }
+    }
+    val roadmapTasks = remember(messages, hiddenTaskIds, taskNowMs) {
+        val defs = linkedMapOf<Int, RoadmapTask>()
+        val reports = mutableListOf<RoadmapTask>()
+        messages.filter { it.id !in hiddenTaskIds }.forEach { message ->
+            val sender = displayMemberLabel(message.senderLabel)
+            message.text.lines().forEach { rawLine ->
+                val line = rawLine.trim()
+                val lower = line.lowercase()
+                when {
+                    lower.startsWith("[roadmap]") || lower.startsWith("[jadwal]") -> {
+                        val body = line.substringAfter(']').trim()
+                        val parts = body.split('|').map { it.trim() }
+                        val no = parts.firstOrNull()?.filter { it.isDigit() }?.toIntOrNull()
+                        if (no != null && parts.size >= 2) {
+                            defs[no] = RoadmapTask(
+                                no = no,
+                                title = parts[1].ifBlank { "Tugas $no" },
+                                owner = parts.getOrNull(2)?.takeIf { it.isNotBlank() }
+                                    ?.let { displayMemberLabel(it) } ?: sender,
+                                schedule = parts.getOrNull(3) ?: "",
+                                status = parts.getOrNull(4)?.let { normTaskStatus(it) } ?: "belum",
+                                epochMs = message.epochMs,
+                                msgId = message.id,
+                            )
+                        }
+                    }
+                    lower.startsWith("[progres]") -> {
+                        val parts = line.substringAfter(']').split('|').map { it.trim() }
+                        // [progres] nama | 1 | status  ATAU  [progres] 1 | status
+                        val noIdx = parts.indexOfFirst { part ->
+                            part.filter { it.isDigit() }.isNotEmpty() &&
+                                part.all { it.isDigit() || it == '.' || it == ')' || it == ' ' }
+                        }
+                        val statusPart = parts.lastOrNull() ?: ""
+                        val owner = if (noIdx > 0) displayMemberLabel(parts[0]) else sender
+                        val no = if (noIdx >= 0)
+                            parts[noIdx].filter { it.isDigit() }.toIntOrNull() else null
+                        val title = when {
+                            no != null && defs[no] != null -> defs[no]!!.title
+                            parts.size >= 3 && noIdx == 1 -> parts.getOrNull(1) ?: ""
+                            else -> ""
+                        }
+                        reports += RoadmapTask(
+                            no = no ?: 0,
+                            title = title,
+                            owner = owner,
+                            schedule = "",
+                            status = normTaskStatus(statusPart),
+                            epochMs = message.epochMs,
+                            msgId = message.id,
+                        )
+                    }
+                }
+            }
+            // Format lama: progres:/jadi:/stuck:/gagal:
+            val lowerAll = message.text.lowercase()
+            if (message.senderId.startsWith("bridge:") &&
+                listOf("progres:", "jadi:", "stuck:", "gagal:").any { it in lowerAll }
+            ) {
+                val status = when {
+                    "gagal:" in lowerAll -> "gagal"
+                    "stuck:" in lowerAll -> "stuk"
+                    "jadi:" in lowerAll -> "selesai"
+                    taskStale(message.epochMs) -> "selesai"
+                    else -> "berjalan"
+                }
+                val title = message.text.lineSequence()
+                    .firstOrNull { l ->
+                        listOf("progres:", "jadi:", "stuck:", "gagal:")
+                            .any { it in l.lowercase() }
+                    }
+                    ?.substringAfter(':')?.trim()?.take(80)
+                    ?.ifBlank { "Tugas $sender" } ?: "Tugas $sender"
+                reports += RoadmapTask(0, title, sender, "", status, message.epochMs, message.id)
+            }
+        }
+        // Terapkan laporan ke definisi roadmap (nomor cocok),
+        // laporan tanpa nomor jadi tugas sendiri urut waktu.
+        val merged = defs.toMutableMap()
+        var nextNo = (merged.keys.maxOrNull() ?: 0) + 1
+        reports.sortedBy { it.epochMs }.forEach { report ->
+            val key = when {
+                report.no > 0 && merged.containsKey(report.no) -> report.no
+                report.no > 0 -> report.no
+                else -> merged.entries.firstOrNull { (_, task) ->
+                    canonicalMemberKey(task.owner) == canonicalMemberKey(report.owner) &&
+                        task.status != "selesai"
+                }?.key
+            }
+            if (key != null) {
+                val old = merged[key]
+                merged[key] = RoadmapTask(
+                    no = key,
+                    title = old?.title?.takeIf { it.isNotBlank() }
+                        ?: report.title.ifBlank { "Tugas $key" },
+                    owner = report.owner.ifBlank { old?.owner ?: "" },
+                    schedule = old?.schedule ?: "",
+                    status = report.status,
+                    epochMs = report.epochMs,
+                    msgId = report.msgId,
+                )
+            } else {
+                // Satu tugas berjalan per anggota dari format lama:
+                // laporan terbaru anggota itu menimpa yang lama.
+                val existing = merged.entries.firstOrNull { (_, task) ->
+                    canonicalMemberKey(task.owner) == canonicalMemberKey(report.owner) &&
+                        task.schedule.isBlank()
+                }?.key
+                val no = existing ?: nextNo++
+                merged[no] = report.copy(no = no)
+            }
+        }
+        merged.values.sortedBy { it.no }
+    }
+    // Lampu PP: status paling aktif milik anggota itu.
+    val memberTaskStatus = remember(roadmapTasks) {
+        val priority = listOf("berjalan", "tes", "stuk", "gagal", "belum", "selesai")
+        roadmapTasks.groupBy { canonicalMemberKey(it.owner) }
+            .mapValues { (_, tasks) ->
+                priority.firstOrNull { status -> tasks.any { it.status == status } }
+                    ?: "belum"
+            }
+    }
+    fun taskStatusColor(status: String): Color = when (status) {
+        "selesai" -> Color(0xFF22C55E)
+        "tes" -> Color(0xFFFACC15)
+        "stuk" -> Color(0xFFEF4444)
+        "gagal" -> Color.Black
+        "belum" -> Color(0xFF9CA3AF)
+        else -> Color(0xFFA78BFA)
+    }
+    // Kelap-kelip lampu PP + pil tugas (satu denyut bersama).
+    val lampPulse = androidx.compose.animation.core.rememberInfiniteTransition(
+        label = "roadmapLampPulse",
+    ).animateFloat(
+        initialValue = 0.2f,
+        targetValue = 1f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(
+                durationMillis = 650,
+                easing = androidx.compose.animation.core.FastOutSlowInEasing,
+            ),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+        ),
+        label = "roadmapLampAlpha",
+    )
     fun lastActiveText(epochMs: Long?): String {
         if (epochMs == null) return ""
         val diffMin = ((System.currentTimeMillis() - epochMs) / 60000L).coerceAtLeast(0)
@@ -1328,13 +1503,29 @@ fun NfdGroupChat(
                         // nama, dari sumber PP yang sama jadi
                         // otomatis ikut berubah; waktu + gelar
                         // tetap, ketuk chip tetap kartu profil.
-                        AccountAvatar(
-                            account = accountForMemberLabel(accounts, label, agents, memberAliases),
-                            label = label,
-                            size = 22.dp,
-                            ringColor = p.edgeSoft,
-                            showRing = false,
-                        )
+                        // v0.3.56 (Bos): lampu kelap-kelip di atas
+                        // PP anggota sesuai progres tugasnya.
+                        Box {
+                            AccountAvatar(
+                                account = accountForMemberLabel(accounts, label, agents, memberAliases),
+                                label = label,
+                                size = 22.dp,
+                                ringColor = p.edgeSoft,
+                                showRing = false,
+                            )
+                            memberTaskStatus[canonicalMemberKey(label)]?.let { status ->
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .offset(x = 2.dp, y = (-2).dp)
+                                        .size(9.dp)
+                                        .graphicsLayer { alpha = lampPulse.value }
+                                        .clip(CircleShape)
+                                        .background(taskStatusColor(status))
+                                        .border(1.dp, p.inkSoft, CircleShape),
+                                )
+                            }
+                        }
                         if (activeText.isNotBlank()) {
                             Text(
                                 text = activeText,
@@ -2166,27 +2357,15 @@ fun NfdGroupChat(
     // (method raksasa lewat batas JIT 16952 instruksi).
     @Composable
     fun GroupTaskProfileSection() {
-        // v0.3.6 (Bos): panel "Tugas lagi dikerjakan" sama
-        // Muse Multi — daftar tugas terakhir per anggota,
-        // legenda berjalan/stuk/selesai/gagal, tekan lama
-        // tugas = opsi Ingatkan / Selesai / Hapus.
+        // v0.3.56 (Bos): panel roadmap tugas menggantikan
+        // "Tugas lagi dikerjakan" — tugas bentuk pil nomor
+        // 1,2,3 dst kelap-kelip ikut progres, PP PJ + lampu
+        // kelap-kelip di atasnya. Megawati isi jadwal/peta
+        // jalan "[roadmap] 1 | tugas | PJ | jadwal", anggota
+        // lapor "[progres] nama | 1 | status" di room, panel
+        // + lampu PP update otomatis. Tekan lama pil = opsi
+        // Ingatkan / Selesai / Hapus.
         if (showTaskDialog) {
-            val taskMessages = messages.filter { message ->
-                message.senderId.startsWith("bridge:") &&
-                    (message.text.contains("progres:", ignoreCase = true) ||
-                        message.text.contains("jadi:", ignoreCase = true) ||
-                        message.text.contains("stuck:", ignoreCase = true) ||
-                        message.text.contains("gagal:", ignoreCase = true))
-            }
-            val latestPerMember = taskMessages
-                .filter { it.id !in hiddenTaskIds }
-                .groupBy { it.senderLabel }
-                .values.map { it.last() }
-                .sortedByDescending { it.epochMs }
-            // v0.3.21 (Bos): panel tugas jadi KACA — panel inline
-            // GlassCard (pola Lab Kaca/kartu profil), bukan
-            // AlertDialog solid: dialog window terpisah tidak bisa
-            // di-blur Haze. Ikut Glass Lab + tint Dynamic.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -2198,136 +2377,204 @@ fun NfdGroupChat(
                 GlassCard(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
-                        // v0.3.26 (Bos): panel tugas dikecilin,
-                        // maks 85% lebar layar, tetap tengah.
-                        .fillMaxWidth(0.85f)
+                        .fillMaxWidth(0.92f)
                         .padding(vertical = 24.dp)
                         .clickable { },
                 ) {
-                    Column(modifier = Modifier.padding(22.dp)) {
+                    Column(modifier = Modifier.padding(20.dp)) {
                         Text(
-                            "Tugas lagi dikerjakan",
+                            "Roadmap tugas",
                             fontFamily = NeueEinstellung,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 22.sp,
                             color = p.ink,
                         )
+                        Text(
+                            "Megawati isi jadwal, anggota lapor progres di room — panel update otomatis.",
+                            fontFamily = NeueEinstellung,
+                            fontSize = 12.sp,
+                            color = p.inkSoft,
+                        )
                         Spacer(modifier = Modifier.height(12.dp))
-                    Column(
-                        modifier = Modifier
-                            .heightIn(max = 420.dp)
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        if (latestPerMember.isEmpty()) {
-                            Text("Belum ada tugas yang dilaporkan.", color = p.inkSoft)
-                        }
-                        latestPerMember.forEach { message ->
-                            val lower = message.text.lowercase()
-                            val taskColor = when {
-                                lower.contains("gagal:") -> Color.Black
-                                lower.contains("stuck:") -> Color(0xFFEF4444)
-                                lower.contains("jadi:") -> Color(0xFF22C55E)
-                                // v0.3.26: progres lama = selesai.
-                                taskStale(message.epochMs) -> Color(0xFF22C55E)
-                                else -> Color(0xFFA78BFA)
+                        Column(
+                            modifier = Modifier
+                                .heightIn(max = 460.dp)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (roadmapTasks.isEmpty()) {
+                                Text(
+                                    "Belum ada roadmap. Megawati isi: [roadmap] 1 | tugas | PJ | jadwal",
+                                    color = p.inkSoft,
+                                )
                             }
-                            Box {
-                                Row(
-                                    verticalAlignment = Alignment.Top,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.fillMaxWidth().combinedClickable(
-                                        onClick = {},
-                                        onLongClick = { buzzLongPress(buzzCtx); taskMenuFor = message },
-                                    ),
-                                ) {
-                                    Box(
+                            roadmapTasks.forEach { task ->
+                                val taskColor = taskStatusColor(task.status)
+                                val blinking = task.status == "berjalan" || task.status == "tes"
+                                Box {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         modifier = Modifier
-                                            .padding(top = 4.dp)
-                                            .size(10.dp)
-                                            .clip(CircleShape)
-                                            .background(taskColor)
-                                            .border(0.5.dp, p.inkSoft, CircleShape),
-                                    )
-                                    Column {
-                                        Text(
-                                            text = displayMemberLabel(message.senderLabel),
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (lower.contains("gagal:")) p.inkSoft else taskColor,
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(lab.scaledGlassAlpha(p.glassSoft))
+                                            .border(
+                                                1.5.dp,
+                                                taskColor,
+                                                RoundedCornerShape(999.dp),
+                                            )
+                                            .graphicsLayer {
+                                                alpha = if (blinking) {
+                                                    0.55f + 0.45f * lampPulse.value
+                                                } else 1f
+                                            }
+                                            .combinedClickable(
+                                                onClick = {},
+                                                onLongClick = {
+                                                    buzzLongPress(buzzCtx)
+                                                    taskMenuFor = messages.firstOrNull {
+                                                        it.id == task.msgId
+                                                    }
+                                                },
+                                            )
+                                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                                    ) {
+                                        // Nomor pil 1,2,3 dst.
+                                        Box(
+                                            modifier = Modifier
+                                                .size(26.dp)
+                                                .clip(CircleShape)
+                                                .background(taskColor),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = task.no.toString(),
+                                                fontFamily = NeueEinstellung,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 13.sp,
+                                                color = Color.White,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                        // PP PJ + lampu di atasnya.
+                                        Box {
+                                            AccountAvatar(
+                                                account = accountForMemberLabel(
+                                                    accounts, task.owner, agents, memberAliases,
+                                                ),
+                                                label = task.owner,
+                                                size = 28.dp,
+                                                ringColor = p.edgeSoft,
+                                                showRing = false,
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .offset(x = 2.dp, y = (-2).dp)
+                                                    .size(10.dp)
+                                                    .graphicsLayer {
+                                                        alpha = if (blinking) lampPulse.value else 1f
+                                                    }
+                                                    .clip(CircleShape)
+                                                    .background(taskColor)
+                                                    .border(1.dp, p.inkSoft, CircleShape),
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = task.title,
+                                                fontFamily = NeueEinstellung,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 14.sp,
+                                                color = p.ink,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = listOf(
+                                                    task.owner,
+                                                    task.schedule,
+                                                    task.status,
+                                                ).filter { it.isNotBlank() }
+                                                    .joinToString(" · "),
+                                                fontFamily = NeueEinstellung,
+                                                fontSize = 11.5.sp,
+                                                color = taskColor,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                    androidx.compose.material3.DropdownMenu(
+                                        expanded = taskMenuFor?.id == task.msgId &&
+                                            task.msgId.isNotBlank(),
+                                        onDismissRequest = { taskMenuFor = null },
+                                        containerColor = p.solidSurface,
+                                        modifier = Modifier.border(
+                                            1.dp, p.edgeSoft, RoundedCornerShape(16.dp),
+                                        ),
+                                    ) {
+                                        androidx.compose.material3.DropdownMenuItem(
+                                            text = { Text("Ingatkan", color = p.ink) },
+                                            onClick = {
+                                                taskMenuFor = null
+                                                showTaskDialog = false
+                                                onSend(
+                                                    "@${task.owner} tugas ${task.no} udah nyampe mana prosesnya",
+                                                    null,
+                                                )
+                                            },
                                         )
-                                        Text(message.text, color = p.inkSoft, fontSize = 13.sp)
+                                        listOf("Selesai", "Hapus").forEach { label ->
+                                            androidx.compose.material3.DropdownMenuItem(
+                                                text = { Text(label, color = p.ink) },
+                                                onClick = {
+                                                    val updated = hiddenTaskIds + task.msgId
+                                                    hiddenTaskIds = updated
+                                                    context.getSharedPreferences(
+                                                        "elixir_hidden_tasks",
+                                                        android.content.Context.MODE_PRIVATE,
+                                                    ).edit().putStringSet("ids", updated).apply()
+                                                    taskMenuFor = null
+                                                },
+                                            )
+                                        }
                                     }
                                 }
-                                androidx.compose.material3.DropdownMenu(
-                                    expanded = taskMenuFor?.id == message.id,
-                                    onDismissRequest = { taskMenuFor = null },
-                                    containerColor = p.solidSurface,
-                                    modifier = Modifier.border(1.dp, p.edgeSoft, RoundedCornerShape(16.dp)),
-                                ) {
-                                    // v0.3.6 (Bos): opsi tugas ditekan
-                                    // sama Muse Multi — Ingatkan,
-                                    // Selesai, Hapus.
-                                    androidx.compose.material3.DropdownMenuItem(
-                                        text = { Text("Ingatkan", color = p.ink) },
-                                        onClick = {
-                                            taskMenuFor = null
-                                            showTaskDialog = false
-                                            onSend("@${displayMemberLabel(message.senderLabel)} udah nyampe mana prosesnya", null)
-                                        },
-                                    )
-                                    androidx.compose.material3.DropdownMenuItem(
-                                        text = { Text("Selesai", color = p.ink) },
-                                        onClick = {
-                                            val updated = hiddenTaskIds + message.id
-                                            hiddenTaskIds = updated
-                                            context.getSharedPreferences("elixir_hidden_tasks", android.content.Context.MODE_PRIVATE)
-                                                .edit().putStringSet("ids", updated).apply()
-                                            taskMenuFor = null
-                                        },
-                                    )
-                                    androidx.compose.material3.DropdownMenuItem(
-                                        text = { Text("Hapus", color = p.ink) },
-                                        onClick = {
-                                            val updated = hiddenTaskIds + message.id
-                                            hiddenTaskIds = updated
-                                            context.getSharedPreferences("elixir_hidden_tasks", android.content.Context.MODE_PRIVATE)
-                                                .edit().putStringSet("ids", updated).apply()
-                                            taskMenuFor = null
-                                        },
-                                    )
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                listOf(
+                                    "berjalan", "tes", "selesai",
+                                    "stuk", "gagal", "belum",
+                                ).forEach { label ->
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier.size(8.dp).clip(CircleShape)
+                                                .background(taskStatusColor(label))
+                                                .border(0.5.dp, p.inkSoft, CircleShape),
+                                        )
+                                        Text(
+                                            text = label,
+                                            color = taskStatusColor(label),
+                                            fontSize = 11.sp,
+                                        )
+                                    }
                                 }
+                                Spacer(modifier = Modifier.weight(1f))
+                                androidx.compose.material3.TextButton(
+                                    onClick = { showTaskDialog = false },
+                                ) { Text("Tutup", color = p.btn) }
                             }
                         }
-                        Spacer(modifier = Modifier.height(44.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            listOf(
-                                Triple("berjalan", Color(0xFFA78BFA), Color(0xFFA78BFA)),
-                                Triple("stuk", Color(0xFFEF4444), Color(0xFFEF4444)),
-                                Triple("selesai", Color(0xFF22C55E), Color(0xFF22C55E)),
-                                Triple("gagal", Color.Black, p.ink),
-                            ).forEach { (label, legendDot, legendText) ->
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                ) {
-                                    Box(
-                                        modifier = Modifier.size(8.dp).clip(CircleShape)
-                                            .background(legendDot)
-                                            .border(0.5.dp, p.inkSoft, CircleShape),
-                                    )
-                                    Text(text = label, color = legendText, fontSize = 11.sp)
-                                }
-                            }
-                            Spacer(modifier = Modifier.weight(1f))
-                            androidx.compose.material3.TextButton(
-                                onClick = { showTaskDialog = false },
-                            ) { Text("Tutup", color = p.btn) }
-                        }
-                    }
                     }
                 }
             }
