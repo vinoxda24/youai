@@ -724,8 +724,9 @@ fun NfdGroupChat(
     onChangeAccountPhoto: (MuseAccount) -> Unit = {},
     onRenameMember: (MuseAccount, String) -> Unit = { _, _ -> },
     onSetMemberTitle: (MuseAccount, String) -> Unit = { _, _ -> },
-    // v0.1.58 (Bos): baris chip anggota dibuang di UI bubble saja.
-    showMemberChips: Boolean = true,
+    // v0.3.67 (Bos): chip anggota atas grup dihapus, sudah ada
+    // di Mission Control.
+    showMemberChips: Boolean = false,
 ) {
     val p = NfdColors
     val buzzCtx = androidx.compose.ui.platform.LocalContext.current
