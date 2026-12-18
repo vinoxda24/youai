@@ -1058,9 +1058,22 @@ fun NfdGroupChat(
                         val owner = if (noIdx > 0) displayMemberLabel(parts[0]) else sender
                         val no = if (noIdx >= 0)
                             parts[noIdx].filter { it.isDigit() }.toIntOrNull() else null
+                        // v0.3.62 (Bos): rincian tugas hilang,
+                        // cuma nomor+nama+berjalan — judul lama
+                        // ngambil parts[1] yang isinya nomor itu
+                        // sendiri. Judul = bagian sesudah nomor
+                        // sebelum status: [progres] nama | 1 |
+                        // judul tugas | berjalan, atau tanpa
+                        // nomor [progres] nama | judul | berjalan.
+                        // Nomor tetap tidak tampil di pil.
                         val title = when {
                             no != null && defs[no] != null -> defs[no]!!.title
-                            parts.size >= 3 && noIdx == 1 -> parts.getOrNull(1) ?: ""
+                            noIdx >= 0 && parts.size > noIdx + 2 ->
+                                parts.subList(noIdx + 1, parts.size - 1)
+                                    .joinToString(" · ")
+                            noIdx < 0 && parts.size >= 3 ->
+                                parts.subList(1, parts.size - 1)
+                                    .joinToString(" · ")
                             else -> ""
                         }
                         reports += RoadmapTask(
@@ -2487,7 +2500,7 @@ fun NfdGroupChat(
                                                 fontWeight = FontWeight.SemiBold,
                                                 fontSize = 13.sp,
                                                 color = p.ink,
-                                                maxLines = 1,
+                                                maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                             val detail = listOf(
@@ -2501,7 +2514,7 @@ fun NfdGroupChat(
                                                     fontFamily = NeueEinstellung,
                                                     fontSize = 11.sp,
                                                     color = p.inkSoft,
-                                                    maxLines = 1,
+                                                    maxLines = 2,
                                                     overflow = TextOverflow.Ellipsis,
                                                 )
                                             }
