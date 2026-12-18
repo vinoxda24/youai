@@ -395,12 +395,16 @@ object MuseNotificationHelper {
                 if (lastSender != null) {
                     addPerson(senderPerson(context, lastSender))
                 }
-                // v0.1.68 (Bos): BubbleMetadata balik seperti
-                // v0.1.58 — satu panel bubble sistem saja.
-                BubbleChat.bubbleMetadata(
-                    context, groupId, groupName, autoExpandBubble
-                )?.let { bubble ->
-                    setBubbleMetadata(bubble)
+                // v0.1.82 (Bos video): izin overlay aktif ->
+                // floating saja, bubble sistem dimatikan biar
+                // tidak dobel + tidak ada chip Kelola. Tanpa
+                // izin overlay, bubble sistem tetap jalur lama.
+                if (!FloatingBubbleService.canShow(context)) {
+                    BubbleChat.bubbleMetadata(
+                        context, groupId, groupName, autoExpandBubble
+                    )?.let { bubble ->
+                        setBubbleMetadata(bubble)
+                    }
                 }
                 addAction(BubbleChat.replyAction(context, groupId, groupName))
                 if (showStopAction) addAction(0, "Berhenti", stopPending)
