@@ -757,6 +757,8 @@ fun NfdGroupChat(
     }
     // v0.3.6 (Bos): panel tugas ala Muse Multi dari titik header.
     var showTaskDialog by remember { mutableStateOf(false) }
+    // v0.3.60 (Bos/V200): ketuk pil roadmap = lihat lengkap.
+    var expandedTaskKey by remember { mutableStateOf<String?>(null) }
     var taskMenuFor by remember { mutableStateOf<LocalGroupMessage?>(null) }
     var hiddenTaskIds by remember {
         mutableStateOf(
@@ -1367,7 +1369,7 @@ fun NfdGroupChat(
                     modifier = Modifier
                         .size(width = 36.dp, height = 18.dp)
                         .clip(CircleShape)
-                        .clickable { showTaskDialog = true },
+                        .clickable { showTaskDialog = !showTaskDialog },
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
@@ -2380,7 +2382,10 @@ fun NfdGroupChat(
     // v0.4.17: sub-composable hasil pecahan NfdGroupChat
     // (method raksasa lewat batas JIT 16952 instruksi).
     @Composable
-    fun GroupTaskProfileSection() {
+    fun androidx.compose.foundation.layout.ColumnScope.GroupRoadmapSection() {
+        // v0.3.60 (Bos/V200): panel roadmap di header chat,
+        // ketuk titik indikator buka/tutup — panel inline di
+        // bawah header, BUKAN overlay/dialog terpisah.
         // v0.3.56 (Bos): panel roadmap tugas menggantikan
         // "Tugas lagi dikerjakan" — tugas bentuk pil
         // kelap-kelip ikut progres, PP PJ + lampu
@@ -2390,38 +2395,40 @@ fun NfdGroupChat(
         // + lampu PP update otomatis. Tekan lama pil = opsi
         // Ingatkan / Selesai / Hapus.
         if (showTaskDialog) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .expandedScrim()
-                    .background(Color.Black.copy(alpha = 0.15f))
-                    .clickable { showTaskDialog = false },
-                contentAlignment = Alignment.Center,
-            ) {
                 GlassCard(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
-                        // v0.3.59 (Bos): panel roadmap lebih
-                        // ramping, tidak selebar layar.
-                        .fillMaxWidth(0.80f)
-                        .widthIn(max = 340.dp)
-                        .padding(vertical = 24.dp)
-                        .clickable { },
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            "Roadmap tugas",
-                            fontFamily = NeueEinstellung,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 20.sp,
-                            color = p.ink,
-                        )
-                        // v0.3.59 (Bos): teks format/instruksi
-                        // tidak ditampilkan di panel.
-                        Spacer(modifier = Modifier.height(10.dp))
+                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                "Roadmap tugas",
+                                fontFamily = NeueEinstellung,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 16.sp,
+                                color = p.ink,
+                            )
+                            Text(
+                                "Tutup",
+                                fontFamily = NeueEinstellung,
+                                fontSize = 13.sp,
+                                color = p.btn,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable { showTaskDialog = false }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
                         Column(
                             modifier = Modifier
-                                .heightIn(max = 460.dp)
+                                .heightIn(max = 300.dp)
                                 .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
@@ -2453,7 +2460,11 @@ fun NfdGroupChat(
                                                 } else 1f
                                             }
                                             .combinedClickable(
-                                                onClick = {},
+                                                onClick = {
+                                                    val key = task.msgId.ifBlank { "no-${task.no}" }
+                                                    expandedTaskKey =
+                                                        if (expandedTaskKey == key) null else key
+                                                },
                                                 onLongClick = {
                                                     buzzLongPress(buzzCtx)
                                                     taskMenuFor = messages.firstOrNull {
@@ -2488,29 +2499,60 @@ fun NfdGroupChat(
                                             )
                                         }
                                         Column(modifier = Modifier.weight(1f)) {
+                                            // v0.3.60 (V200): judul
+                                            // pendek 1 baris, rincian
+                                            // kecil di bawahnya.
                                             Text(
                                                 text = task.title,
                                                 fontFamily = NeueEinstellung,
                                                 fontWeight = FontWeight.SemiBold,
-                                                fontSize = 14.sp,
+                                                fontSize = 13.5.sp,
                                                 color = p.ink,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            Text(
-                                                text = listOf(
-                                                    task.owner,
-                                                    task.schedule,
-                                                    task.status,
-                                                ).filter { it.isNotBlank() }
-                                                    .joinToString(" · "),
-                                                fontFamily = NeueEinstellung,
-                                                fontSize = 11.5.sp,
-                                                color = taskColor,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
+                                            val detail = listOf(
+                                                task.owner,
+                                                task.schedule,
+                                            ).filter { it.isNotBlank() }
+                                                .joinToString(" · ")
+                                            if (detail.isNotBlank()) {
+                                                Text(
+                                                    text = detail,
+                                                    fontFamily = NeueEinstellung,
+                                                    fontSize = 11.sp,
+                                                    color = p.inkSoft,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                            // Ketuk pil = lengkap.
+                                            if (expandedTaskKey ==
+                                                task.msgId.ifBlank { "no-${task.no}" }
+                                            ) {
+                                                Text(
+                                                    text = listOf(
+                                                        task.title,
+                                                        task.owner,
+                                                        task.schedule,
+                                                        task.status,
+                                                    ).filter { it.isNotBlank() }
+                                                        .joinToString(" · "),
+                                                    fontFamily = NeueEinstellung,
+                                                    fontSize = 11.5.sp,
+                                                    color = p.ink,
+                                                )
+                                            }
                                         }
+                                        // Status di kanan pil.
+                                        Text(
+                                            text = task.status,
+                                            fontFamily = NeueEinstellung,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 11.5.sp,
+                                            color = taskColor,
+                                            maxLines = 1,
+                                        )
                                     }
                                     androidx.compose.material3.DropdownMenu(
                                         expanded = taskMenuFor?.id == task.msgId &&
@@ -2577,16 +2619,14 @@ fun NfdGroupChat(
                                         )
                                     }
                                 }
-                                androidx.compose.material3.TextButton(
-                                    onClick = { showTaskDialog = false },
-                                ) { Text("Tutup", color = p.btn) }
                             }
                         }
                     }
                 }
-            }
         }
-
+    }
+    @Composable
+    fun GroupTaskProfileSection() {
         // Elixir v0.2.0: kartu profil anggota (spek drawer) —
         // avatar 72, nama, peran, kuota Weekly/Additional,
         // tombol Mention + Buka akun. Scrim ketuk = tutup.
@@ -3127,7 +3167,7 @@ fun NfdGroupChat(
         // langsung selama overlay/dialog terbuka (radius ikut
         // Glass Lab/Material; Warna Solid = tanpa blur),
         // permukaan dialog tetap kaca seperti semula.
-        val overlayOpen = showTaskDialog || profileLabel != null ||
+        val overlayOpen = profileLabel != null ||
             msgMenu != null || attachMenuOpen || pollDialogOpen || pollToDelete != null || pollResultsFor != null ||
             detailOpen || editMsg != null
         val overlayBlurDp = if (overlayOpen) lab.materialBlur() ?: 0f else 0f
@@ -3139,6 +3179,7 @@ fun NfdGroupChat(
                 .navigationBarsPadding()
         ) {
         GroupHeaderSection()
+        GroupRoadmapSection()
         GroupControlsSection()
         GroupBodySection()
         } // Column luar

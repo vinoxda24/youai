@@ -389,6 +389,15 @@ class BubbleActivity : ComponentActivity() {
             intent?.getStringExtra(MuseNotificationHelper.EXTRA_GROUP_ID)
         // Chat yang dibuka dari bubble = chat terakhir.
         groupId?.let { GroupChatNavigation.saveLastOpenedGroup(this, it) }
+        // v0.3.60 (Bos/V200): panel GRUP separuh + area kosong
+        // + chip Kelola sistem itu jendela bubble yang masih
+        // terbuka sesudah ketuk. Batalkan notifikasi grupnya
+        // sebelum meneruskan ke app: bubble + panel kosong +
+        // chip Kelola hilang sekaligus, tidak ghost/dobel.
+        // Bubble tetap sistem basis v0.1.58 (bukan bubble
+        // bikinan/panel custom); heads-up + bubble muncul
+        // lagi di chat masuk berikutnya.
+        groupId?.let { MuseNotificationHelper.cancelRelayNotification(this, it) }
         val target = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP or
