@@ -862,6 +862,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStop() {
+        // v0.3.75 (Bos: bubble ngga muncul): flag foreground
+        // jangan nyangkut true — supresi bubble cuma saat
+        // chat tujuan benar-benar terlihat.
+        GroupChatNavigation.appInForeground = false
+        super.onStop()
+    }
+
     override fun onPause() {
         GroupChatNavigation.appInForeground = false
         flushActiveSessionDuration()

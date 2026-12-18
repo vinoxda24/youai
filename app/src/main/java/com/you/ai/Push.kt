@@ -120,10 +120,12 @@ object PushWake {
 
     /** Bangunkan service chat yang sudah ada (bubble lama). */
     fun wakeNow(ctx: Context, sender: String, room: String = "") {
-        // Pesan sendiri tidak perlu membangunkan apa pun.
-        val own = runCatching { BridgeSettingsStore.load(ctx).memberName }
-            .getOrDefault("")
-        if (sender.isNotBlank() && sender == own) return
+        // v0.3.75 (Bos: bubble ngga muncul tes langsung): wake
+        // JANGAN ditelan gara-gara sender == memberName. Nama
+        // yang sama dipakai NFD/rt.py + app, jadi tes bubble
+        // dari rt.py tidak pernah membangunkan app. Echo pesan
+        // sendiri sudah disaring OwnMessageStore di
+        // processRealtimeRows, catch-up tetap aman.
         // v0.3.64 (Bos: bubble ngga muncul kalau app ngga
         // dibuka): wake FCM harus catch-up SEKARANG, bukan cuma
         // start service — service yang sudah jalan tapi socket

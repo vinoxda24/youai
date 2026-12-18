@@ -230,7 +230,10 @@ class BridgePollingService : Service() {
                 }
             }
         }
-        runCatching { pollOnce() }
+        // v0.3.75 (Bos: lag bubble): wake room realtime tidak
+        // perlu polling Bridge sekalian — itu fetch dokumen
+        // besar yang memperlambat bubble muncul.
+        if (room.isBlank()) runCatching { pollOnce() }
     }
 
     /** True bila Bridge masih perlu dijaga; false bila service boleh berhenti. */
@@ -470,6 +473,125 @@ class BridgePollingService : Service() {
         return true
     }
 
+
+    /** v0.3.75: rescan marker PP/nama, async di luar jalur socket. */
+    private suspend fun rescanProfileMarkers(
+        realtimeGroups: List<LocalGroup>,
+        settings: BridgeSettings,
+        cf: CloudflareSettings?,
+        backend: String
+    ) {
+        // v0.4.68: rescan marker profil (flag v0468_done). Cara
+        // lama (semua marker di riwayat terakhir, markerId 0)
+        // mengunduh ulang marker yang sama tiap siklus selama
+        // satu fetch gagal dan flag tidak pernah terpasang —
+        // yang 404 menyampah log Aktivitas tiap menit (laporan
+        // Bos 2026-12-15). Sekarang hanya marker TERAKHIR per
+        // pengirim (foto dan nama terpisah), dan dedup per URL
+        // di ProfilePhotoStore membuat pengulangan diam.
+        val rescanPrefs = getSharedPreferences(
+            "elixir_marker_rescan", Context.MODE_PRIVATE
+        )
+        // v0.2.8 (Bos: PP harus otomatis): rescan berkala tiap
+        // 6 jam, bukan sekali seumur app. Marker baru/gagal
+        // download keambil sendiri tanpa update manual.
+        val lastRescan = rescanPrefs.getLong("last_rescan_ms", 0L)
+        // v0.3.65 (Bos: PP masih inisial): rescan tiap 30 menit
+        // (async, tidak blokir socket; dedup URL mencegah unduh
+        // ulang PP yang sudah tampil).
+        if (System.currentTimeMillis() - lastRescan > 30 * 60 * 1000L) {
+            var rescanApplied = false
+            var rescanOk = true
+            realtimeGroups.forEach { group ->
+                // v0.1.26 (Bos: PP anggota belum kelihatan):
+                // marker PP/nama anggota terkirim di Supabase,
+                // app Bos jalan Cloudflare — rescan DUA jalur.
+                // v0.3.65: marker PP lama tenggelam di bawah 100
+                // pesan terakhir you-ai — ambil lebih dalam.
+                val latestCf = runCatching {
+                    if (cf != null) CloudflareRelayClient.fetchLatest(
+                        cf, limit = 500,
+                        room = MuseRealtimeClient.roomForGroup(group.name)
+                    ) else MuseRealtimeClient.fetchLatest(settings, room = MuseRealtimeClient.roomForGroup(group.name))
+                }
+                    .onFailure { rescanOk = false }
+                    .getOrNull().orEmpty()
+                val otherCf = RealtimeBackend.cloudflareSettings(this)
+                val latestSb = when {
+                    cf != null && settings.isConfigured -> runCatching {
+                        MuseRealtimeClient.fetchLatest(
+                            settings,
+                            room = MuseRealtimeClient.roomForGroup(group.name)
+                        )
+                    }.getOrNull().orEmpty()
+                    cf == null && otherCf != null -> runCatching {
+                        CloudflareRelayClient.fetchLatest(
+                            otherCf,
+                            room = MuseRealtimeClient.roomForGroup(group.name)
+                        )
+                    }.getOrNull().orEmpty()
+                    else -> emptyList()
+                }
+                // v0.1.97 (Bos: PP Prabowo/megawati masih
+                // inisial di HP): marker PP lama ada di room
+                // elixir + riwayat Supabase lama, tidak masuk
+                // 100 pesan terakhir you-ai. Rescan sekali lagi
+                // (flag baru) termasuk elixir dua jalur dan
+                // riwayat Supabase lebih dalam.
+                val cfSettings = RealtimeBackend.cloudflareSettings(this)
+                val elixirCf = if (cfSettings != null) runCatching {
+                    CloudflareRelayClient.fetchLatest(
+                        cfSettings, limit = 200, room = "elixir"
+                    )
+                }.getOrNull().orEmpty() else emptyList()
+                val deepSb = if (settings.isConfigured) runCatching {
+                    MuseRealtimeClient.fetchLatest(
+                        settings, limit = 1000,
+                        room = MuseRealtimeClient.roomForGroup(group.name)
+                    ) + MuseRealtimeClient.fetchLatest(
+                        settings, limit = 1000, room = "elixir"
+                    )
+                }.getOrNull().orEmpty() else emptyList()
+                val latest = latestCf + latestSb + elixirCf + deepSb
+                val markerRows = latest.filter { row ->
+                    PrivateBridge.normalize(row.sender) !=
+                        PrivateBridge.normalize(settings.memberName)
+                }
+                val lastFoto = markerRows
+                    .filter { ProfilePhotoStore.parseMarkerUrl(it.text) != null }
+                    .groupBy { PrivateBridge.normalize(it.sender) }
+                    .values.mapNotNull { rows -> rows.maxByOrNull { it.id } }
+                val lastNama = markerRows
+                    .filter { ProfilePhotoStore.parseNameMarker(it.text) != null }
+                    .groupBy { PrivateBridge.normalize(it.sender) }
+                    .values.mapNotNull { rows -> rows.maxByOrNull { it.id } }
+                (lastFoto + lastNama).sortedBy { it.id }.forEach { row ->
+                    if (ProfilePhotoStore.applyMarker(
+                            this, row.sender, row.text, 0L
+                        ) ||
+                        ProfilePhotoStore.applyNameMarker(
+                            this, row.sender, row.text, 0L
+                        )
+                    ) {
+                        rescanApplied = true
+                    }
+                }
+            }
+            if (rescanOk) {
+                rescanPrefs.edit()
+                    .putLong("last_rescan_ms", System.currentTimeMillis())
+                    .apply()
+            }
+            if (rescanApplied) {
+                sendBroadcast(
+                    Intent(ACTION_BRIDGE_MESSAGES).apply {
+                        setPackage(packageName)
+                    }
+                )
+            }
+        }
+    }
+
     /**
      * v1.9.182: satu siklus backend realtime. Tanpa grup mode
      * "realtime" siklus langsung selesai dan loop memeriksa lagi
@@ -583,124 +705,17 @@ class BridgePollingService : Service() {
             if (!rows.isNullOrEmpty()) {
                 processRealtimeRows(rows, listOf(group), settings, emptySet(), backend)
             }
-        // v0.3.64 (Bos: bubble ngga muncul tanpa buka app):
-        // rescan PP (fetch riwayat dalam per grup) JANGAN
-        // memblokir socket — dulu socket baru connect sesudah
-        // rescan selesai, pesan masuk selama itu tidak jadi bubble.
+        }
+        // v0.3.75 (Bos: bubble ngga muncul + lag): rescan PP
+        // benar-benar async sekarang. Sebelumnya launch-nya
+        // kosong dan rescan (fetch 500-1000 riwayat per grup,
+        // dua backend) jalan sinkron di dalam forEach sebelum
+        // socket connect — socket telat, bubble telat/hilang.
         serviceScope.launch {
-        }
-        // v0.4.68: rescan marker profil (flag v0468_done). Cara
-        // lama (semua marker di riwayat terakhir, markerId 0)
-        // mengunduh ulang marker yang sama tiap siklus selama
-        // satu fetch gagal dan flag tidak pernah terpasang —
-        // yang 404 menyampah log Aktivitas tiap menit (laporan
-        // Bos 2026-12-15). Sekarang hanya marker TERAKHIR per
-        // pengirim (foto dan nama terpisah), dan dedup per URL
-        // di ProfilePhotoStore membuat pengulangan diam.
-        val rescanPrefs = getSharedPreferences(
-            "elixir_marker_rescan", Context.MODE_PRIVATE
-        )
-        // v0.2.8 (Bos: PP harus otomatis): rescan berkala tiap
-        // 6 jam, bukan sekali seumur app. Marker baru/gagal
-        // download keambil sendiri tanpa update manual.
-        val lastRescan = rescanPrefs.getLong("last_rescan_ms", 0L)
-        // v0.3.65 (Bos: PP masih inisial): rescan tiap 30 menit
-        // (async, tidak blokir socket; dedup URL mencegah unduh
-        // ulang PP yang sudah tampil).
-        if (System.currentTimeMillis() - lastRescan > 30 * 60 * 1000L) {
-            var rescanApplied = false
-            var rescanOk = true
-            realtimeGroups.forEach { group ->
-                // v0.1.26 (Bos: PP anggota belum kelihatan):
-                // marker PP/nama anggota terkirim di Supabase,
-                // app Bos jalan Cloudflare — rescan DUA jalur.
-                // v0.3.65: marker PP lama tenggelam di bawah 100
-                // pesan terakhir you-ai — ambil lebih dalam.
-                val latestCf = runCatching {
-                    if (cf != null) CloudflareRelayClient.fetchLatest(
-                        cf, limit = 500,
-                        room = MuseRealtimeClient.roomForGroup(group.name)
-                    ) else fetchLatestOf(group)
-                }
-                    .onFailure { rescanOk = false }
-                    .getOrNull().orEmpty()
-                val otherCf = RealtimeBackend.cloudflareSettings(this)
-                val latestSb = when {
-                    cf != null && settings.isConfigured -> runCatching {
-                        MuseRealtimeClient.fetchLatest(
-                            settings,
-                            room = MuseRealtimeClient.roomForGroup(group.name)
-                        )
-                    }.getOrNull().orEmpty()
-                    cf == null && otherCf != null -> runCatching {
-                        CloudflareRelayClient.fetchLatest(
-                            otherCf,
-                            room = MuseRealtimeClient.roomForGroup(group.name)
-                        )
-                    }.getOrNull().orEmpty()
-                    else -> emptyList()
-                }
-                // v0.1.97 (Bos: PP Prabowo/megawati masih
-                // inisial di HP): marker PP lama ada di room
-                // elixir + riwayat Supabase lama, tidak masuk
-                // 100 pesan terakhir you-ai. Rescan sekali lagi
-                // (flag baru) termasuk elixir dua jalur dan
-                // riwayat Supabase lebih dalam.
-                val cfSettings = RealtimeBackend.cloudflareSettings(this)
-                val elixirCf = if (cfSettings != null) runCatching {
-                    CloudflareRelayClient.fetchLatest(
-                        cfSettings, limit = 200, room = "elixir"
-                    )
-                }.getOrNull().orEmpty() else emptyList()
-                val deepSb = if (settings.isConfigured) runCatching {
-                    MuseRealtimeClient.fetchLatest(
-                        settings, limit = 1000,
-                        room = MuseRealtimeClient.roomForGroup(group.name)
-                    ) + MuseRealtimeClient.fetchLatest(
-                        settings, limit = 1000, room = "elixir"
-                    )
-                }.getOrNull().orEmpty() else emptyList()
-                val latest = latestCf + latestSb + elixirCf + deepSb
-                val markerRows = latest.filter { row ->
-                    PrivateBridge.normalize(row.sender) !=
-                        PrivateBridge.normalize(settings.memberName)
-                }
-                val lastFoto = markerRows
-                    .filter { ProfilePhotoStore.parseMarkerUrl(it.text) != null }
-                    .groupBy { PrivateBridge.normalize(it.sender) }
-                    .values.mapNotNull { rows -> rows.maxByOrNull { it.id } }
-                val lastNama = markerRows
-                    .filter { ProfilePhotoStore.parseNameMarker(it.text) != null }
-                    .groupBy { PrivateBridge.normalize(it.sender) }
-                    .values.mapNotNull { rows -> rows.maxByOrNull { it.id } }
-                (lastFoto + lastNama).sortedBy { it.id }.forEach { row ->
-                    if (ProfilePhotoStore.applyMarker(
-                            this, row.sender, row.text, 0L
-                        ) ||
-                        ProfilePhotoStore.applyNameMarker(
-                            this, row.sender, row.text, 0L
-                        )
-                    ) {
-                        rescanApplied = true
-                    }
-                }
-            }
-            if (rescanOk) {
-                rescanPrefs.edit()
-                    .putLong("last_rescan_ms", System.currentTimeMillis())
-                    .apply()
-            }
-            if (rescanApplied) {
-                sendBroadcast(
-                    Intent(ACTION_BRIDGE_MESSAGES).apply {
-                        setPackage(packageName)
-                    }
-                )
+            runCatching {
+                rescanProfileMarkers(realtimeGroups, settings, cf, backend)
             }
         }
-
-        }
-
         val disconnected = CompletableDeferred<String>()
         fun onRow(row: RealtimeRow) {
             serviceScope.launch {

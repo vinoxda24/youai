@@ -30,7 +30,11 @@ object MuseNotificationHelper {
     // v0.1.33: channel grup BARU — channel lama dibuat tanpa
     // setAllowBubbles(true) dan sesudah terbuat app tidak bisa
     // mengubahnya (hanya user), jadi bubble tidak pernah muncul.
-    private const val CHANNEL_GROUP_BUBBLE = "muse_group_bubble_v3"
+    // v0.3.75 (Bos: bubble ngga muncul): channel baru v4 —
+    // channel lama bisa terlanjur bubble/importance-nya
+    // dimatikan sistem/user dan app tidak bisa mengubahnya.
+    private const val CHANNEL_GROUP_BUBBLE = "muse_group_bubble_v4"
+    private const val CHANNEL_GROUP_BUBBLE_OLD = "muse_group_bubble_v3"
     private const val CHANNEL_APPROVALS = "muse_approvals"
     private const val CHANNEL_MENTIONS = "muse_mentions"
     private const val MAX_RELAY_HISTORY = 7
@@ -316,7 +320,10 @@ object MuseNotificationHelper {
         // berikutnya saat app di latar. Tes Bubble dipaksa.
         if (!force && GroupChatNavigation.appInForeground &&
             GroupChatNavigation.openGroupId == groupId
-        ) return
+        ) {
+            RelayLog.add("BUBBLE", "supresi foreground grup=$groupName")
+            return
+        }
         ensureChannels(context)
 
         // v1.9.206 (P10): akun dimuat sekali per notifikasi, bukan per
@@ -411,9 +418,12 @@ object MuseNotificationHelper {
                 else NotificationCompat.PRIORITY_HIGH
             )
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            // v0.1.44: restore ikon / panel kebuka jangan
-            // auto-cancel, ikon bubble tetap melayang.
-            .setAutoCancel(!quiet)
+            // v0.3.75 (Bos: bubble ngga muncul): jangan
+            // auto-cancel — heads-up hilang/digeser ikut
+            // membunuh bubble. Bubble dibersihkan saat ketuk
+            // (BubbleActivity) / app foreground (onResume),
+            // jadi tidak ghost/dobel.
+            .setAutoCancel(false)
             .setContentIntent(openPending)
             .setShortcutId(BubbleChat.shortcutId(groupId))
             .apply {
@@ -434,6 +444,9 @@ object MuseNotificationHelper {
         runCatching {
             NotificationManagerCompat.from(context)
                 .notify(("relay_$groupId").hashCode(), notification)
+            RelayLog.add("BUBBLE", "posting grup=$groupName channel=$CHANNEL_GROUP_BUBBLE")
+        }.onFailure {
+            RelayLog.add("BUBBLE", "posting gagal grup=$groupName: ${it.message}")
         }
     }
 
@@ -554,7 +567,10 @@ object MuseNotificationHelper {
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE)
                 as? NotificationManager ?: return
             manager.activeNotifications
-                .filter { it.notification.channelId == CHANNEL_GROUP_BUBBLE }
+                .filter {
+                    it.notification.channelId == CHANNEL_GROUP_BUBBLE ||
+                        it.notification.channelId == CHANNEL_GROUP_BUBBLE_OLD
+                }
                 .forEach { manager.cancel(it.id) }
         }
     }

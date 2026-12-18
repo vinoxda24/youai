@@ -111,11 +111,15 @@ object BubbleChat {
      */
     fun pushShortcut(context: Context, groupId: String, groupName: String) {
         runCatching {
-            // v0.1.35: buang shortcut id lama (ikon kotak).
+            // v0.3.75 (Bos: bubble ngga muncul): dynamic
+            // shortcut ada batas sistem; grup+DM belasan,
+            // push shortcut grup ini bisa gagal diam-diam
+            // dan BubbleMetadata menunjuk shortcut yang
+            // tidak ada = tidak jadi bubble. Satu bubble
+            // saja: bersihkan semua dynamic shortcut dulu,
+            // baru push grup yang sedang dinotifikasi.
             runCatching {
-                ShortcutManagerCompat.removeDynamicShortcuts(
-                    context, listOf("youai_group_$groupId", "youai_group_v2_$groupId", "youai_group_v3_$groupId", "youai_group_v4_$groupId", "youai_group_v5_$groupId", "youai_group_v6_$groupId", "youai_group_v7_$groupId", "youai_group_v8_$groupId")
-                )
+                ShortcutManagerCompat.removeAllDynamicShortcuts(context)
             }
             val shortcut = ShortcutInfoCompat.Builder(context, shortcutId(groupId))
                 .setShortLabel(groupName.ifBlank { "Grup" })
