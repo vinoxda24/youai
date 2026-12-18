@@ -730,7 +730,9 @@ fun BubbleChatScreen(
             .height(panelMaxH * panelHFrac)
             .clip(RoundedCornerShape(20.dp))
             .background(BubbleBg, RoundedCornerShape(20.dp))
-            .border(1.dp, BubblePanel, RoundedCornerShape(20.dp))
+            // v0.1.83 (Bos: kasih border panel kek video):
+            // garis ungu jelas keliling panel.
+            .border(1.5.dp, BubbleAccent, RoundedCornerShape(20.dp))
     ) {
     CompositionLocalProvider(
         LocalDensity provides Density(
