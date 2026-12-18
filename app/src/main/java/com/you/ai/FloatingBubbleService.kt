@@ -146,7 +146,7 @@ class FloatingBubbleService : Service(), LifecycleOwner,
     private fun showCircle() {
         if (circleView != null) return
         val density = resources.displayMetrics.density
-        val sizePx = (280 * density).toInt()
+        val sizePx = resources.displayMetrics.widthPixels
         val prefs = getSharedPreferences("youai_bubble", MODE_PRIVATE)
         val params = WindowManager.LayoutParams(
             sizePx, sizePx, overlayType(),
@@ -193,7 +193,8 @@ class FloatingBubbleService : Service(), LifecycleOwner,
                                 text = preview,
                                 color = Color(0xFFECE9F7),
                                 fontSize = 13.sp,
-                                maxLines = 1
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                             )
                         }
                     }
