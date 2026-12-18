@@ -281,8 +281,14 @@ object ProfilePhotoStore {
         if (failedParts.size == 3 && failedParts[0] == hash) {
             val failedCode = failedParts[1].toIntOrNull() ?: 0
             val failedAt = failedParts[2].toLongOrNull() ?: 0L
-            if (failedCode in 400..499 ||
-                System.currentTimeMillis() - failedAt < 6 * 60 * 60 * 1000L
+            // v0.1.92 (Bos/NFD: PP megawati/Prabowo/bjhabibie
+            // masih inisial): 401/403 file Cloudflare bukan gagal
+            // permanen — token bisa baru terpasang, coba lagi
+            // sesudah 10 menit. Permanen hanya 404/410.
+            val retryAfterMs = if (failedCode == 401 || failedCode == 403)
+                10 * 60 * 1000L else 6 * 60 * 60 * 1000L
+            if (failedCode == 404 || failedCode == 410 ||
+                System.currentTimeMillis() - failedAt < retryAfterMs
             ) {
                 return false
             }
@@ -308,6 +314,17 @@ object ProfilePhotoStore {
                 )
                 setRequestProperty("Accept", "image/*")
                 setRequestProperty("Cache-Control", "no-cache")
+                // v0.1.92: file PP di Worker Cloudflare butuh token
+                // yang sama dengan relay; tanpa header ini 401 dan
+                // PP tampil inisial.
+                val cf = RealtimeBackend.cloudflareSettings(context)
+                if (cf != null && cf.token.isNotBlank() &&
+                    url.startsWith(cf.url)
+                ) {
+                    setRequestProperty(
+                        "Authorization", "Bearer ${cf.token}"
+                    )
+                }
             }
             try {
                 val code = connection.responseCode
