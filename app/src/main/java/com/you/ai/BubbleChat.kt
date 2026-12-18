@@ -162,7 +162,7 @@ object BubbleChat {
                 .remove("panel_offset_dp_v4")
                 .remove("panel_width_dp_v5")
                 .remove("panel_offset_x_dp_v5")
-                .apply()
+                .commit()
         }
     }
 
@@ -726,6 +726,14 @@ fun BubbleChatScreen(
             bubblePrefs.getFloat("panel_h_frac_v6", 1f).coerceIn(0.35f, 1f)
         )
     }
+    // v0.2.3 (Bos): ukuran panel kesimpan terus tiap berubah,
+    // ditutup-dibuka tidak balik semula.
+    LaunchedEffect(panelWFrac, panelHFrac) {
+        bubblePrefs.edit()
+            .putFloat("panel_w_frac_v6", panelWFrac)
+            .putFloat("panel_h_frac_v6", panelHFrac)
+            .commit()
+    }
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -993,7 +1001,7 @@ fun BubbleChatScreen(
                     gridCols = gridCols,
                     onPick = {
                         gridCols = it
-                        tampilanPrefs.edit().putInt("grup_grid_cols", it).apply()
+                        tampilanPrefs.edit().putInt("grup_grid_cols", it).commit()
                     }
                 )
             }
@@ -1220,7 +1228,7 @@ fun BubbleChatScreen(
                         if (panelLocked) resizeMode = false
                         bubblePrefs.edit()
                             .putBoolean("panel_locked", panelLocked)
-                            .apply()
+                            .commit()
                     }
                 )
             },
@@ -1273,11 +1281,11 @@ fun BubbleChatScreen(
                         onDragEnd = { bubblePrefs.edit()
                             .putFloat("panel_w_frac_v6", panelWFrac)
                             .putFloat("panel_h_frac_v6", panelHFrac)
-                            .apply() },
+                            .commit() },
                         onDragCancel = { bubblePrefs.edit()
                             .putFloat("panel_w_frac_v6", panelWFrac)
                             .putFloat("panel_h_frac_v6", panelHFrac)
-                            .apply() }
+                            .commit() }
                     ) { change, dragAmount ->
                         change.consume()
                         val totalX = dragAmount.x
@@ -1304,11 +1312,11 @@ fun BubbleChatScreen(
                         onDragEnd = { bubblePrefs.edit()
                             .putFloat("panel_w_frac_v6", panelWFrac)
                             .putFloat("panel_h_frac_v6", panelHFrac)
-                            .apply() },
+                            .commit() },
                         onDragCancel = { bubblePrefs.edit()
                             .putFloat("panel_w_frac_v6", panelWFrac)
                             .putFloat("panel_h_frac_v6", panelHFrac)
-                            .apply() }
+                            .commit() }
                     ) { change, dragAmount ->
                         change.consume()
                         panelHFrac = (edgeStartH +
@@ -1343,7 +1351,7 @@ fun BubbleChatScreen(
                     bubblePrefs.edit()
                         .putFloat("panel_w_frac_v6", 1f)
                         .putFloat("panel_h_frac_v6", 1f)
-                        .apply()
+                        .commit()
                 })
             }
             .pointerInput(panelMaxW, panelMaxH) {
@@ -1364,13 +1372,13 @@ fun BubbleChatScreen(
                         bubblePrefs.edit()
                             .putFloat("panel_w_frac_v6", panelWFrac)
                             .putFloat("panel_h_frac_v6", panelHFrac)
-                            .apply()
+                            .commit()
                     },
                     onDragCancel = {
                         bubblePrefs.edit()
                             .putFloat("panel_w_frac_v6", panelWFrac)
                             .putFloat("panel_h_frac_v6", panelHFrac)
-                            .apply()
+                            .commit()
                     }
                 ) { change, dragAmount ->
                     change.consume()
