@@ -708,7 +708,7 @@ fun BubbleChatScreen(
     }
     var panelWFrac by remember {
         mutableFloatStateOf(
-            bubblePrefs.getFloat("panel_w_frac_v6", 1f).coerceIn(0.45f, 1f)
+            bubblePrefs.getFloat("panel_w_frac_v6", 1f).coerceIn(0.30f, 1f)
         )
     }
     // v0.1.84 (Bos): klik tahan panel -> getar -> border
@@ -725,7 +725,7 @@ fun BubbleChatScreen(
     val haptic = LocalHapticFeedback.current
     var panelHFrac by remember {
         mutableFloatStateOf(
-            bubblePrefs.getFloat("panel_h_frac_v6", 1f).coerceIn(0.35f, 1f)
+            bubblePrefs.getFloat("panel_h_frac_v6", 1f).coerceIn(0.22f, 1f)
         )
     }
     // v0.2.3 (Bos): ukuran panel kesimpan terus tiap berubah,
@@ -750,7 +750,7 @@ fun BubbleChatScreen(
     val panelScale = (minOf(
         (maxHeight.value * panelHFrac) / 640f,
         (maxWidth.value * panelWFrac) / 400f
-    ).coerceIn(0.6f, 1f) * 50f).toInt() / 50f
+    ).coerceIn(0.4f, 1f) * 50f).toInt() / 50f
     val panelMaxW = maxWidth
     val panelMaxH = maxHeight
     Box(modifier = Modifier.fillMaxSize()) {
@@ -1312,7 +1312,7 @@ fun BubbleChatScreen(
                         val totalX = dragAmount.x
                         panelWFrac = (edgeStartW +
                             totalX / panelMaxW.toPx() * 2f)
-                            .coerceIn(0.45f, 1f)
+                            .coerceIn(0.30f, 1f)
                         edgeStartW = panelWFrac
                     }
                 }
@@ -1342,7 +1342,7 @@ fun BubbleChatScreen(
                         change.consume()
                         panelHFrac = (edgeStartH +
                             dragAmount.y / panelMaxH.toPx())
-                            .coerceIn(0.35f, 1f)
+                            .coerceIn(0.22f, 1f)
                         edgeStartH = panelHFrac
                     }
                 }
@@ -1406,9 +1406,9 @@ fun BubbleChatScreen(
                     totalX += dragAmount.x
                     totalY += dragAmount.y
                     panelWFrac = (startW + 2f * totalX / winW)
-                        .coerceIn(0.45f, 1f)
+                        .coerceIn(0.30f, 1f)
                     panelHFrac = (startH + totalY / winH)
-                        .coerceIn(0.35f, 1f)
+                        .coerceIn(0.22f, 1f)
                 }
             },
         contentAlignment = Alignment.Center
