@@ -289,6 +289,11 @@ class FloatingBubbleService : Service(), LifecycleOwner,
 
     private fun showPanel() {
         removeView(circleView); circleView = null
+        runCatching {
+            val nm = getSystemService(NOTIFICATION_SERVICE)
+                as android.app.NotificationManager
+            nm.activeNotifications.forEach { nm.cancel(it.id) }
+        }
         if (panelView != null) return
         val metrics = resources.displayMetrics
         val width = (metrics.widthPixels * 0.94f).toInt()
