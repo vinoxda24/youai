@@ -2937,6 +2937,8 @@ fun GroupCard(
     onLongPress: () -> Unit = {},
     onOpenMenu: () -> Unit = {},
     gridCols: Int = 1,
+    // v0.3.5 (Bos): kartu panel cuma PP + nama.
+    compact: Boolean = false,
 ) {
     val buzzCtx = androidx.compose.ui.platform.LocalContext.current
     // v0.1.6: KARTU GRUP DIRAPIHKAN ala Muse Multi (screenshot
@@ -3047,10 +3049,10 @@ fun GroupCard(
                     fontSize = if (gridCols >= 3) 13.sp else 14.5.sp, color = p.ink,
                     maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             }
-            Text(text = "$memberCount anggota", fontFamily = NeueEinstellung,
+            if (!compact) Text(text = "$memberCount anggota", fontFamily = NeueEinstellung,
                 fontSize = 11.sp, color = p.inkSoft, maxLines = 1, softWrap = false,
                 overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-            Text(text = lastMessage?.let { "$antrePrefix${it.senderLabel}: ${BridgeQuote.displayText(it.text)}" } ?: "Belum ada pesan",
+            if (!compact) Text(text = lastMessage?.let { "$antrePrefix${it.senderLabel}: ${BridgeQuote.displayText(it.text)}" } ?: "Belum ada pesan",
                 fontFamily = NeueEinstellung, fontSize = 11.5.sp, color = p.ink,
                 maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             if (gridCols < 3) {
@@ -3069,7 +3071,7 @@ fun GroupCard(
                         fontSize = 10.5.sp, color = p.ok, maxLines = 1, softWrap = false)
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (!compact) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (lastTime.isNotEmpty()) Text(text = lastTime, fontFamily = NeueEinstellung,
                     fontWeight = FontWeight.SemiBold, fontSize = 11.sp,
                     color = p.inkSoft.copy(alpha = 0.75f), maxLines = 1, softWrap = false)

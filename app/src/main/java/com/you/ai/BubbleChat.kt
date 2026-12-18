@@ -1026,7 +1026,8 @@ fun BubbleChatScreen(
                                 },
                                 onLongPress = { onOpenApp() },
                                 onOpenMenu = { onOpenApp() },
-                                gridCols = gridCols
+                                gridCols = gridCols,
+                                compact = true
                             )
                         }
                         repeat(gridCols - rowGroups.size) {
