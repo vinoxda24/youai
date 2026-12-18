@@ -1204,7 +1204,10 @@ fun BubbleChatScreen(
     Box(
         modifier = Modifier
             .align(Alignment.TopCenter)
-            .width(panelMaxW * panelWFrac * 0.55f)
+            .width(
+                (panelMaxW * panelWFrac * 0.55f)
+                    .coerceAtLeast(72.dp)
+            )
             .height(56.dp)
             .pointerInput(Unit) {
                 detectTapGestures(
@@ -1257,53 +1260,116 @@ fun BubbleChatScreen(
     }
 
     if (panelLocked) {
+        // v0.3.28 (Bos video v0.3.24: panel ngga bisa
+        // dikecilin): kalau ternyata terkunci, kasih tahu
+        // jelas + cara bukanya, bukan ikon kunci kecil saja.
         Text(
-            "🔒",
-            fontSize = 14.sp,
+            "🔒 terkunci — ketuk 2x strip atas buat buka",
+            color = BubbleText,
+            fontSize = 12.sp,
             modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(end = 108.dp, top = 6.dp)
+                .align(Alignment.TopCenter)
+                .padding(top = 58.dp)
+                .background(BubblePanel, RoundedCornerShape(999.dp))
+                .padding(horizontal = 10.dp, vertical = 4.dp)
         )
     }
+    } // CompositionLocalProvider (density panel)
+    } // Box panel
 
-    // v0.1.86 (Bos video jendela mengambang): di mode resize,
-    // tarik tepi kiri/kanan/bawah panel langsung buat resize,
-    // kek jendela mengambang bawaan HP.
+    // v0.3.28 (Bos video v0.3.24: panel ngga bisa dikecilin):
+    // handle tepi/pojok SEKARANG di luar Box panel, sejajar
+    // tepi panel asli. Dulu handle di dalam panel tapi rumus
+    // padding-nya buat di luar panel, jadi pas panel
+    // mengecil handle lari menjauh 2x lebih cepat dari jari
+    // dan drag lepas terus — panel terasa ngga bisa dikecilin.
+    // Di sini tepi panel bergerak persis sejauh jari:
+    // panel di tengah, lebar berubah 2x geseran tepi,
+    // tinggi berubah 1x geseran tepi bawah.
     if (!panelLocked) {
         var edgeStartW by remember { mutableFloatStateOf(1f) }
         var edgeStartH by remember { mutableFloatStateOf(1f) }
-        // Tepi kanan: lebar
+        fun savePanelSize() {
+            bubblePrefs.edit()
+                .putFloat("panel_w_frac_v6", panelWFrac)
+                .putFloat("panel_h_frac_v6", panelHFrac)
+                .commit()
+        }
+        val edgeW = minOf(32.dp, panelMaxW * panelWFrac / 4f)
+        val edgeH = minOf(36.dp, panelMaxH * panelHFrac / 4f)
+        val sideH = (panelMaxH * panelHFrac - 64.dp)
+            .coerceAtLeast(0.dp)
+        // Tepi kiri: lebar (tarik kiri = membesar)
         Box(
             modifier = Modifier
-                .align(Alignment.CenterEnd)
+                .align(Alignment.TopStart)
                 .padding(
-                    end = (panelMaxW * (1f - panelWFrac) / 2f)
-                        .coerceAtLeast(0.dp)
+                    start = (panelMaxW * (1f - panelWFrac) / 2f)
+                        .coerceAtLeast(0.dp),
+                    top = 64.dp
                 )
-                .width(48.dp)
-                .height(panelMaxH * panelHFrac)
+                .width(edgeW)
+                .height(sideH)
                 .pointerInput(panelMaxW) {
                     detectDragGestures(
                         onDragStart = { edgeStartW = panelWFrac },
-                        onDragEnd = { bubblePrefs.edit()
-                            .putFloat("panel_w_frac_v6", panelWFrac)
-                            .putFloat("panel_h_frac_v6", panelHFrac)
-                            .commit() },
-                        onDragCancel = { bubblePrefs.edit()
-                            .putFloat("panel_w_frac_v6", panelWFrac)
-                            .putFloat("panel_h_frac_v6", panelHFrac)
-                            .commit() }
+                        onDragEnd = { savePanelSize() },
+                        onDragCancel = { savePanelSize() }
                     ) { change, dragAmount ->
                         change.consume()
-                        val totalX = dragAmount.x
-                        panelWFrac = (edgeStartW +
-                            totalX / panelMaxW.toPx() * 2f)
+                        panelWFrac = (edgeStartW -
+                            dragAmount.x / panelMaxW.toPx() * 2f)
                             .coerceIn(0.22f, 1f)
                         edgeStartW = panelWFrac
                     }
-                }
-        )
-        // Tepi bawah: tinggi
+                },
+            contentAlignment = Alignment.CenterStart
+        ) {
+            if (resizeMode) Box(
+                modifier = Modifier
+                    .width(5.dp)
+                    .height(56.dp)
+                    .background(
+                        BubbleAccent, RoundedCornerShape(999.dp)
+                    )
+            )
+        }
+        // Tepi kanan: lebar (tarik kiri = mengecil)
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(
+                    end = (panelMaxW * (1f - panelWFrac) / 2f)
+                        .coerceAtLeast(0.dp),
+                    top = 64.dp
+                )
+                .width(edgeW)
+                .height(sideH)
+                .pointerInput(panelMaxW) {
+                    detectDragGestures(
+                        onDragStart = { edgeStartW = panelWFrac },
+                        onDragEnd = { savePanelSize() },
+                        onDragCancel = { savePanelSize() }
+                    ) { change, dragAmount ->
+                        change.consume()
+                        panelWFrac = (edgeStartW +
+                            dragAmount.x / panelMaxW.toPx() * 2f)
+                            .coerceIn(0.22f, 1f)
+                        edgeStartW = panelWFrac
+                    }
+                },
+            contentAlignment = Alignment.CenterEnd
+        ) {
+            if (resizeMode) Box(
+                modifier = Modifier
+                    .width(5.dp)
+                    .height(56.dp)
+                    .background(
+                        BubbleAccent, RoundedCornerShape(999.dp)
+                    )
+            )
+        }
+        // Tepi bawah: tinggi (tarik atas = mengecil)
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -1312,18 +1378,12 @@ fun BubbleChatScreen(
                         .coerceAtLeast(0.dp)
                 )
                 .width(panelMaxW * panelWFrac)
-                .height(48.dp)
+                .height(edgeH)
                 .pointerInput(panelMaxH) {
                     detectDragGestures(
                         onDragStart = { edgeStartH = panelHFrac },
-                        onDragEnd = { bubblePrefs.edit()
-                            .putFloat("panel_w_frac_v6", panelWFrac)
-                            .putFloat("panel_h_frac_v6", panelHFrac)
-                            .commit() },
-                        onDragCancel = { bubblePrefs.edit()
-                            .putFloat("panel_w_frac_v6", panelWFrac)
-                            .putFloat("panel_h_frac_v6", panelHFrac)
-                            .commit() }
+                        onDragEnd = { savePanelSize() },
+                        onDragCancel = { savePanelSize() }
                     ) { change, dragAmount ->
                         change.consume()
                         panelHFrac = (edgeStartH +
@@ -1331,77 +1391,86 @@ fun BubbleChatScreen(
                             .coerceIn(0.12f, 1f)
                         edgeStartH = panelHFrac
                     }
-                }
-        )
-    }
-    // v0.1.85 (Bos: tombol panah tidak perlu ada): resize
-    // tarik pojok kanan bawah panel langsung di mode resize,
-    // tanpa tombol panah.
-    Box(
-        modifier = Modifier
-            .align(Alignment.BottomEnd)
-            // v0.1.80: handle nempel pojok panel, bukan pojok
-            // jendela — dulu panel mengecil handle tetap di
-            // pojok jendela, drag terasa lepas/loncat.
-            .padding(
-                end = panelMaxW * (1f - panelWFrac) / 2f + 6.dp,
-                bottom = panelMaxH * (1f - panelHFrac) + 6.dp
+                },
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            if (resizeMode) Box(
+                modifier = Modifier
+                    .width(56.dp)
+                    .height(5.dp)
+                    .background(
+                        BubbleAccent, RoundedCornerShape(999.dp)
+                    )
             )
-            .size(if (panelLocked) 0.dp else 48.dp)
-            .clip(androidx.compose.foundation.shape.CircleShape)
-            .background(Color.Transparent, androidx.compose.foundation.shape.CircleShape)
-            .pointerInput(Unit) {
-                // Ketuk dua kali handle: panel balik penuh.
-                detectTapGestures(onDoubleTap = {
-                    panelWFrac = 1f
-                    panelHFrac = 1f
-                    bubblePrefs.edit()
-                        .putFloat("panel_w_frac_v6", 1f)
-                        .putFloat("panel_h_frac_v6", 1f)
-                        .commit()
-                })
-            }
-            .pointerInput(panelMaxW, panelMaxH) {
-                val winW = with(baseDensity) { panelMaxW.toPx() }
-                val winH = with(baseDensity) { panelMaxH.toPx() }
-                var startW = panelWFrac
-                var startH = panelHFrac
-                var totalX = 0f
-                var totalY = 0f
-                detectDragGestures(
-                    onDragStart = {
-                        startW = panelWFrac
-                        startH = panelHFrac
-                        totalX = 0f
-                        totalY = 0f
-                    },
-                    onDragEnd = {
-                        bubblePrefs.edit()
-                            .putFloat("panel_w_frac_v6", panelWFrac)
-                            .putFloat("panel_h_frac_v6", panelHFrac)
-                            .commit()
-                    },
-                    onDragCancel = {
-                        bubblePrefs.edit()
-                            .putFloat("panel_w_frac_v6", panelWFrac)
-                            .putFloat("panel_h_frac_v6", panelHFrac)
-                            .commit()
-                    }
-                ) { change, dragAmount ->
-                    change.consume()
-                    totalX += dragAmount.x
-                    totalY += dragAmount.y
-                    panelWFrac = (startW + 2f * totalX / winW)
-                        .coerceIn(0.22f, 1f)
-                    panelHFrac = (startH + totalY / winH)
-                        .coerceIn(0.12f, 1f)
+        }
+        // Pojok kanan bawah: lebar + tinggi sekaligus.
+        // Ketuk dua kali pojok: panel balik penuh.
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(
+                    end = (panelMaxW * (1f - panelWFrac) / 2f)
+                        .coerceAtLeast(0.dp),
+                    bottom = (panelMaxH * (1f - panelHFrac))
+                        .coerceAtLeast(0.dp)
+                )
+                .size(
+                    minOf(
+                        56.dp,
+                        panelMaxW * panelWFrac / 2f,
+                        panelMaxH * panelHFrac / 2f
+                    )
+                )
+                .pointerInput(Unit) {
+                    detectTapGestures(onDoubleTap = {
+                        panelWFrac = 1f
+                        panelHFrac = 1f
+                        savePanelSize()
+                    })
                 }
-            },
-        contentAlignment = Alignment.Center
-    ) {
+                .pointerInput(panelMaxW, panelMaxH) {
+                    val winW = with(baseDensity) {
+                        panelMaxW.toPx()
+                    }
+                    val winH = with(baseDensity) {
+                        panelMaxH.toPx()
+                    }
+                    var startW = panelWFrac
+                    var startH = panelHFrac
+                    var totalX = 0f
+                    var totalY = 0f
+                    detectDragGestures(
+                        onDragStart = {
+                            startW = panelWFrac
+                            startH = panelHFrac
+                            totalX = 0f
+                            totalY = 0f
+                        },
+                        onDragEnd = { savePanelSize() },
+                        onDragCancel = { savePanelSize() }
+                    ) { change, dragAmount ->
+                        change.consume()
+                        totalX += dragAmount.x
+                        totalY += dragAmount.y
+                        panelWFrac = (startW + 2f * totalX / winW)
+                            .coerceIn(0.22f, 1f)
+                        panelHFrac = (startH + totalY / winH)
+                            .coerceIn(0.12f, 1f)
+                    }
+                },
+            contentAlignment = Alignment.BottomEnd
+        ) {
+            if (resizeMode) Box(
+                modifier = Modifier
+                    .padding(end = 4.dp, bottom = 4.dp)
+                    .size(18.dp)
+                    .border(
+                        3.dp, BubbleAccent,
+                        androidx.compose.foundation.shape.CircleShape
+                    )
+            )
+        }
     }
-    }
-    }
-    }
-}
+    } // Box luar
+    } // BoxWithConstraints
 }

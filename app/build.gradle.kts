@@ -27,8 +27,8 @@ android {
         applicationId = "com.you.ai"
         minSdk = 26
         targetSdk = 34
-        versionCode = 138
-        versionName = "0.3.27"
+        versionCode = 140
+        versionName = "0.3.28"
     }
 
     signingConfigs {
