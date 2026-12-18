@@ -771,7 +771,8 @@ fun NfdGroupChat(
                     (message.text.contains("progres:", ignoreCase = true) ||
                         message.text.contains("jadi:", ignoreCase = true) ||
                         message.text.contains("stuck:", ignoreCase = true) ||
-                        message.text.contains("gagal:", ignoreCase = true))
+                        message.text.contains("gagal:", ignoreCase = true) ||
+                        message.text.contains("[kerja]", ignoreCase = true))
             }
             .groupBy { it.senderLabel }
             .values.map { it.last() }
@@ -1099,7 +1100,8 @@ fun NfdGroupChat(
                     (message.text.contains("progres:", ignoreCase = true) ||
                         message.text.contains("jadi:", ignoreCase = true) ||
                         message.text.contains("stuck:", ignoreCase = true) ||
-                        message.text.contains("gagal:", ignoreCase = true))
+                        message.text.contains("gagal:", ignoreCase = true) ||
+                        message.text.contains("[kerja]", ignoreCase = true))
             }
             val dotColor = when {
                 relayRunning -> Color(0xFFA78BFA)
@@ -2176,7 +2178,8 @@ fun NfdGroupChat(
                     (message.text.contains("progres:", ignoreCase = true) ||
                         message.text.contains("jadi:", ignoreCase = true) ||
                         message.text.contains("stuck:", ignoreCase = true) ||
-                        message.text.contains("gagal:", ignoreCase = true))
+                        message.text.contains("gagal:", ignoreCase = true) ||
+                        message.text.contains("[kerja]", ignoreCase = true))
             }
             val latestPerMember = taskMessages
                 .filter { it.id !in hiddenTaskIds }
@@ -2227,7 +2230,7 @@ fun NfdGroupChat(
                             val taskColor = when {
                                 lower.contains("gagal:") -> Color.Black
                                 lower.contains("stuck:") -> Color(0xFFEF4444)
-                                lower.contains("jadi:") -> Color(0xFF22C55E)
+                                lower.contains("jadi:") || lower.contains("[kerja]") -> Color(0xFF22C55E)
                                 // v0.3.26: progres lama = selesai.
                                 taskStale(message.epochMs) -> Color(0xFF22C55E)
                                 else -> Color(0xFFA78BFA)
