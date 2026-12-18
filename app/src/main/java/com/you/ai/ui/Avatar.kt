@@ -139,6 +139,10 @@ private suspend fun decodeAvatarDrawable(
         }
         val source = ImageDecoder.createSource(ByteBuffer.wrap(bytes))
         val drawable = ImageDecoder.decodeDrawable(source) { decoder, info, _ ->
+            // v0.1.98 (Bos crash log 2026-12-18): bitmap HARDWARE
+            // crash "Software rendering doesn't support hardware
+            // bitmaps" saat digambar ImageView di layer software.
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             val w = info.size.width
             val h = info.size.height
             val scale = minOf(1f, targetPx / maxOf(w, h).toFloat())
