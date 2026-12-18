@@ -2018,7 +2018,11 @@ class MainActivity : ComponentActivity() {
             val loadedIds = loaded.mapTo(HashSet()) { it.id }
             groupMessages = loaded + groupMessages.filter { it.id !in loadedIds }
         }
-        groupMessages = groupMessages + incoming
+        // v0.3.70 (Bos): jangan ada pesan dobel — dedupe id.
+        val existingIds = groupMessages.mapTo(HashSet()) { it.id }
+        groupMessages = groupMessages +
+            incoming.filter { it.id !in existingIds }
+                .distinctBy { it.id }
         val skillTexts = incoming.map { it.text }
             .filter { it.contains("skill-count", ignoreCase = true) }
         if (skillTexts.isNotEmpty()) {
