@@ -54,6 +54,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -700,6 +702,11 @@ fun BubbleChatScreen(
             bubblePrefs.getFloat("panel_w_frac_v6", 1f).coerceIn(0.6f, 1f)
         )
     }
+    // v0.1.84 (Bos): klik tahan panel -> getar -> border
+    // resize keluar. Di luar mode resize border samar dan
+    // handle sembunyi.
+    var resizeMode by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
     var panelHFrac by remember {
         mutableFloatStateOf(
             bubblePrefs.getFloat("panel_h_frac_v6", 1f).coerceIn(0.45f, 1f)
@@ -730,9 +737,11 @@ fun BubbleChatScreen(
             .height(panelMaxH * panelHFrac)
             .clip(RoundedCornerShape(20.dp))
             .background(BubbleBg, RoundedCornerShape(20.dp))
-            // v0.1.83 (Bos: kasih border panel kek video):
-            // garis ungu jelas keliling panel.
-            .border(1.5.dp, BubbleAccent, RoundedCornerShape(20.dp))
+            .border(
+                if (resizeMode) 2.dp else 1.dp,
+                if (resizeMode) BubbleAccent else BubblePanel,
+                RoundedCornerShape(20.dp)
+            )
     ) {
     CompositionLocalProvider(
         LocalDensity provides Density(
@@ -1162,7 +1171,23 @@ fun BubbleChatScreen(
     }
     }
     }
-    // Handle resize pojok kanan bawah panel.
+    // Strip atas panel: klik tahan di sini masuk mode resize.
+    Box(
+        modifier = Modifier
+            .align(Alignment.TopCenter)
+            .width(panelMaxW * panelWFrac)
+            .height(30.dp)
+            .pointerInput(Unit) {
+                detectTapGestures(onLongPress = {
+                    haptic.performHapticFeedback(
+                        HapticFeedbackType.LongPress
+                    )
+                    resizeMode = !resizeMode
+                })
+            }
+    )
+    // Handle resize pojok kanan bawah panel, cuma tampil di
+    // mode resize (klik tahan panel dulu).
     Box(
         modifier = Modifier
             .align(Alignment.BottomEnd)
@@ -1173,7 +1198,7 @@ fun BubbleChatScreen(
                 end = panelMaxW * (1f - panelWFrac) / 2f + 6.dp,
                 bottom = panelMaxH * (1f - panelHFrac) + 84.dp
             )
-            .size(34.dp)
+            .size(if (resizeMode) 34.dp else 0.dp)
             .clip(androidx.compose.foundation.shape.CircleShape)
             .background(BubblePanel.copy(alpha = 0.65f), androidx.compose.foundation.shape.CircleShape)
             .border(1.dp, BubbleAccent, androidx.compose.foundation.shape.CircleShape)
