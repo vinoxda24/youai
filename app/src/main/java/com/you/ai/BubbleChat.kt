@@ -641,7 +641,7 @@ fun BubbleChatScreen(
         context.getSharedPreferences("elixir_tampilan", Context.MODE_PRIVATE)
     }
     var gridCols by remember {
-        mutableStateOf(tampilanPrefs.getInt("grup_grid_cols", 1).coerceIn(1, 3))
+        mutableStateOf(3)
     }
     var currentGroup by remember(currentGroupId) { mutableStateOf<LocalGroup?>(null) }
     // v0.1.73: akun/agen panel dimuat ulang tiap marker PP
@@ -974,14 +974,6 @@ fun BubbleChatScreen(
                 ) {
                     Text("Buka Youai", fontSize = 13.sp)
                 }
-                Spacer(modifier = Modifier.weight(1f))
-                GridDock(
-                    gridCols = gridCols,
-                    onPick = {
-                        gridCols = it
-                        tampilanPrefs.edit().putInt("grup_grid_cols", it).commit()
-                    }
-                )
             }
             val lastEpoch = listMessages.groupBy { it.groupId }
                 .mapValues { (_, msgs) -> msgs.maxOf { it.epochMs } }
