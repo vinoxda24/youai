@@ -405,7 +405,7 @@ object MuseNotificationHelper {
                     BubbleChat.bubbleMetadata(
                         context, groupId, groupName, autoExpandBubble
                     )?.let { bubble ->
-                        setBubbleMetadata(bubble)
+                        /* panel sistem dihapus */
                     }
                 }
                 addAction(BubbleChat.replyAction(context, groupId, groupName))
