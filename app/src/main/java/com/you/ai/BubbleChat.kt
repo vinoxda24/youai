@@ -1178,10 +1178,9 @@ fun BubbleChatScreen(
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    androidx.compose.material3.Icon(
+                    androidx.compose.foundation.Image(
                         painter = androidx.compose.ui.res.painterResource(R.drawable.ic_panel_minimize),
                         contentDescription = "Minimize",
-                        tint = BubbleAccent,
                         modifier = Modifier.size(28.dp)
                     )
                 }
@@ -1193,10 +1192,9 @@ fun BubbleChatScreen(
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    androidx.compose.material3.Icon(
+                    androidx.compose.foundation.Image(
                         painter = androidx.compose.ui.res.painterResource(R.drawable.ic_panel_close),
                         contentDescription = "Close",
-                        tint = BubbleAccent,
                         modifier = Modifier.size(28.dp)
                     )
                 }
