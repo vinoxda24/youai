@@ -1374,7 +1374,13 @@ fun NfdGroupChat(
                 // ada anggota bertugas = tombol hilang (ruang
                 // tetap, header tidak lompat), ada tugas =
                 // muncul lagi. Ketuk buka/tutup panel roadmap.
-                val hasAnyTask = relayRunning || latestTask != null ||
+                // v0.3.61 (Bos): ngga ada tugas = indikator
+                // hilang beneran. Dulu relay jalan / pesan
+                // progres lama (sudah selesai/basi) ikut
+                // menyalakan tombol walau tugasnya sudah
+                // ngga ada; sekarang cuma tugas roadmap
+                // yang belum selesai yang dihitung.
+                val hasAnyTask =
                     roadmapTasks.any { it.status != "selesai" }
                 Box(
                     modifier = Modifier
@@ -2383,7 +2389,11 @@ fun NfdGroupChat(
         // lapor "[progres] nama | 1 | status" di room, panel
         // + lampu PP update otomatis. Tekan lama pil = opsi
         // Ingatkan / Selesai / Hapus.
-        if (showTaskDialog) {
+        // v0.3.61 (Bos): ngga ada tugas belum selesai =
+        // panel ikut hilang, sama seperti indikator header.
+        if (showTaskDialog &&
+            roadmapTasks.any { it.status != "selesai" }
+        ) {
                 GlassCard(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
