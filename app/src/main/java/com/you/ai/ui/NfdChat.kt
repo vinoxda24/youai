@@ -2168,7 +2168,7 @@ fun NfdGroupChat(
     // (method raksasa lewat batas JIT 16952 instruksi).
     @Composable
     fun GroupTaskProfileSection() {
-        // v0.3.6 (Bos): panel "Tugas lagi dikerjakan" sama
+        // v0.3.6 (Bos): panel "Checklist tugas anggota" sama
         // Muse Multi — daftar tugas terakhir per anggota,
         // legenda berjalan/stuk/selesai/gagal, tekan lama
         // tugas = opsi Ingatkan / Selesai / Hapus.
@@ -2209,7 +2209,7 @@ fun NfdGroupChat(
                 ) {
                     Column(modifier = Modifier.padding(22.dp)) {
                         Text(
-                            "Tugas lagi dikerjakan",
+                            "Checklist tugas anggota",
                             fontFamily = NeueEinstellung,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 22.sp,
