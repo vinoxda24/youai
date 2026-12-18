@@ -1346,7 +1346,6 @@ fun NfdGroupChat(
                         modifier = Modifier.size(22.dp),
                     )
                 }
-            }
         }
         Column(
             modifier = Modifier
