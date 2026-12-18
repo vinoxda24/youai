@@ -27,8 +27,8 @@ android {
         applicationId = "com.you.ai"
         minSdk = 26
         targetSdk = 34
-        versionCode = 101
-        versionName = "0.2.0"
+        versionCode = 102
+        versionName = "0.2.1"
     }
 
     signingConfigs {
@@ -84,6 +84,8 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // v0.1.99: FCM wake bubble tanpa buka app (pola EmAil).
     implementation("com.google.firebase:firebase-messaging:24.1.0")
+    // Firebase narik fragment lama -> lintVital fatal; kunci versi baru (pola EmAil).
+    implementation("androidx.fragment:fragment-ktx:1.8.5")
 
     implementation(platform("androidx.compose:compose-bom:2024.10.01"))
     implementation("androidx.compose.ui:ui")
