@@ -1249,13 +1249,30 @@ fun BubbleChatScreen(
         )
     }
 
+    // v0.2.4 (Bos: panel PC ada strip minimize): tombol —
+    // pojok kanan atas, ketuk = panel minimize jadi bubble.
+    Box(
+        modifier = Modifier
+            .align(Alignment.TopEnd)
+            .padding(end = 8.dp, top = 4.dp)
+            .width(44.dp)
+            .height(32.dp)
+            .background(BubblePanel, RoundedCornerShape(999.dp))
+            .pointerInput(Unit) {
+                detectTapGestures(onTap = { onBack() })
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Text("—", color = BubbleText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+    }
+
     if (panelLocked) {
         Text(
             "🔒",
             fontSize = 14.sp,
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(end = 10.dp, top = 6.dp)
+                .padding(end = 58.dp, top = 6.dp)
         )
     }
 
