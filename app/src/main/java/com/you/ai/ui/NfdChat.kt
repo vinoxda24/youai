@@ -1259,7 +1259,7 @@ fun NfdGroupChat(
         Box(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Top,
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             // Spek drawer: logo api 34 (ketuk = balik ke daftar
@@ -1326,38 +1326,73 @@ fun NfdGroupChat(
             } else {
                 null
             }
-            // v0.1.8: ikon PENCARIAN di header chat grup (ala video
-            // M-muse Velix) — ketuk untuk membuka kolom pencarian
-            // di bawah header; ketuk lagi untuk menutup.
-            Box(
-                modifier = Modifier
-                    .size(ElixirSpec.GlassCircle)
-                    // v0.1.12: lingkaran ikon cari ikut Glass Lab.
-                    .clickable {
-                        if (chatSearchOpen) chatQuery = ""
-                        chatSearchOpen = !chatSearchOpen
-                    },
-                contentAlignment = Alignment.Center,
+            // v0.3.61 (Bos): tombol Tugas disejajarkan presisi
+            // sama ikon pencarian + pengaturan — satu baris,
+            // titik tengah vertikal sama persis (42dp), jarak
+            // rapat seragam 4dp, gerigi tetap paling kanan.
+            // Ngga ada tugas belum selesai = tombol Tugas
+            // hilang total tanpa sisa ruang kosong.
+            // Border tombol Tugas statis, jangan kelap-kelip.
+            val hasAnyTask =
+                roadmapTasks.any { it.status != "selesai" }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_dz_search),
-                    contentDescription = if (chatSearchOpen) "Tutup pencarian" else "Cari di grup ini",
-                    tint = if (chatSearchOpen) p.gold else iconTintIdle,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            // v0.3.60 (Bos): ikon pencarian + setting dirapetin.
-            Spacer(modifier = Modifier.width(1.dp))
-            // v0.1.8: ikon seting (gerigi) SEJAJAR dengan ikon grup
-            // (avatar) di header — ketuk untuk buka/tutup kontrol
-            // grup. Panel kontrol disembunyikan dari layar chat.
-            // v0.3.22 (Bos): titik indikator tugas pindah ke
-            // bawah ikon seting; ketuk tetap membuka panel tugas.
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (hasAnyTask) {
+                    val headerTaskStatus = listOf(
+                        "berjalan", "tes", "stuk", "gagal", "belum",
+                    ).firstOrNull { status ->
+                        roadmapTasks.any { it.status == status }
+                    } ?: "belum"
+                    val headerTaskColor = taskStatusColor(headerTaskStatus)
+                    Box(
+                        modifier = Modifier
+                            .height(28.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .border(
+                                1.5.dp,
+                                headerTaskColor,
+                                RoundedCornerShape(999.dp),
+                            )
+                            .clickable {
+                                showTaskDialog = !showTaskDialog
+                            }
+                            .padding(horizontal = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "Tugas",
+                            fontFamily = NeueEinstellung,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.sp,
+                            color = headerTaskColor,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                // v0.1.8: ikon PENCARIAN di header chat grup.
                 Box(
                     modifier = Modifier
                         .size(ElixirSpec.GlassCircle)
-                        // v0.1.12: lingkaran gerigi ikut Glass Lab.
+                        .clickable {
+                            if (chatSearchOpen) chatQuery = ""
+                            chatSearchOpen = !chatSearchOpen
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_dz_search),
+                        contentDescription = if (chatSearchOpen) "Tutup pencarian" else "Cari di grup ini",
+                        tint = if (chatSearchOpen) p.gold else iconTintIdle,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                // v0.1.8: ikon seting (gerigi) di header —
+                // ketuk untuk buka/tutup kontrol grup.
+                Box(
+                    modifier = Modifier
+                        .size(ElixirSpec.GlassCircle)
                         .clickable { controlsOpen = !controlsOpen },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1367,47 +1402,6 @@ fun NfdGroupChat(
                         tint = if (controlsOpen) p.gold else iconTintIdle,
                         modifier = Modifier.size(22.dp),
                     )
-                }
-                Spacer(modifier = Modifier.height(2.dp))
-                // v0.3.60 (Bos): tombol titik header diganti
-                // teks "Tugas" pil border kelap-kelip; tidak
-                // ada anggota bertugas = tombol hilang (ruang
-                // tetap, header tidak lompat), ada tugas =
-                // muncul lagi. Ketuk buka/tutup panel roadmap.
-                // v0.3.61 (Bos): ngga ada tugas = indikator
-                // hilang beneran. Dulu relay jalan / pesan
-                // progres lama (sudah selesai/basi) ikut
-                // menyalakan tombol walau tugasnya sudah
-                // ngga ada; sekarang cuma tugas roadmap
-                // yang belum selesai yang dihitung.
-                val hasAnyTask =
-                    roadmapTasks.any { it.status != "selesai" }
-                Box(
-                    modifier = Modifier
-                        .height(20.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .clickable(enabled = hasAnyTask) {
-                            showTaskDialog = !showTaskDialog
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (hasAnyTask) {
-                        Text(
-                            text = "Tugas",
-                            fontFamily = NeueEinstellung,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 11.sp,
-                            color = dotColor,
-                            maxLines = 1,
-                            modifier = Modifier
-                                .border(
-                                    1.5.dp,
-                                    dotColor.copy(alpha = lampPulse.value),
-                                    RoundedCornerShape(999.dp),
-                                )
-                                .padding(horizontal = 8.dp, vertical = 2.dp),
-                        )
-                    }
                 }
             }
         }
