@@ -1319,11 +1319,15 @@ fun NfdGroupChat(
                         ?.let { taskStatusColor(it) } ?: p.btn
                     Box(
                         modifier = Modifier
-                            .height(28.dp)
+                            // v0.3.69 (Bos): sejajar pencarian +
+                            // pengaturan, border statis aja
+                            // (tidak kelap-kelip).
+                            .height(32.dp)
                             .clip(RoundedCornerShape(999.dp))
-                            // v0.3.62 (Bos): teks Tugas tanpa
-                            // border, background kayak pil
-                            // Broadcast, teks lavender.
+                            .border(
+                                1.dp, headerTaskColor,
+                                RoundedCornerShape(999.dp),
+                            )
                             .background(
                                 lab.scaledGlassAlpha(p.glassSoft),
                                 RoundedCornerShape(999.dp),
