@@ -319,8 +319,13 @@ class FloatingBubbleService : Service(), LifecycleOwner,
                         onClose = { stopSelf() },
                         onPanelSize = { wFrac, hFrac ->
                             val m = resources.displayMetrics
-                            params.width = (m.widthPixels * 0.94f * wFrac).toInt()
-                            params.height = (m.heightPixels * 0.94f * hFrac).toInt()
+                            val newW = (m.widthPixels * 0.94f * wFrac).toInt()
+                            val newH = (m.heightPixels * 0.94f * hFrac).toInt()
+                            if (kotlin.math.abs(newW - params.width) < 8 &&
+                                kotlin.math.abs(newH - params.height) < 8
+                            ) return@BubbleChatScreen
+                            params.width = newW
+                            params.height = newH
                             panelView?.let {
                                 runCatching {
                                     windowManager.updateViewLayout(it, params)
