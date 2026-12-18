@@ -219,13 +219,18 @@ class FloatingBubbleService : Service(), LifecycleOwner,
                             )
                         }
                     }
+                    val bubbleLeftSide = (circleParams?.x ?: 0) <
+                        resources.displayMetrics.widthPixels / 2
                     Image(
                         painter = painterResource(
                             R.drawable.ic_bubble_robot
                         ),
                         contentDescription = "Bubble chat",
                         modifier = Modifier
-                            .align(Alignment.CenterEnd)
+                            .align(
+                                if (bubbleLeftSide) Alignment.CenterStart
+                                else Alignment.CenterEnd
+                            )
                             .size(64.dp)
                             .padding(2.dp)
                             .clip(CircleShape)
@@ -234,8 +239,14 @@ class FloatingBubbleService : Service(), LifecycleOwner,
                     if (badge > 0) {
                         Box(
                             modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(end = 2.dp)
+                                .align(
+                                    if (bubbleLeftSide) Alignment.TopStart
+                                    else Alignment.TopEnd
+                                )
+                                .padding(
+                                    start = if (bubbleLeftSide) 44.dp else 0.dp,
+                                    end = if (bubbleLeftSide) 0.dp else 2.dp
+                                )
                                 .size(22.dp)
                                 .background(Color(0xFFB7A6FF), CircleShape),
                             contentAlignment = Alignment.Center
