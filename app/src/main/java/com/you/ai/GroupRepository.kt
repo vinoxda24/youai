@@ -15,7 +15,7 @@ class GroupRepository(context: Context) {
 
     fun loadGroups(): List<LocalGroup> {
         val raw = prefs.getString(KEY_GROUPS, null) ?: return emptyList()
-        return runCatching {
+        val groups = runCatching {
             val array = JSONArray(raw)
             buildList(array.length()) {
                 for (i in 0 until array.length()) {
@@ -50,6 +50,37 @@ class GroupRepository(context: Context) {
                 compareByDescending<LocalGroup> { it.pinned }.thenBy { it.createdAtEpochMs }
             )
         }.getOrDefault(emptyList())
+        return ensureServerRooms(groups)
+    }
+
+    /** v0.1.96 (Bos 2026-12-18): grup server baru "rilis"
+     *  (Cloudflare, Tanya Jawab) tidak muncul di app karena
+     *  daftar grup hanya lokal dan server tidak punya endpoint
+     *  daftar room. Tanam grup room server yang dikenal bila
+     *  belum ada grup lokal yang slug-nya sama, supaya siklus
+     *  realtime ikut dengar WebSocket + impor riwayat room-nya. */
+    private fun ensureServerRooms(groups: List<LocalGroup>): List<LocalGroup> {
+        if (groups.isEmpty()) return groups
+        val known = listOf("Rilis" to true)
+        val missing = known.filter { (name, _) ->
+            groups.none {
+                MuseRealtimeClient.roomForGroup(it.name) ==
+                    MuseRealtimeClient.roomForGroup(name)
+            }
+        }
+        if (missing.isEmpty()) return groups
+        val added = missing.map { (name, qa) ->
+            LocalGroup(
+                id = newGroupId(),
+                name = name,
+                createdAtEpochMs = System.currentTimeMillis(),
+                qaMode = qa,
+                transportMode = "cloudflare"
+            )
+        }
+        val merged = groups + added
+        saveGroups(merged)
+        return merged
     }
 
     /** v0.1.28 (Bos): grup biasa hanya Supabase/Cloudflare.
