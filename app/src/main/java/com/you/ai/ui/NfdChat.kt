@@ -1453,7 +1453,7 @@ fun NfdGroupChat(
                     }
                     "● ${who}sedang bekerja" + ".".repeat(workingDotTick)
                 } else {
-                    "$memberCount anggota · ${when (group.transportMode) { "cloudflare" -> "Cloudflare"; else -> "Supabase" }} · ${if (group.qaMode) "Tanya Jawab aktif" else "Tanya Jawab mati"}"
+                    "$memberCount · ${when (group.transportMode) { "cloudflare" -> "Cloudflare"; else -> "Supabase" }} · ${if (group.qaMode) "Tanya Jawab aktif" else "Tanya Jawab mati"}"
                 },
                 fontFamily = NeueEinstellung, fontSize = 10.88.sp,
                 color = if (anyoneWorking) p.gold else p.inkSoft,
