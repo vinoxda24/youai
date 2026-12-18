@@ -956,20 +956,6 @@ fun BubbleChatScreen(
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
             }
-            // v0.1.73: Kelola nempel header dalam panel daftar.
-            Button(
-                onClick = { BubbleChat.openManageSettings(context) },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = BubblePanel,
-                    contentColor = BubbleAccent
-                ),
-                shape = RoundedCornerShape(999.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    horizontal = 10.dp, vertical = 0.dp
-                )
-            ) {
-                Text("Kelola", fontSize = 12.sp)
-            }
             Button(
                 onClick = onOpenApp,
                 colors = ButtonDefaults.buttonColors(
@@ -1275,13 +1261,13 @@ fun BubbleChatScreen(
             .padding(end = 8.dp, top = 4.dp)
             .width(44.dp)
             .height(32.dp)
-            .background(Color(0xFFE5484D), RoundedCornerShape(999.dp))
+            .background(BubblePanel, RoundedCornerShape(999.dp))
             .pointerInput(Unit) {
                 detectTapGestures(onTap = { onClose() })
             },
         contentAlignment = Alignment.Center
     ) {
-        Text("✕", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text("✕", color = Color(0xFFE5484D), fontSize = 14.sp, fontWeight = FontWeight.Bold)
     }
 
     if (panelLocked) {
