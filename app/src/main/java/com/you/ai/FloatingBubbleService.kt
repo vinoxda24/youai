@@ -255,14 +255,14 @@ class FloatingBubbleService : Service(), LifecycleOwner,
         if (panelView != null) return
         val metrics = resources.displayMetrics
         val width = (metrics.widthPixels * 0.94f).toInt()
-        val height = (metrics.heightPixels * 0.78f).toInt()
+        val height = (metrics.heightPixels * 0.94f).toInt()
         val params = WindowManager.LayoutParams(
             width, height, overlayType(),
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            y = (metrics.heightPixels * 0.06f).toInt()
+            y = (metrics.heightPixels * 0.03f).toInt()
             softInputMode =
                 WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         }
