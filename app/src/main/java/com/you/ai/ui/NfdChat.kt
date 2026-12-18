@@ -2400,7 +2400,7 @@ fun NfdGroupChat(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
-                                "Roadmap tugas",
+                                "Mission Control",
                                 fontFamily = NeueEinstellung,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 16.sp,
@@ -2420,10 +2420,186 @@ fun NfdGroupChat(
                         Spacer(modifier = Modifier.height(6.dp))
                         Column(
                             modifier = Modifier
-                                .heightIn(max = 300.dp)
+                                .heightIn(max = 460.dp)
                                 .verticalScroll(rememberScrollState()),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
+                            // v0.3.66 (Bos): Mission Control satu
+                            // layar di panel Tugas grup — ringkasan
+                            // progres, anggota PP+lampu, jadwal,
+                            // lalu daftar tugas di bawahnya.
+                            // Megawati isi jadwal/peta jalan
+                            // [roadmap], anggota lapor [progres],
+                            // semua update otomatis dari room.
+                            run {
+                                val total = roadmapTasks.size
+                                val done = roadmapTasks.count { it.status == "selesai" }
+                                val running = roadmapTasks.count { it.status == "berjalan" }
+                                val blocked = roadmapTasks.count {
+                                    it.status == "stuk" || it.status == "gagal"
+                                }
+                                val pct = if (total == 0) 0 else done * 100 / total
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "$done/$total selesai · $running berjalan" +
+                                            if (blocked > 0) " · $blocked stuk/gagal" else "",
+                                        fontFamily = NeueEinstellung,
+                                        fontSize = 12.sp,
+                                        color = p.inkSoft,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        text = "$pct%",
+                                        fontFamily = NeueEinstellung,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 13.sp,
+                                        color = p.btn,
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(6.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(lab.scaledGlassAlpha(p.glassSoft)),
+                                ) {
+                                    if (pct > 0) Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(pct / 100f)
+                                            .height(6.dp)
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(Color(0xFF22C55E)),
+                                    )
+                                }
+                                Text(
+                                    text = "Anggota",
+                                    fontFamily = NeueEinstellung,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp,
+                                    color = p.ink,
+                                )
+                                val missionMembers = dedupMemberLabels(
+                                    memberLabels + roadmapTasks.map { it.owner }
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    missionMembers.forEach { label ->
+                                        val mine = roadmapTasks.filter {
+                                            canonicalMemberKey(it.owner) ==
+                                                canonicalMemberKey(label)
+                                        }
+                                        val lamp = memberTaskStatus[
+                                            canonicalMemberKey(label)
+                                        ]
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                            modifier = Modifier.width(56.dp),
+                                        ) {
+                                            Box {
+                                                AccountAvatar(
+                                                    account = accountForMemberLabel(
+                                                        accounts, label, agents, memberAliases,
+                                                    ),
+                                                    label = label,
+                                                    size = 34.dp,
+                                                    ringColor = p.edgeSoft,
+                                                    showRing = false,
+                                                )
+                                                if (lamp != null) Box(
+                                                    modifier = Modifier
+                                                        .align(Alignment.TopEnd)
+                                                        .offset(x = 2.dp, y = (-2).dp)
+                                                        .size(11.dp)
+                                                        .graphicsLayer {
+                                                            alpha = if (lamp == "berjalan") {
+                                                                lampPulse.value
+                                                            } else 1f
+                                                        }
+                                                        .clip(CircleShape)
+                                                        .background(taskStatusColor(lamp))
+                                                        .border(1.dp, p.inkSoft, CircleShape),
+                                                )
+                                            }
+                                            Text(
+                                                text = label,
+                                                fontFamily = NeueEinstellung,
+                                                fontSize = 10.5.sp,
+                                                color = p.ink,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = if (mine.isEmpty()) "—"
+                                                else "${mine.count { it.status == "selesai" }}/${mine.size}",
+                                                fontFamily = NeueEinstellung,
+                                                fontSize = 10.sp,
+                                                color = p.inkSoft,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
+                                }
+                                val scheduled = roadmapTasks.filter {
+                                    it.schedule.isNotBlank()
+                                }
+                                if (scheduled.isNotEmpty()) {
+                                    Text(
+                                        text = "Jadwal",
+                                        fontFamily = NeueEinstellung,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 13.sp,
+                                        color = p.ink,
+                                    )
+                                    scheduled.forEach { task ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(8.dp)
+                                                    .clip(CircleShape)
+                                                    .background(taskStatusColor(task.status)),
+                                            )
+                                            Text(
+                                                text = "${task.schedule} · ${task.title} · ${task.owner}",
+                                                fontFamily = NeueEinstellung,
+                                                fontSize = 11.5.sp,
+                                                color = p.inkSoft,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            Text(
+                                                text = task.status,
+                                                fontFamily = NeueEinstellung,
+                                                fontSize = 11.sp,
+                                                color = taskStatusColor(task.status),
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = "Tugas",
+                                    fontFamily = NeueEinstellung,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp,
+                                    color = p.ink,
+                                )
+                            }
                             if (roadmapTasks.isEmpty()) {
                                 Text(
                                     "Belum ada roadmap.",
