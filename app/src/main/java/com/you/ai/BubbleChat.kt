@@ -1206,8 +1206,14 @@ fun BubbleChatScreen(
                 .pointerInput(panelMaxW) {
                     detectDragGestures(
                         onDragStart = { edgeStartW = panelWFrac },
-                        onDragEnd = { savePanelSize() },
-                        onDragCancel = { savePanelSize() }
+                        onDragEnd = { bubblePrefs.edit()
+                            .putFloat("panel_w_frac_v6", panelWFrac)
+                            .putFloat("panel_h_frac_v6", panelHFrac)
+                            .apply() },
+                        onDragCancel = { bubblePrefs.edit()
+                            .putFloat("panel_w_frac_v6", panelWFrac)
+                            .putFloat("panel_h_frac_v6", panelHFrac)
+                            .apply() }
                     ) { change, dragAmount ->
                         change.consume()
                         val totalX = dragAmount.x
@@ -1231,8 +1237,14 @@ fun BubbleChatScreen(
                 .pointerInput(panelMaxH) {
                     detectDragGestures(
                         onDragStart = { edgeStartH = panelHFrac },
-                        onDragEnd = { savePanelSize() },
-                        onDragCancel = { savePanelSize() }
+                        onDragEnd = { bubblePrefs.edit()
+                            .putFloat("panel_w_frac_v6", panelWFrac)
+                            .putFloat("panel_h_frac_v6", panelHFrac)
+                            .apply() },
+                        onDragCancel = { bubblePrefs.edit()
+                            .putFloat("panel_w_frac_v6", panelWFrac)
+                            .putFloat("panel_h_frac_v6", panelHFrac)
+                            .apply() }
                     ) { change, dragAmount ->
                         change.consume()
                         panelHFrac = (edgeStartH +
