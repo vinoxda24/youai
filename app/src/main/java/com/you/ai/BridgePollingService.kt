@@ -534,7 +534,7 @@ class BridgePollingService : Service() {
         val rescanPrefs = getSharedPreferences(
             "elixir_marker_rescan", Context.MODE_PRIVATE
         )
-        if (!rescanPrefs.getBoolean("v0197_done", false)) {
+        if (!rescanPrefs.getBoolean("v0199_done", false)) {
             var rescanApplied = false
             var rescanOk = true
             realtimeGroups.forEach { group ->
@@ -606,7 +606,7 @@ class BridgePollingService : Service() {
                 }
             }
             if (rescanOk) {
-                rescanPrefs.edit().putBoolean("v0197_done", true).apply()
+                rescanPrefs.edit().putBoolean("v0199_done", true).apply()
             }
             if (rescanApplied) {
                 sendBroadcast(
