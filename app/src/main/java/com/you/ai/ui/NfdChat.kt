@@ -2401,25 +2401,24 @@ fun NfdGroupChat(
                 GlassCard(
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
-                        .fillMaxWidth(0.92f)
+                        // v0.3.59 (Bos): panel roadmap lebih
+                        // ramping, tidak selebar layar.
+                        .fillMaxWidth(0.80f)
+                        .widthIn(max = 340.dp)
                         .padding(vertical = 24.dp)
                         .clickable { },
                 ) {
-                    Column(modifier = Modifier.padding(20.dp)) {
+                    Column(modifier = Modifier.padding(16.dp)) {
                         Text(
                             "Roadmap tugas",
                             fontFamily = NeueEinstellung,
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 22.sp,
+                            fontSize = 20.sp,
                             color = p.ink,
                         )
-                        Text(
-                            "Megawati isi jadwal, anggota lapor progres di room — panel update otomatis.",
-                            fontFamily = NeueEinstellung,
-                            fontSize = 12.sp,
-                            color = p.inkSoft,
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
+                        // v0.3.59 (Bos): teks format/instruksi
+                        // tidak ditampilkan di panel.
+                        Spacer(modifier = Modifier.height(10.dp))
                         Column(
                             modifier = Modifier
                                 .heightIn(max = 460.dp)
@@ -2428,7 +2427,7 @@ fun NfdGroupChat(
                         ) {
                             if (roadmapTasks.isEmpty()) {
                                 Text(
-                                    "Belum ada roadmap. Megawati isi: [roadmap] 1 | tugas | PJ | jadwal",
+                                    "Belum ada roadmap.",
                                     color = p.inkSoft,
                                 )
                             }
@@ -2551,10 +2550,12 @@ fun NfdGroupChat(
                                 }
                             }
                             Spacer(modifier = Modifier.height(8.dp))
-                            Row(
+                            // v0.3.59 (Bos): legenda ikut ramping,
+                            // membungkus ke baris berikut.
+                            androidx.compose.foundation.layout.FlowRow(
                                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 listOf(
                                     "berjalan", "tes", "selesai",
@@ -2576,7 +2577,6 @@ fun NfdGroupChat(
                                         )
                                     }
                                 }
-                                Spacer(modifier = Modifier.weight(1f))
                                 androidx.compose.material3.TextButton(
                                     onClick = { showTaskDialog = false },
                                 ) { Text("Tutup", color = p.btn) }
