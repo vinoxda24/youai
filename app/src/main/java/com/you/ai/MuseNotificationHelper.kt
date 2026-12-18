@@ -466,8 +466,9 @@ object MuseNotificationHelper {
             groupId = group?.id ?: "tes-bubble",
             groupName = group?.name ?: "Tes Bubble",
             messages = listOf("NFD" to "Tes bubble YouAi — kalau lingkaran melayang muncul, bubble jalan Bos"),
-            showStopAction = false,
-            autoExpandBubble = true
+            showStopAction = false
+            // v0.3.58 (Bos): tidak ada auto-expand panel bubble
+            // lagi, termasuk tes — cuma heads-up + bubble.
         )
     }
 

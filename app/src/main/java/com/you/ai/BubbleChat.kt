@@ -68,15 +68,13 @@ object BubbleChat {
     }.getOrDefault(400)
 
     /**
-     * v0.1.52 (Bos): resize panel chat balik tepi atas/bawah
-     * saja seperti v0.1.49, pojokan dihapus. BubbleMetadata
-     * cuma bisa minta tinggi jendela ke sistem (lebar jendela
-     * diatur sistem, tidak bisa di-resize user langsung), jadi
-     * cara kerjanya disalin: jendela diminta setinggi layar +
-     * transparan, panel chat di dalamnya yang ukuran dan
-     * posisinya berubah langsung saat tepi atas/bawah diseret.
+     * v0.3.58 (Bos): panel GRUP bubble benar-benar dibuang —
+     * yang dipakai cuma heads-up + bubble. Jendela bubble tidak
+     * lagi diminta setinggi layar (itu yang bikin panel besar
+     * muncul); tinggi minimum saja, karena BubbleActivity
+     * langsung meneruskan ketukan ke chat tujuan di app.
      */
-    fun bubbleHeightDp(context: Context): Int = screenHeightDp(context)
+    fun bubbleHeightDp(context: Context): Int = 200
 
     /**
      * v0.1.34 (Bos): ikon bubble bundar — logo robot di-crop
@@ -394,13 +392,18 @@ class BubbleActivity : ComponentActivity() {
         val target = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                 Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                Intent.FLAG_ACTIVITY_CLEAR_TOP
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_NO_ANIMATION
             if (groupId != null) {
                 data = Uri.parse("musemulti://group/$groupId")
                 putExtra(MuseNotificationHelper.EXTRA_GROUP_ID, groupId)
             }
         }
         startActivity(target)
-        finish()
+        // v0.3.58 (Bos): task bubble dibuang sekalian supaya
+        // jendela panel bubble tidak tertinggal/terbuka lagi —
+        // ketuk bubble langsung chat di app, cuma heads-up +
+        // bubble yang dipakai.
+        finishAndRemoveTask()
     }
 }

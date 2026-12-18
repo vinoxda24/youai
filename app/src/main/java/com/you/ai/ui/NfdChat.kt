@@ -104,6 +104,26 @@ internal fun canonicalMemberKey(label: String): String =
 // anggota lapor "[progres] nama | 1 | berjalan/tes/selesai/
 // stuk/gagal/belum". Format lama progres:/jadi:/stuck:/gagal:
 // tetap dibaca sebagai tugas anggota itu.
+// v0.3.58 (Bos): format [roadmap]/[jadwal]/[progres] disembunyi-
+// kan dari tampilan chat — tetap dibaca panel roadmap + lampu
+// PP dari pesan mentah. Baris lain di pesan yang sama tetap
+// tampil; pesan yang isinya format semua hilang dari chat.
+internal fun stripRoadmapFormatLines(text: String): String {
+    if (!text.contains("[roadmap]", ignoreCase = true) &&
+        !text.contains("[jadwal]", ignoreCase = true) &&
+        !text.contains("[progres]", ignoreCase = true)
+    ) return text
+    val kept = text.lines().filter { rawLine ->
+        val line = rawLine.trim().lowercase()
+        !line.startsWith("[roadmap]") &&
+            !line.startsWith("[jadwal]") &&
+            !line.startsWith("[progres]") &&
+            // Baris instruksi format yang menyertai daftar roadmap
+            // ikut disembunyikan, bukan tampil yatim di chat.
+            !(line.contains("lapor") && line.contains("[progres]"))
+    }
+    return kept.joinToString("\n").trim()
+}
 internal data class RoadmapTask(
     val no: Int,
     val title: String,
@@ -821,12 +841,16 @@ fun NfdGroupChat(
     // teks penjelasan sesudahnya tetap tampil.
     // v0.4.24: di-remember, regex marker tidak jalan tiap recompose.
     val cleanMessages = remember(messages) { messages.mapNotNull { msg ->
-        if (!TeamStore.hasTextVoteMarker(msg.text)) msg
-        else {
-            val stripped = TeamStore.stripTextVoteMarker(msg.text)
-            if (stripped.isBlank() && msg.attachmentUri == null && msg.attachments.isEmpty()) null
-            else msg.copy(text = stripped)
+        // v0.3.58 (Bos): format [roadmap]/[progres] tidak tampil
+        // di chat; panel roadmap + lampu PP tetap membacanya dari
+        // `messages` mentah di bawah.
+        var stripped = stripRoadmapFormatLines(msg.text)
+        if (TeamStore.hasTextVoteMarker(stripped)) {
+            stripped = TeamStore.stripTextVoteMarker(stripped)
         }
+        if (stripped == msg.text) msg
+        else if (stripped.isBlank() && msg.attachmentUri == null && msg.attachments.isEmpty()) null
+        else msg.copy(text = stripped)
     } }
     val shownMessages = if (chatQuery.isBlank()) cleanMessages else cleanMessages.filter {
         it.text.contains(chatQuery, ignoreCase = true) ||
