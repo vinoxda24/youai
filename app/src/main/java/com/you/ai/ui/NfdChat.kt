@@ -1309,7 +1309,16 @@ fun NfdGroupChat(
                                 RoundedCornerShape(999.dp),
                             )
                             .clickable {
+                                // v0.3.62 (Bos): tombol Tugas
+                                // ditekan keluar 2 panel — panel
+                                // roadmap + panel kontrol/pencarian
+                                // eksklusif, yang tampil 1 saja.
                                 showTaskDialog = !showTaskDialog
+                                if (showTaskDialog) {
+                                    controlsOpen = false
+                                    chatSearchOpen = false
+                                    chatQuery = ""
+                                }
                             }
                             .padding(horizontal = 10.dp),
                         contentAlignment = Alignment.Center,
@@ -1346,7 +1355,10 @@ fun NfdGroupChat(
                 Box(
                     modifier = Modifier
                         .size(ElixirSpec.GlassCircle)
-                        .clickable { controlsOpen = !controlsOpen },
+                        .clickable {
+                                controlsOpen = !controlsOpen
+                                if (controlsOpen) showTaskDialog = false
+                            },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(

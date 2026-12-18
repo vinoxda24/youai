@@ -836,6 +836,10 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         GroupChatNavigation.appInForeground = true
+        // v0.3.62 (Bos): bubble ghost dobel + chip Kelola jangan
+        // nempel di dalam app — bersihkan semua bubble grup
+        // tiap app masuk foreground.
+        MuseNotificationHelper.cancelAllBubbleNotifications(this)
         BridgePollingService.startIfNeeded(this)
         AutoApproveKeepAliveService.sync(this)
         // v1.9.82: segarkan status izin (mis. kembali dari layar sistem baterai).

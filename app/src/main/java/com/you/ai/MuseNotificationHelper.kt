@@ -304,9 +304,19 @@ object MuseNotificationHelper {
         showStopAction: Boolean,
         autoExpandBubble: Boolean = false,
         appendHistory: Boolean = true,
-        silentRestore: Boolean = false
+        silentRestore: Boolean = false,
+        force: Boolean = false
     ) {
         if (messages.isEmpty() || !canPostNotifications(context)) return
+        // v0.3.62 (Bos): bubble ghost dobel + chip Kelola masih
+        // muncul di dalam app. Chat tujuan sedang dibuka di
+        // foreground = jangan posting bubble lagi (repost dari
+        // service sesudah cancel di BubbleActivity yang bikin
+        // ghost); heads-up+bubble muncul lagi di chat masuk
+        // berikutnya saat app di latar. Tes Bubble dipaksa.
+        if (!force && GroupChatNavigation.appInForeground &&
+            GroupChatNavigation.openGroupId == groupId
+        ) return
         ensureChannels(context)
 
         // v1.9.206 (P10): akun dimuat sekali per notifikasi, bukan per
@@ -466,7 +476,8 @@ object MuseNotificationHelper {
             groupId = group?.id ?: "tes-bubble",
             groupName = group?.name ?: "Tes Bubble",
             messages = listOf("NFD" to "Tes bubble YouAi — kalau lingkaran melayang muncul, bubble jalan Bos"),
-            showStopAction = false
+            showStopAction = false,
+            force = true
             // v0.3.58 (Bos): tidak ada auto-expand panel bubble
             // lagi, termasuk tes — cuma heads-up + bubble.
         )
@@ -528,6 +539,23 @@ object MuseNotificationHelper {
         runCatching {
             NotificationManagerCompat.from(context)
                 .notify(("mention_$localMessageId").hashCode(), notification)
+        }
+    }
+
+    /**
+     * v0.3.62 (Bos): masuk app = semua bubble grup dibersihkan
+     * sekaligus (ghost dobel dari grup lain + jendela bubble
+     * kosong chip Kelola ikut hilang). Bubble muncul lagi di
+     * chat masuk berikutnya saat app di latar.
+     */
+    fun cancelAllBubbleNotifications(context: Context) {
+        relayHistories.clear()
+        runCatching {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE)
+                as? NotificationManager ?: return
+            manager.activeNotifications
+                .filter { it.notification.channelId == CHANNEL_GROUP_BUBBLE }
+                .forEach { manager.cancel(it.id) }
         }
     }
 
