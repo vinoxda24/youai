@@ -432,6 +432,8 @@ class MainActivity : ComponentActivity() {
         enableHighRefreshRate()
         configureSystemBars(isHome = true)
 
+        // v0.1.91 (Bos): backup offline otomatis mingguan ke Download/YouAi.
+        Thread { runCatching { BackupManager.autoBackupIfDue(this) } }.start()
         accountRepository = AccountRepository(this)
         groupRepository = GroupRepository(this)
         RelayLog.init(this)
@@ -714,6 +716,8 @@ class MainActivity : ComponentActivity() {
                                 onEditGroupMessage = { target, message, text -> editGroupMessage(target, message, text) },
                                 onExportBackup = { backupLauncher.launch("youai-backup.json") },
                                 onImportBackup = { restoreLauncher.launch(arrayOf("*/*")) },
+                                onDriveBackup = { driveBackupLauncher.launch("youai-backup.json") },
+                                onDriveRestore = { driveRestoreLauncher.launch(arrayOf("*/*")) },
                                 onOpenGroupChat = { target, messageId ->
                                     openGroup = target
                                     openGroupMessageId = messageId
@@ -1207,6 +1211,35 @@ class MainActivity : ComponentActivity() {
                     startActivity(intent)
                     Runtime.getRuntime().exit(0)
                 }
+            }
+        }
+    }
+
+    // v0.1.91 (Bos): backup online Google Drive — pemilih akun/folder
+    // Drive sistem Android muncul dulu sebelum backup jalan.
+    private val driveBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) lifecycleScope.launch {
+            val ok = withContext(Dispatchers.IO) { BackupManager.exportTo(this@MainActivity, uri) }
+            Toast.makeText(this@MainActivity,
+                if (ok) "Backup Drive tersimpan" else "Backup Drive gagal",
+                Toast.LENGTH_LONG).show()
+        }
+    }
+    private val driveRestoreLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) lifecycleScope.launch {
+            val ok = withContext(Dispatchers.IO) { BackupManager.importFrom(this@MainActivity, uri) }
+            Toast.makeText(this@MainActivity,
+                if (ok) "Restore Drive selesai — memuat ulang data…" else "Restore Drive gagal",
+                Toast.LENGTH_LONG).show()
+            if (ok) {
+                val intent = packageManager.getLaunchIntentForPackage(packageName)
+                intent?.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                startActivity(intent)
+                Runtime.getRuntime().exit(0)
             }
         }
     }

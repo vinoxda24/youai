@@ -108,6 +108,50 @@ object BackupManager {
         true
     }.getOrDefault(false)
 
+    // v0.1.91 (Bos): backup offline otomatis mingguan ke
+    // Download/YouAi/youai-backup-auto.json (pola EmAil), plus
+    // salinan filesDir. Dipanggil saat app dibuka bila sudah >7 hari.
+    fun autoBackupIfDue(context: Context): Boolean {
+        val prefs = context.getSharedPreferences("youai_backup", Context.MODE_PRIVATE)
+        val last = prefs.getLong("last_auto_ms", 0L)
+        if (last != 0L && System.currentTimeMillis() - last < 7L * 24 * 3600_000L) return false
+        val tmp = java.io.File(context.filesDir, "youai-backup-auto.json")
+        val ok = runCatching {
+            // export lewat Uri file lokal dulu
+            exportTo(context, Uri.fromFile(tmp))
+        }.getOrDefault(false)
+        if (!ok) return false
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            runCatching {
+                val rel = android.os.Environment.DIRECTORY_DOWNLOADS + "/YouAi"
+                val name = "youai-backup-auto.json"
+                val existing = context.contentResolver.query(
+                    android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    arrayOf(android.provider.MediaStore.Downloads._ID),
+                    "${android.provider.MediaStore.Downloads.DISPLAY_NAME}=? AND " +
+                        "${android.provider.MediaStore.Downloads.RELATIVE_PATH}=?",
+                    arrayOf(name, "$rel/"), null
+                )?.use { c -> if (c.moveToFirst()) c.getLong(0) else null }
+                val uri = if (existing != null) Uri.withAppendedPath(
+                    android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, existing.toString())
+                else context.contentResolver.insert(
+                    android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                    android.content.ContentValues().apply {
+                        put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name)
+                        put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/json")
+                        put(android.provider.MediaStore.Downloads.RELATIVE_PATH, rel)
+                    })
+                uri?.let { u ->
+                    context.contentResolver.openOutputStream(u, "wt")?.use { out ->
+                        tmp.inputStream().use { it.copyTo(out) }
+                    }
+                }
+            }
+        }
+        prefs.edit().putLong("last_auto_ms", System.currentTimeMillis()).apply()
+        return true
+    }
+
     fun importFrom(context: Context, uri: Uri): Boolean = runCatching {
         val text = context.contentResolver.openInputStream(uri)?.use {
             it.readBytes().toString(Charsets.UTF_8)

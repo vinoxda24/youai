@@ -145,6 +145,8 @@ class NfdActions(
     val onEditGroupMessage: (LocalGroup, LocalGroupMessage, String) -> Unit = { _, _, _ -> },
     val onExportBackup: () -> Unit = {},
     val onImportBackup: () -> Unit = {},
+    val onDriveBackup: () -> Unit = {},
+    val onDriveRestore: () -> Unit = {},
     val onOpenGroupChat: (LocalGroup, String?) -> Unit,
     val onChangeAccountPhoto: (MuseAccount) -> Unit = {},
     val onChangeGroupPhoto: (LocalGroup) -> Unit = {},
@@ -427,6 +429,8 @@ fun NfdHome(
                             onOpenGlassLab = { showGlassLab = true },
                             onExportBackup = actions.onExportBackup,
                             onImportBackup = actions.onImportBackup,
+                            onDriveBackup = actions.onDriveBackup,
+                            onDriveRestore = actions.onDriveRestore,
                         )
                     }
                 }
@@ -1029,6 +1033,8 @@ private fun PengaturanPage(
     onOpenGlassLab: () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: () -> Unit,
+    onDriveBackup: () -> Unit = {},
+    onDriveRestore: () -> Unit = {},
 ) {
     val p = NfdColors
     val context = LocalContext.current
@@ -1116,6 +1122,28 @@ private fun PengaturanPage(
                     checked = lab.followSystem,
                     onCheckedChange = { GlassLabState.update(context, lab.copy(followSystem = it)) },
                 )
+            }
+        }
+        // --- Backup & Restore (Bos v0.1.91): online Drive + offline file ---
+        GlassCard(shape = RoundedCornerShape(ElixirSpec.CardRadius)) {
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp)) {
+                Text(
+                    text = "Backup & Restore",
+                    fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.2.sp, color = p.ink,
+                )
+                Text(
+                    text = "Semua akun + sesi login. Drive: pilih akun Google dulu sebelum backup. Offline: file lokal, otomatis mingguan ke Download/YouAi.",
+                    fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                WideButton(text = "Backup ke Google Drive", primary = true, onClick = onDriveBackup)
+                Spacer(modifier = Modifier.height(8.dp))
+                WideButton(text = "Restore dari Google Drive", primary = false, withBg = true, onClick = onDriveRestore)
+                Spacer(modifier = Modifier.height(8.dp))
+                WideButton(text = "Backup offline (file)", primary = false, withBg = true, onClick = onExportBackup)
+                Spacer(modifier = Modifier.height(8.dp))
+                WideButton(text = "Restore dari file", primary = false, withBg = true, onClick = onImportBackup)
             }
         }
         // --- Server Muse Talk ---
