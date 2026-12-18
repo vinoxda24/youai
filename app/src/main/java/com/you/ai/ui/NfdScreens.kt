@@ -3049,7 +3049,7 @@ fun GroupCard(
                     fontSize = if (gridCols >= 3) 13.sp else 14.5.sp, color = p.ink,
                     maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             }
-            if (!compact) Text(text = "$memberCount anggota", fontFamily = NeueEinstellung,
+            Text(text = "$memberCount anggota", fontFamily = NeueEinstellung,
                 fontSize = 11.sp, color = p.inkSoft, maxLines = 1, softWrap = false,
                 overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             if (!compact) Text(text = lastMessage?.let { "$antrePrefix${it.senderLabel}: ${BridgeQuote.displayText(it.text)}" } ?: "Belum ada pesan",
