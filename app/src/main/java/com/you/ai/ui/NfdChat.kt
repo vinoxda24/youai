@@ -97,7 +97,7 @@ import kotlinx.coroutines.launch
 internal fun canonicalMemberKey(label: String): String =
     com.you.ai.MemberIdentity.canonicalKey(label)
 
-// v0.3.56 (Bos): panel roadmap tugas — pil nomor 1,2,3 dst
+// v0.3.56 (Bos): panel roadmap tugas — pil tugas
 // kelap-kelip ikut progres, lampu di atas PP tiap anggota.
 // Otomatis dari room: Megawati isi jadwal/peta jalan format
 // "[roadmap] 1 | tugas | PJ | jadwal" (boleh banyak baris),
@@ -2358,8 +2358,8 @@ fun NfdGroupChat(
     @Composable
     fun GroupTaskProfileSection() {
         // v0.3.56 (Bos): panel roadmap tugas menggantikan
-        // "Tugas lagi dikerjakan" — tugas bentuk pil nomor
-        // 1,2,3 dst kelap-kelip ikut progres, PP PJ + lampu
+        // "Tugas lagi dikerjakan" — tugas bentuk pil
+        // kelap-kelip ikut progres, PP PJ + lampu
         // kelap-kelip di atasnya. Megawati isi jadwal/peta
         // jalan "[roadmap] 1 | tugas | PJ | jadwal", anggota
         // lapor "[progres] nama | 1 | status" di room, panel
@@ -2440,23 +2440,6 @@ fun NfdGroupChat(
                                             )
                                             .padding(horizontal = 10.dp, vertical = 7.dp),
                                     ) {
-                                        // Nomor pil 1,2,3 dst.
-                                        Box(
-                                            modifier = Modifier
-                                                .size(26.dp)
-                                                .clip(CircleShape)
-                                                .background(taskColor),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Text(
-                                                text = task.no.toString(),
-                                                fontFamily = NeueEinstellung,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 13.sp,
-                                                color = Color.White,
-                                                maxLines = 1,
-                                            )
-                                        }
                                         // PP PJ + lampu di atasnya.
                                         Box {
                                             AccountAvatar(
