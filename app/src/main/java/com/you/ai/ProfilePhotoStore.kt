@@ -285,10 +285,17 @@ object ProfilePhotoStore {
             // masih inisial): 401/403 file Cloudflare bukan gagal
             // permanen — token bisa baru terpasang, coba lagi
             // sesudah 10 menit. Permanen hanya 404/410.
+            // v0.1.99 (Bos: PP skyzthz/denzxda masih inisial):
+            // gagal 401/403 lama jangan menahan retry bila
+            // token Cloudflare sekarang sudah terpasang.
+            val cfNow = RealtimeBackend.cloudflareSettings(context)
+            val authReady = cfNow != null && cfNow.token.isNotBlank() &&
+                url.startsWith(cfNow.url)
             val retryAfterMs = if (failedCode == 401 || failedCode == 403)
                 10 * 60 * 1000L else 6 * 60 * 60 * 1000L
             if (failedCode == 404 || failedCode == 410 ||
-                System.currentTimeMillis() - failedAt < retryAfterMs
+                (!authReady &&
+                    System.currentTimeMillis() - failedAt < retryAfterMs)
             ) {
                 return false
             }
