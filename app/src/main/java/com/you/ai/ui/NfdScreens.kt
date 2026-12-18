@@ -1220,39 +1220,6 @@ private fun PengaturanPage(
                 WideButton(text = "Buka Proxy per Akun", primary = false, withBg = true, onClick = { showProxyPanel = true })
             }
         }
-        // --- Bubble Chat (Bos v0.1.33) ---
-        GlassCard(shape = RoundedCornerShape(ElixirSpec.CardRadius)) {
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp)) {
-                Text(
-                    text = "Floating Bubble",
-                    fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.2.sp, color = p.ink,
-                )
-                Text(
-                    text = if (com.you.ai.FloatingBubbleService.canShow(context)) "Izin overlay aktif, bubble floating siap" else "Izin overlay belum aktif, ketuk Tes Floating",
-                    fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft,
-                )
-                // v0.1.52 (Bos): tombol izin di Pengaturan dihapus —
-                // izin bubble/baterai/autostart keluar pas pertama
-                // kali instal/buka saja. Tes Bubble tetap.
-                Spacer(modifier = Modifier.height(10.dp))
-                WideButton(text = "Tes Floating", primary = false, withBg = true, onClick = {
-                    if (com.you.ai.FloatingBubbleService.canShow(context)) {
-                        com.you.ai.FloatingBubbleService.expand(context, null, "Grup")
-                    } else {
-                        runCatching {
-                            context.startActivity(
-                                android.content.Intent(
-                                    android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                    android.net.Uri.parse("package:" + context.packageName)
-                                )
-                            )
-                        }
-                    }
-                })
-            }
-        }
-        Spacer(modifier = Modifier.height(28.dp))
     }
     if (showProxyPanel) {
         ProxyPerAccountDialog(accounts = accounts, onDismiss = { showProxyPanel = false })
