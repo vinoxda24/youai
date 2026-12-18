@@ -604,14 +604,24 @@ class BridgePollingService : Service() {
         // 6 jam, bukan sekali seumur app. Marker baru/gagal
         // download keambil sendiri tanpa update manual.
         val lastRescan = rescanPrefs.getLong("last_rescan_ms", 0L)
-        if (System.currentTimeMillis() - lastRescan > 6 * 60 * 60 * 1000L) {
+        // v0.3.65 (Bos: PP masih inisial): rescan tiap 30 menit
+        // (async, tidak blokir socket; dedup URL mencegah unduh
+        // ulang PP yang sudah tampil).
+        if (System.currentTimeMillis() - lastRescan > 30 * 60 * 1000L) {
             var rescanApplied = false
             var rescanOk = true
             realtimeGroups.forEach { group ->
                 // v0.1.26 (Bos: PP anggota belum kelihatan):
                 // marker PP/nama anggota terkirim di Supabase,
                 // app Bos jalan Cloudflare — rescan DUA jalur.
-                val latestCf = runCatching { fetchLatestOf(group) }
+                // v0.3.65: marker PP lama tenggelam di bawah 100
+                // pesan terakhir you-ai — ambil lebih dalam.
+                val latestCf = runCatching {
+                    if (cf != null) CloudflareRelayClient.fetchLatest(
+                        cf, limit = 500,
+                        room = MuseRealtimeClient.roomForGroup(group.name)
+                    ) else fetchLatestOf(group)
+                }
                     .onFailure { rescanOk = false }
                     .getOrNull().orEmpty()
                 val otherCf = RealtimeBackend.cloudflareSettings(this)

@@ -250,7 +250,16 @@ object ProfilePhotoStore {
         if (readMarkerJson(context, KEY_APPLIED_URL)
                 .optString(senderKey) == hash
         ) {
-            return false
+            // v0.3.65 (Bos: PP megawati/V200/bjhabibie inisial):
+            // hash tercatat diterapkan tapi file PP sudah tidak
+            // ada (ke-prune/dihapus) = unduh lagi, jangan diam
+            // inisial selamanya.
+            val existing = get(context, senderName)
+            val fileOk = existing != null && runCatching {
+                val path = Uri.parse(existing).path
+                path != null && File(path).exists() && File(path).length() > 0L
+            }.getOrDefault(false)
+            if (fileOk) return false
         }
         val failedParts = readMarkerJson(context, KEY_FAILED_URL)
             .optString(senderKey).split(":")
@@ -269,9 +278,12 @@ object ProfilePhotoStore {
                 url.startsWith(cfNow.url)
             val retryAfterMs = if (failedCode == 401 || failedCode == 403)
                 10 * 60 * 1000L else 6 * 60 * 60 * 1000L
-            if (failedCode == 404 || failedCode == 410 ||
-                (!authReady &&
-                    System.currentTimeMillis() - failedAt < retryAfterMs)
+            // v0.3.65: 404/410 bukan permanen selamanya — file
+            // bisa baru diunggah anggota; coba lagi sesudah 1 jam.
+            val retryMs = if (failedCode == 404 || failedCode == 410)
+                60 * 60 * 1000L else retryAfterMs
+            if (!authReady &&
+                System.currentTimeMillis() - failedAt < retryMs
             ) {
                 return false
             }

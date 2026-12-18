@@ -169,6 +169,28 @@ object CloudflareRelayClient {
         token: String,
         payload: String?
     ): String {
+        // v0.3.65 (Bos: bubble/PP ngga muncul): respons Cloudflare
+        // kadang terpotong di tengah (IncompleteRead) — GET aman
+        // diulang 3x, POST tidak (jangan dobel kirim).
+        val attempts = if (method == "GET") 3 else 1
+        var lastError: Throwable? = null
+        repeat(attempts) { attempt ->
+            try {
+                return requestOnce(url, method, token, payload)
+            } catch (e: Throwable) {
+                lastError = e
+                if (attempt + 1 < attempts) Thread.sleep(800L * (attempt + 1))
+            }
+        }
+        throw lastError ?: IllegalStateException("Cloudflare gagal")
+    }
+
+    private fun requestOnce(
+        url: String,
+        method: String,
+        token: String,
+        payload: String?
+    ): String {
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 10_000
@@ -189,6 +211,9 @@ object CloudflareRelayClient {
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
             check(code in 200..299) { "Cloudflare HTTP $code ${body.take(160)}" }
+            // Body terpotong = JSON tidak utuh; lempar supaya
+            // GET diulang, jangan diam-diam dianggap kosong.
+            if (method == "GET" && body.isNotBlank()) JSONObject(body)
             return body
         } finally {
             connection.disconnect()
