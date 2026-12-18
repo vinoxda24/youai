@@ -1196,53 +1196,19 @@ private fun PengaturanPage(
         GlassCard(shape = RoundedCornerShape(ElixirSpec.CardRadius)) {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp)) {
                 Text(
-                    text = "Bubble Chat",
+                    text = "Floating Bubble",
                     fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
                     fontSize = 15.2.sp, color = p.ink,
                 )
                 Text(
-                    text = com.you.ai.MuseNotificationHelper.bubbleStatus(context),
+                    text = if (com.you.ai.FloatingBubbleService.canShow(context)) "Izin overlay aktif, bubble floating siap" else "Izin overlay belum aktif, ketuk Tes Floating",
                     fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft,
                 )
                 // v0.1.52 (Bos): tombol izin di Pengaturan dihapus —
                 // izin bubble/baterai/autostart keluar pas pertama
                 // kali instal/buka saja. Tes Bubble tetap.
-                // v0.1.71 (Bos: bikin slide saja): ukuran bubble
-                // slider persen layar, ganti Kecil/Sedang/Besar.
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "Ukuran bubble",
-                        fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.5.sp, color = p.ink,
-                    )
-                    Text(
-                        text = "$bubbleSizePercent%",
-                        fontFamily = NeueEinstellung, fontSize = 13.sp, color = p.gold,
-                    )
-                }
-                Slider(
-                    value = bubbleSizePercent.toFloat(),
-                    onValueChange = { value ->
-                        bubbleSizePercent = kotlin.math.round(value).toInt()
-                        com.you.ai.BubbleChat.setBubbleSizePercent(
-                            context, bubbleSizePercent
-                        )
-                    },
-                    valueRange = 50f..100f,
-                    colors = androidx.compose.material3.SliderDefaults.colors(
-                        thumbColor = p.gold2,
-                        activeTrackColor = p.gold2,
-                        inactiveTrackColor = p.track,
-                    ),
-                )
                 Spacer(modifier = Modifier.height(10.dp))
-                WideButton(text = "Tes Bubble", primary = false, withBg = true, onClick = {
+                WideButton(text = "Tes Floating", primary = false, withBg = true, onClick = {
                     if (com.you.ai.FloatingBubbleService.canShow(context)) {
                         com.you.ai.FloatingBubbleService.expand(context, null, "Grup")
                     } else {
