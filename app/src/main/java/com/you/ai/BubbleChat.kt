@@ -1175,8 +1175,8 @@ fun BubbleChatScreen(
     Box(
         modifier = Modifier
             .align(Alignment.TopCenter)
-            .width(panelMaxW * panelWFrac)
-            .height(30.dp)
+            .width(panelMaxW * panelWFrac * 0.55f)
+            .height(56.dp)
             .pointerInput(Unit) {
                 detectTapGestures(onLongPress = {
                     haptic.performHapticFeedback(
