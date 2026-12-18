@@ -912,7 +912,7 @@ fun BubbleChatScreen(
                     horizontal = 10.dp, vertical = 0.dp
                 )
             ) {
-                Text("Buka Youai", fontSize = 13.sp)
+                Text("YouAi", fontSize = 13.sp)
             }
             // v0.1.38 (Bos): nama + rincian sumber pesan di
             // tengah header bubble.
