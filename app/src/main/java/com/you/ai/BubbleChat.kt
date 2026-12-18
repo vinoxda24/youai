@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -39,14 +38,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.Alignment
@@ -54,15 +51,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationCompat
@@ -100,10 +93,7 @@ object BubbleChat {
 
     // v0.1.35 (Bos): id baru biar shortcut lama berikon kotak
     // tidak nyangkut di sistem.
-    // v0.1.70 (Bos: bubble ngga jalan): id segar v10 — bubble
-    // percakapan lama yang pernah dibuang/dimatikan sistem
-    // tidak nyangkut, percakapan dianggap baru lagi.
-    fun shortcutId(groupId: String): String = "youai_group_v10_$groupId"
+    fun shortcutId(groupId: String): String = "youai_group_v9_$groupId"
 
     /**
      * v0.1.38 (Bos): rincian sumber chat buat header bubble —
@@ -120,49 +110,60 @@ object BubbleChat {
         }
     }
 
+    /**
+     * v0.1.34 (Bos): ukuran jendela bubble bisa diatur —
+     * Kecil/Sedang/Besar, default Sedang (600dp, ukuran lama).
+     */
     fun screenHeightDp(context: Context): Int = runCatching {
         val metrics = context.resources.displayMetrics
         (metrics.heightPixels / metrics.density).toInt()
     }.getOrDefault(900)
 
+    fun screenWidthDp(context: Context): Int = runCatching {
+        val metrics = context.resources.displayMetrics
+        (metrics.widthPixels / metrics.density).toInt()
+    }.getOrDefault(400)
+
     /**
-     * v0.1.71 (Bos: ukuran bubble bikin slide saja): tinggi
-     * jendela bubble dari slider persen layar (desiredHeight),
-     * menggantikan pilihan Kecil/Sedang/Besar v0.1.69.
-     * Panel mengisi jendela persis, tidak ada kosong bawah.
+     * v0.1.52 (Bos): resize panel chat balik tepi atas/bawah
+     * saja seperti v0.1.49, pojokan dihapus. BubbleMetadata
+     * cuma bisa minta tinggi jendela ke sistem (lebar jendela
+     * diatur sistem, tidak bisa di-resize user langsung), jadi
+     * cara kerjanya disalin: jendela diminta setinggi layar +
+     * transparan, panel chat di dalamnya yang ukuran dan
+     * posisinya berubah langsung saat tepi atas/bawah diseret.
      */
-    fun bubbleHeightDp(context: Context): Int =
-        (screenHeightDp(context) * bubbleSizePercent(context) / 100f).toInt()
+    fun bubbleHeightDp(context: Context): Int = screenHeightDp(context)
 
-    /** Persen tinggi layar 50–100; pilihan lama dimigrasi. */
-    fun bubbleSizePercent(context: Context): Int =
-        runCatching {
-            val prefs = context.getSharedPreferences(
-                "youai_bubble", Context.MODE_PRIVATE
-            )
-            if (prefs.contains("bubble_size_percent")) {
-                prefs.getInt("bubble_size_percent", 78)
-            } else when (prefs.getString("bubble_size", "sedang")) {
-                "kecil" -> 55
-                "besar" -> 100
-                else -> 78
-            }.coerceIn(50, 100)
-        }.getOrDefault(78)
+    /** Tinggi panel chat: hasil resize tersimpan, atau default
+     *  dari setting Kecil/Sedang/Besar. */
+    fun panelHeightDp(context: Context): Int {
+        val screenDp = screenHeightDp(context)
+        val custom = runCatching {
+            context.getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
+                .getInt("panel_height_dp_v4", 0)
+        }.getOrDefault(0)
+        if (custom > 0) return custom.coerceIn(240, maxOf(240, screenDp))
+        // v0.1.50 (Bos): setting Kecil/Sedang/Besar dihapus,
+        // default awal 78% layar, sesudah itu resize seret tepi atas/bawah.
+        return (screenDp * 0.78f).toInt()
+    }
 
-    fun setBubbleSizePercent(context: Context, percent: Int) {
+    fun panelOffsetDp(context: Context): Int = runCatching {
+        context.getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
+            .getInt("panel_offset_dp_v4", 0)
+    }.getOrDefault(0).coerceAtLeast(0)
+
+    fun savePanelSize(context: Context, heightDp: Int, offsetDp: Int) {
         runCatching {
+            val screenDp = screenHeightDp(context)
             context.getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
                 .edit()
-                .putInt("bubble_size_percent", percent.coerceIn(50, 100))
-                .remove("bubble_size")
-                // Bersihkan sisa ukuran custom resize lama.
-                .remove("bubble_height_dp_v2")
-                .remove("bubble_height_dp_v3")
-                .remove("panel_height_dp_v4")
-                .remove("panel_offset_dp_v4")
+                .putInt("panel_height_dp_v4", heightDp.coerceIn(240, maxOf(240, screenDp)))
+                .putInt("panel_offset_dp_v4", offsetDp.coerceAtLeast(0))
                 .remove("panel_width_dp_v5")
                 .remove("panel_offset_x_dp_v5")
-                .commit()
+                .apply()
         }
     }
 
@@ -171,40 +172,7 @@ object BubbleChat {
      * lingkaran, luar lingkaran transparan, tanpa kotak putih.
      * Adaptive bitmap supaya sistem tidak menaruhnya di bg putih.
      */
-    fun bubbleIcon(
-        context: Context,
-        groupId: String? = null,
-        groupName: String? = null
-    ): IconCompat {
-        // v0.1.77 (Bos): ikon bubble sistem pakai foto yang
-        // sama dengan panel/app (resolver ProfilePhotoStore),
-        // bukan robot statis terus. Gagal baca foto -> robot.
-        val photoUri = ProfilePhotoStore.resolveAvatarUri(
-            context,
-            label = groupName.orEmpty(),
-            photoKey = groupId?.let { "grup-$it" }
-        )
-        val photoBitmap = photoUri?.let { uriString ->
-            runCatching {
-                val raw = when {
-                    uriString.startsWith("content://") ||
-                        uriString.startsWith("file://") ->
-                        context.contentResolver
-                            .openInputStream(Uri.parse(uriString))
-                            ?.use { android.graphics.BitmapFactory.decodeStream(it) }
-                    uriString.startsWith("/") ->
-                        android.graphics.BitmapFactory.decodeFile(uriString)
-                    else -> null
-                } ?: return@runCatching null
-                val side = minOf(raw.width, raw.height)
-                android.graphics.Bitmap.createBitmap(
-                    raw, (raw.width - side) / 2, (raw.height - side) / 2, side, side
-                )
-            }.getOrNull()
-        }
-        if (photoBitmap != null) {
-            return IconCompat.createWithAdaptiveBitmap(photoBitmap)
-        }
+    fun bubbleIcon(context: Context): IconCompat {
         val bitmap = android.graphics.BitmapFactory.decodeResource(
             context.resources, R.drawable.ic_bubble_robot
         )
@@ -237,13 +205,13 @@ object BubbleChat {
             // v0.1.35: buang shortcut id lama (ikon kotak).
             runCatching {
                 ShortcutManagerCompat.removeDynamicShortcuts(
-                    context, listOf("youai_group_$groupId", "youai_group_v2_$groupId", "youai_group_v3_$groupId", "youai_group_v4_$groupId", "youai_group_v5_$groupId", "youai_group_v6_$groupId", "youai_group_v7_$groupId", "youai_group_v8_$groupId", "youai_group_v9_$groupId")
+                    context, listOf("youai_group_$groupId", "youai_group_v2_$groupId", "youai_group_v3_$groupId", "youai_group_v4_$groupId", "youai_group_v5_$groupId", "youai_group_v6_$groupId", "youai_group_v7_$groupId", "youai_group_v8_$groupId")
                 )
             }
             val shortcut = ShortcutInfoCompat.Builder(context, shortcutId(groupId))
                 .setShortLabel(groupName.ifBlank { "Grup" })
                 .setLongLabel(groupName.ifBlank { "Grup Youai" })
-                .setIcon(bubbleIcon(context, groupId, groupName))
+                .setIcon(bubbleIcon(context))
                 .setIntent(bubbleIntent(context, groupId, groupName))
                 .setLongLived(true)
                 // v0.1.33: shortcut percakapan wajib Person, tanpa
@@ -252,20 +220,12 @@ object BubbleChat {
                     androidx.core.app.Person.Builder()
                         .setName(groupName.ifBlank { "Grup" })
                         .setKey(shortcutId(groupId))
-                        .setIcon(bubbleIcon(context, groupId, groupName))
+                        .setIcon(bubbleIcon(context))
                         .build()
                 )
                 .setCategories(setOf("android.shortcut.conversation"))
                 .build()
             ShortcutManagerCompat.pushDynamicShortcut(context, shortcut)
-        }.onFailure { error ->
-            // v0.1.70: shortcut gagal = bubble tidak muncul,
-            // jangan senyap.
-            RelayLog.add(
-                "BUBBLE",
-                "pushShortcut $groupName gagal: " +
-                    (error.message ?: error.javaClass.simpleName)
-            )
         }
     }
 
@@ -288,7 +248,7 @@ object BubbleChat {
         )
         return NotificationCompat.BubbleMetadata.Builder(
             pending,
-            bubbleIcon(context, groupId, groupName)
+            bubbleIcon(context)
         )
             .setDesiredHeight(bubbleHeightDp(context))
             .setAutoExpandBubble(autoExpand)
@@ -321,40 +281,6 @@ object BubbleChat {
             .addRemoteInput(remoteInput)
             .setAllowGeneratedReplies(false)
             .build()
-    }
-
-    /**
-     * v0.1.73 (Bos paket Kelola): Kelola di-anchor di header
-     * dalam panel — ketuk membuka setelan bubble app ini
-     * (tujuan sama tombol Kelola sistem; bar sistem di bawah
-     * panel itu UI Android, app tidak bisa memindah/
-     * menghilangkannya).
-     */
-    fun openManageSettings(context: Context) {
-        val bubbleSettings = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_BUBBLE_SETTINGS)
-                .putExtra(
-                    android.provider.Settings.EXTRA_APP_PACKAGE,
-                    context.packageName
-                )
-        } else null
-        val opened = bubbleSettings != null && runCatching {
-            context.startActivity(
-                bubbleSettings.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-        }.isSuccess
-        if (!opened) {
-            runCatching {
-                context.startActivity(
-                    Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                        .putExtra(
-                            android.provider.Settings.EXTRA_APP_PACKAGE,
-                            context.packageName
-                        )
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
-            }
-        }
     }
 
     const val EXTRA_GROUP_NAME = "extra_group_name"
@@ -541,13 +467,11 @@ class BubbleActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         readIntent(intent)
-        // v0.1.78 (Bos: bg belakang panel ganggu): panel
-        // sekarang bisa di-resize lebih kecil dari jendela,
-        // jadi latar jendela TRANSPARAN — yang kelihatan
-        // cuma panelnya melayang, bukan kotak bg besar.
+        // v0.1.50 (Bos): satu panel bubble, jendela transparan
+        // setinggi layar, panel di-resize seret semua tepi.
         runCatching {
             window.setBackgroundDrawable(
-                android.graphics.drawable.ColorDrawable(0x00000000)
+                android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT)
             )
             window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         }
@@ -607,30 +531,16 @@ fun BubbleChatScreen(
     groupId: String?,
     groupName: String,
     onOpenApp: () -> Unit,
-    onBack: () -> Unit,
-    // v0.1.62 (Bos: ikon Orbis muncul, cuma pesan bubble-nya
-    // ilang): pesan grup masuk -> panel langsung buka chat
-    // grup itu tampilkan pesannya, bukan daftar GRUP.
-    // resetKey berubah tiap pesan masuk biar panel yang sudah
-    // kebuka ikut pindah ke chat pesan terbaru.
-    openChatDirectly: Boolean = false,
-    resetKey: Int = 0,
-    // v0.2.5 (Bos): tombol close panel, bubble ikut hilang.
-    onClose: () -> Unit = onBack,
-    onPanelSize: (Float, Float) -> Unit = { _, _ -> }
+    onBack: () -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     // v0.1.35 (Bos): back di chat bubble kembali ke daftar chat
     // di dalam bubble (seperti di app), bubble tidak hilang.
-    var currentGroupId by remember(groupId, resetKey) { mutableStateOf(groupId) }
-    var currentGroupName by remember(groupId, resetKey) { mutableStateOf(groupName) }
+    var currentGroupId by remember(groupId) { mutableStateOf(groupId) }
+    var currentGroupName by remember(groupId) { mutableStateOf(groupName) }
     // v0.1.53 (Bos screenshot daftar GRUP app: masuknya sini
     // ajh) — klik bubble langsung masuk daftar GRUP saja.
-    // v0.1.62: kecuali dibuka dari pesan grup masuk
-    // (openChatDirectly) — langsung chat grup itu.
-    var showList by remember(groupId, resetKey) {
-        mutableStateOf(!openChatDirectly || groupId == null)
-    }
+    var showList by remember(groupId) { mutableStateOf(true) }
     var messages by remember(currentGroupId) { mutableStateOf<List<LocalGroupMessage>>(emptyList()) }
     // v0.1.53 (Bos): daftar chat di panel bubble sama persis
     // daftar chat di app (kartu GroupCard yang sama: PP, nama,
@@ -642,21 +552,16 @@ fun BubbleChatScreen(
         context.getSharedPreferences("elixir_tampilan", Context.MODE_PRIVATE)
     }
     var gridCols by remember {
-        mutableStateOf(4)
+        mutableStateOf(tampilanPrefs.getInt("grup_grid_cols", 1).coerceIn(1, 3))
     }
     var currentGroup by remember(currentGroupId) { mutableStateOf<LocalGroup?>(null) }
-    // v0.1.73: akun/agen panel dimuat ulang tiap marker PP
-    // berubah (revision) — dulu remember sekali, panel
-    // memegang avatarUri basi selamanya.
-    val photoRevision = ProfilePhotoStore.revision
-    val bubbleAccounts = remember(photoRevision) {
+    val bubbleAccounts = remember {
         runCatching { AccountRepository(context).loadAccounts() }.getOrDefault(emptyList())
     }
-    val bubbleAgents = remember(photoRevision) {
+    val bubbleAgents = remember {
         runCatching { AgentStore.load(context) }.getOrDefault(emptyList())
     }
-    // v0.1.73: draft composer panel awet rotasi/minimize.
-    var draft by rememberSaveable(currentGroupId) { mutableStateOf("") }
+    var draft by remember(currentGroupId) { mutableStateOf("") }
     // v0.1.41 (Bos): fokus input Balas awet — pesan baru masuk
     // (reload 3 detik) tidak boleh bikin keyboard/fokus hilang.
     val replyFocus = remember { FocusRequester() }
@@ -664,6 +569,74 @@ fun BubbleChatScreen(
     var sending by remember(currentGroupId) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
+    // v0.1.52 (Bos): resize panel balik tepi atas/bawah saja
+    // seperti v0.1.49, geter saat mulai, ukuran tersimpan.
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val screenHeightDp = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+    var panelHeightDp by remember {
+        mutableFloatStateOf(BubbleChat.panelHeightDp(context).toFloat())
+    }
+    var panelOffsetDp by remember {
+        mutableFloatStateOf(BubbleChat.panelOffsetDp(context).toFloat())
+    }
+    var resizing by remember { mutableStateOf(false) }
+    fun vibrate() {
+        runCatching {
+            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE)
+                    as? android.os.VibratorManager)?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                context.getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vibrator?.vibrate(
+                    android.os.VibrationEffect.createOneShot(
+                        35L, android.os.VibrationEffect.DEFAULT_AMPLITUDE
+                    )
+                )
+            } else {
+                @Suppress("DEPRECATION") vibrator?.vibrate(35L)
+            }
+        }
+    }
+    fun savePanel() {
+        BubbleChat.savePanelSize(
+            context, panelHeightDp.toInt(), panelOffsetDp.toInt()
+        )
+    }
+    // Seret tepi atas/bawah: sisi seberang tetap, kayak
+    // resize jendela sistem. dy dalam dp.
+    fun applyResize(dy: Float, top: Boolean, bottom: Boolean) {
+        if (top) {
+            val maxH = maxOf(240f, panelOffsetDp + panelHeightDp)
+            val newH = (panelHeightDp - dy).coerceIn(240f, maxH)
+            panelOffsetDp += panelHeightDp - newH
+            panelHeightDp = newH
+        }
+        if (bottom) {
+            val maxH = maxOf(240f, screenHeightDp - panelOffsetDp)
+            panelHeightDp = (panelHeightDp + dy).coerceIn(240f, maxH)
+        }
+    }
+
+    fun Modifier.resizeHandle(
+        top: Boolean = false, bottom: Boolean = false
+    ): Modifier = this.pointerInput(top, bottom) {
+        detectDragGestures(
+            onDragStart = { resizing = true; vibrate() },
+            onDragEnd = { resizing = false; savePanel() },
+            onDragCancel = { resizing = false; savePanel() },
+            onDrag = { change, drag ->
+                change.consume()
+                applyResize(
+                    with(density) { drag.y.toDp().value },
+                    top, bottom
+                )
+            }
+        )
+    }
+
     fun reload() {
         val repo = GroupRepository(context)
         listGroups = repo.loadGroups()
@@ -676,12 +649,7 @@ fun BubbleChatScreen(
             .sortedBy { it.epochMs }
     }
 
-    // v0.1.66 (Bos: bubble chat gw ngga masuk): resetKey
-    // berubah tiap pesan masuk — reload langsung saat itu
-    // juga, jangan nunggu loop 3 detik / ganti grup. Panel
-    // Orbis sekarang persisten (tidak recreate window),
-    // jadi state ini yang membawa pesan baru masuk panel.
-    LaunchedEffect(currentGroupId, resetKey) {
+    LaunchedEffect(currentGroupId) {
         reload()
         // Pesan baru dari service polling tampil tanpa tutup bubble.
         while (true) {
@@ -697,85 +665,54 @@ fun BubbleChatScreen(
         if (replyFocused) runCatching { replyFocus.requestFocus() }
     }
 
-    // v0.1.76 (Bos: panel kebesaran, ngga bisa di-resize
-    // sesuka gw): panel bisa ditarik dari handle pojok
-    // kanan bawah — lebar+tinggi panel berubah, ukuran
-    // kesimpan, text+icon ikut mengecil proporsional
-    // (density scaling dari ukuran panel, bukan jendela).
-    // Jendela bubble tetap dari slider ukuran; area di
-    // luar panel opak warna dasar, tidak tembus.
-    val bubblePrefs = remember {
-        context.getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
-    }
-    var panelWFrac by remember {
-        mutableFloatStateOf(
-            bubblePrefs.getFloat("panel_w_frac_v6", 1f).coerceIn(0.22f, 1f)
-        )
-    }
-    // v0.1.84 (Bos): klik tahan panel -> getar -> border
-    // resize keluar. Di luar mode resize border samar dan
-    // handle sembunyi.
-    var resizeMode by remember { mutableStateOf(false) }
-    // v0.1.90 (Bos: ngga bisa dikunci kah?): ukuran panel bisa
-    // dikunci. Ketuk 2x bagian atas panel = kunci/buka kunci.
-    // Terkunci: klik tahan tidak membuka mode resize, ukuran
-    // panel tetap. Status kesimpan.
-    var panelLocked by remember {
-        mutableStateOf(bubblePrefs.getBoolean("panel_locked", false))
-    }
-    val haptic = LocalHapticFeedback.current
-    var panelHFrac by remember {
-        mutableFloatStateOf(
-            bubblePrefs.getFloat("panel_h_frac_v6", 1f).coerceIn(0.12f, 1f)
-        )
-    }
-    // v0.2.3 (Bos): ukuran panel kesimpan terus tiap berubah,
-    // ditutup-dibuka tidak balik semula.
-    LaunchedEffect(panelWFrac, panelHFrac) {
-        onPanelSize(panelWFrac, panelHFrac)
-        bubblePrefs.edit()
-            .putFloat("panel_w_frac_v6", panelWFrac)
-            .putFloat("panel_h_frac_v6", panelHFrac)
-            .commit()
-    }
+    // Luar panel transparan: klik area luar panel = tutup panel
+    // balik ikon bubble, seperti jendela sistem.
+    // v0.1.51 (Bos screenshot kotak merah area bawah panel: itu
+    // yang diklik, area transparan jangan memblokir layar):
+    // deteksi sentuh TURUN di luar batas panel pada pass Initial
+    // dan langsung tutup saat jari menyentuh — cara lama
+    // detectTapGestures di induk tidak pernah sampai (ketelan
+    // panel/anak), jadi area transparan memblokir layar tanpa
+    // menutup apa pun. Sentuh di dalam panel tidak diganggu.
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            // v0.1.73: composer dikunci IME insets — panel
-            // menyusut di atas keyboard (adjustResize),
-            // composer tetap dasar, tidak crop/reset.
-            .imePadding()
+            .pointerInput(panelOffsetDp, panelHeightDp) {
+                val topPx = panelOffsetDp.dp.toPx()
+                val bottomPx = topPx + panelHeightDp.dp.toPx()
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val down = event.changes.firstOrNull {
+                            it.pressed && !it.previousPressed
+                        } ?: continue
+                        val pos = down.position
+                        if (pos.y < topPx || pos.y > bottomPx) {
+                            onBack()
+                        }
+                    }
+                }
+            }
     ) {
-    val baseDensity = LocalDensity.current
-    // v0.1.80 (Bos: layout kurang stabil): skala dikuantisasi
-    // per 0,02 supaya text/icon tidak reflow tiap piksel drag.
-    val panelScale = (minOf(
-        (maxHeight.value * panelHFrac) / 640f,
-        (maxWidth.value * panelWFrac) / 400f
-    ).coerceIn(0.4f, 1f) * 50f).toInt() / 50f
-    val panelMaxW = maxWidth
-    val panelMaxH = maxHeight
-    Box(modifier = Modifier.fillMaxSize()) {
+    val availableHeight = maxHeight
     Box(
         modifier = Modifier
             .align(Alignment.TopCenter)
-            .width(panelMaxW * panelWFrac)
-            .height(panelMaxH * panelHFrac)
+            .offset(y = panelOffsetDp.dp)
+            .fillMaxWidth()
+            .height(minOf(panelHeightDp.dp, availableHeight))
             .clip(RoundedCornerShape(20.dp))
             .background(BubbleBg, RoundedCornerShape(20.dp))
             .border(
-                if (resizeMode) 2.dp else 1.dp,
-                if (resizeMode) BubbleAccent else BubblePanel,
+                if (resizing) 2.dp else 1.dp,
+                if (resizing) BubbleAccent else BubblePanel,
                 RoundedCornerShape(20.dp)
             )
     ) {
-    CompositionLocalProvider(
-        LocalDensity provides Density(
-            density = baseDensity.density * panelScale,
-            fontScale = baseDensity.fontScale
-        )
-    ) {
-    Box(modifier = Modifier.fillMaxSize()) {
+    // v0.1.52 (Bos): panel bubble = chat di app persis
+    // (NfdGroupChat yang sama: header PP/nama/sedang bekerja,
+    // chip anggota, pesan avatar, composer +/mic/kirim).
+    // Bubble tidak dihapus, resize atas/bawah saja.
     val appGroup = currentGroup
     if (!showList && appGroup != null) {
         val pendingRuns by RelayRunStore.pendingRuns.collectAsState()
@@ -887,9 +824,7 @@ fun BubbleChatScreen(
                 reload()
             },
             onOpenAccount = { onOpenApp() },
-            showMemberChips = false,
-            onManageClick = { BubbleChat.openManageSettings(context) },
-            imeTranslationEnabled = false
+            showMemberChips = false
         )
     } else {
     Column(
@@ -902,19 +837,18 @@ fun BubbleChatScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // v0.3.8 (Bos): Buka Youai ganti tombol kembali.
+            // v0.1.34 (Bos): tombol kembali bundar pojok kiri atas.
             Button(
-                onClick = onOpenApp,
+                onClick = { if (showList) onBack() else showList = true },
+                modifier = Modifier.size(28.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = BubblePanel,
                     contentColor = BubbleAccent
                 ),
-                shape = RoundedCornerShape(999.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    horizontal = 10.dp, vertical = 0.dp
-                )
+                shape = androidx.compose.foundation.shape.CircleShape
             ) {
-                Text("YouAi", fontSize = 13.sp)
+                Text("‹", fontSize = 20.sp, fontWeight = FontWeight.Bold)
             }
             // v0.1.38 (Bos): nama + rincian sumber pesan di
             // tengah header bubble.
@@ -942,7 +876,7 @@ fun BubbleChatScreen(
                     }
                 }
                 Text(
-                    if (showList) "CHAT" else currentGroupName,
+                    if (showList) "GRUP" else currentGroupName,
                     color = BubbleText,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
@@ -959,7 +893,16 @@ fun BubbleChatScreen(
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
             }
-            Spacer(modifier = Modifier.size(28.dp))
+            Button(
+                onClick = onOpenApp,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = BubblePanel,
+                    contentColor = BubbleAccent
+                ),
+                shape = RoundedCornerShape(999.dp)
+            ) {
+                Text("Buka Youai", fontSize = 13.sp)
+            }
         }
 
         if (showList) {
@@ -975,6 +918,14 @@ fun BubbleChatScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                Spacer(modifier = Modifier.weight(1f))
+                GridDock(
+                    gridCols = gridCols,
+                    onPick = {
+                        gridCols = it
+                        tampilanPrefs.edit().putInt("grup_grid_cols", it).apply()
+                    }
+                )
             }
             val lastEpoch = listMessages.groupBy { it.groupId }
                 .mapValues { (_, msgs) -> msgs.maxOf { it.epochMs } }
@@ -1027,8 +978,7 @@ fun BubbleChatScreen(
                                 },
                                 onLongPress = { onOpenApp() },
                                 onOpenMenu = { onOpenApp() },
-                                gridCols = gridCols,
-                                compact = true
+                                gridCols = gridCols
                             )
                         }
                         repeat(gridCols - rowGroups.size) {
@@ -1164,306 +1114,37 @@ fun BubbleChatScreen(
         }
     }
     }
-    }
-    // v0.3.18 (Bos): ikon minimize + close selalu muncul
-    // pojok kanan atas panel, ganti Kelola.
-    Row(
-        modifier = Modifier.align(Alignment.TopEnd)
-            .padding(end = 8.dp, top = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-                Box(
-                    modifier = Modifier.size(28.dp)
-                        .background(BubblePanel, RoundedCornerShape(999.dp))
-                        .pointerInput(Unit) {
-                            detectTapGestures(onTap = { onBack() })
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    androidx.compose.foundation.Image(
-                        painter = androidx.compose.ui.res.painterResource(R.drawable.ic_panel_minimize),
-                        contentDescription = "Minimize",
-                        modifier = Modifier.size(28.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                    )
-                }
-                Box(
-                    modifier = Modifier.size(28.dp)
-                        .background(BubblePanel, RoundedCornerShape(999.dp))
-                        .pointerInput(Unit) {
-                            detectTapGestures(onTap = { onClose() })
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    androidx.compose.foundation.Image(
-                        painter = androidx.compose.ui.res.painterResource(R.drawable.ic_panel_close),
-                        contentDescription = "Close",
-                        modifier = Modifier.size(28.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                    )
-                }
-            }
-
-    // Strip atas panel: klik tahan di sini masuk mode resize.
+    // v0.1.52 (Bos): resize tepi atas/bawah saja seperti
+    // v0.1.49, pojokan + panah pojok dihapus. Garis pegangan
+    // kecil tengah tepi, geter tetap.
     Box(
-        modifier = Modifier
-            .align(Alignment.TopCenter)
-            .width(
-                (panelMaxW * panelWFrac * 0.55f)
-                    .coerceAtLeast(72.dp)
-            )
-            .height(56.dp)
-            .pointerInput(Unit) {
-                detectTapGestures(
-                    // v0.2.0 (Bos: ngga bisa resize): ketuk strip
-                    // sekali juga masuk mode resize, ngga wajib
-                    // klik tahan.
-                    onTap = {
-                        if (!panelLocked) {
-                            haptic.performHapticFeedback(
-                                HapticFeedbackType.LongPress
-                            )
-                            resizeMode = !resizeMode
-                        }
-                    },
-                    onLongPress = {
-                        if (!panelLocked) {
-                            haptic.performHapticFeedback(
-                                HapticFeedbackType.LongPress
-                            )
-                            resizeMode = !resizeMode
-                        }
-                    },
-                    onDoubleTap = {
-                        haptic.performHapticFeedback(
-                            HapticFeedbackType.LongPress
-                        )
-                        panelLocked = !panelLocked
-                        if (panelLocked) resizeMode = false
-                        bubblePrefs.edit()
-                            .putBoolean("panel_locked", panelLocked)
-                            .commit()
-                    }
-                )
-            },
-        contentAlignment = Alignment.TopCenter
+        modifier = Modifier.align(Alignment.TopCenter)
+            .fillMaxWidth().height(26.dp)
+            .resizeHandle(top = true),
+        contentAlignment = Alignment.Center
     ) {
-        // v0.1.97 (Bos): strip atas dikasih garis kelihatan
-        // biar ketahuan area klik tahan resize / ketuk 2x kunci.
         Box(
-            modifier = Modifier
-                .padding(top = 6.dp)
-                .width(56.dp)
-                .height(5.dp)
+            modifier = Modifier.size(width = 44.dp, height = 5.dp)
                 .background(
-                    if (resizeMode) BubbleAccent
-                    else BubbleAccent.copy(alpha = 0.55f),
+                    if (resizing) BubbleAccent else BubbleMuted,
                     RoundedCornerShape(999.dp)
                 )
         )
     }
-
-    if (panelLocked) {
-        // v0.3.28 (Bos video v0.3.24: panel ngga bisa
-        // dikecilin): kalau ternyata terkunci, kasih tahu
-        // jelas + cara bukanya, bukan ikon kunci kecil saja.
-        Text(
-            "🔒 terkunci — ketuk 2x strip atas buat buka",
-            color = BubbleText,
-            fontSize = 12.sp,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 58.dp)
-                .background(BubblePanel, RoundedCornerShape(999.dp))
-                .padding(horizontal = 10.dp, vertical = 4.dp)
+    Box(
+        modifier = Modifier.align(Alignment.BottomCenter)
+            .fillMaxWidth().height(26.dp)
+            .resizeHandle(bottom = true),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier.size(width = 44.dp, height = 5.dp)
+                .background(
+                    if (resizing) BubbleAccent else BubbleMuted,
+                    RoundedCornerShape(999.dp)
+                )
         )
     }
-    } // CompositionLocalProvider (density panel)
-    } // Box panel
-
-    // v0.3.28 (Bos video v0.3.24: panel ngga bisa dikecilin):
-    // handle tepi/pojok SEKARANG di luar Box panel, sejajar
-    // tepi panel asli. Dulu handle di dalam panel tapi rumus
-    // padding-nya buat di luar panel, jadi pas panel
-    // mengecil handle lari menjauh 2x lebih cepat dari jari
-    // dan drag lepas terus — panel terasa ngga bisa dikecilin.
-    // Di sini tepi panel bergerak persis sejauh jari:
-    // panel di tengah, lebar berubah 2x geseran tepi,
-    // tinggi berubah 1x geseran tepi bawah.
-    if (!panelLocked) {
-        var edgeStartW by remember { mutableFloatStateOf(1f) }
-        var edgeStartH by remember { mutableFloatStateOf(1f) }
-        fun savePanelSize() {
-            bubblePrefs.edit()
-                .putFloat("panel_w_frac_v6", panelWFrac)
-                .putFloat("panel_h_frac_v6", panelHFrac)
-                .commit()
-        }
-        val edgeW = minOf(32.dp, panelMaxW * panelWFrac / 4f)
-        val edgeH = minOf(36.dp, panelMaxH * panelHFrac / 4f)
-        val sideH = (panelMaxH * panelHFrac - 64.dp)
-            .coerceAtLeast(0.dp)
-        // Tepi kiri: lebar (tarik kiri = membesar)
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(
-                    start = (panelMaxW * (1f - panelWFrac) / 2f)
-                        .coerceAtLeast(0.dp),
-                    top = 64.dp
-                )
-                .width(edgeW)
-                .height(sideH)
-                .pointerInput(panelMaxW) {
-                    detectDragGestures(
-                        onDragStart = { edgeStartW = panelWFrac },
-                        onDragEnd = { savePanelSize() },
-                        onDragCancel = { savePanelSize() }
-                    ) { change, dragAmount ->
-                        change.consume()
-                        panelWFrac = (edgeStartW -
-                            dragAmount.x / panelMaxW.toPx() * 2f)
-                            .coerceIn(0.22f, 1f)
-                        edgeStartW = panelWFrac
-                    }
-                },
-            contentAlignment = Alignment.CenterStart
-        ) {
-            if (resizeMode) Box(
-                modifier = Modifier
-                    .width(5.dp)
-                    .height(56.dp)
-                    .background(
-                        BubbleAccent, RoundedCornerShape(999.dp)
-                    )
-            )
-        }
-        // Tepi kanan: lebar (tarik kiri = mengecil)
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(
-                    end = (panelMaxW * (1f - panelWFrac) / 2f)
-                        .coerceAtLeast(0.dp),
-                    top = 64.dp
-                )
-                .width(edgeW)
-                .height(sideH)
-                .pointerInput(panelMaxW) {
-                    detectDragGestures(
-                        onDragStart = { edgeStartW = panelWFrac },
-                        onDragEnd = { savePanelSize() },
-                        onDragCancel = { savePanelSize() }
-                    ) { change, dragAmount ->
-                        change.consume()
-                        panelWFrac = (edgeStartW +
-                            dragAmount.x / panelMaxW.toPx() * 2f)
-                            .coerceIn(0.22f, 1f)
-                        edgeStartW = panelWFrac
-                    }
-                },
-            contentAlignment = Alignment.CenterEnd
-        ) {
-            if (resizeMode) Box(
-                modifier = Modifier
-                    .width(5.dp)
-                    .height(56.dp)
-                    .background(
-                        BubbleAccent, RoundedCornerShape(999.dp)
-                    )
-            )
-        }
-        // Tepi bawah: tinggi (tarik atas = mengecil)
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(
-                    bottom = (panelMaxH * (1f - panelHFrac))
-                        .coerceAtLeast(0.dp)
-                )
-                .width(panelMaxW * panelWFrac)
-                .height(edgeH)
-                .pointerInput(panelMaxH) {
-                    detectDragGestures(
-                        onDragStart = { edgeStartH = panelHFrac },
-                        onDragEnd = { savePanelSize() },
-                        onDragCancel = { savePanelSize() }
-                    ) { change, dragAmount ->
-                        change.consume()
-                        panelHFrac = (edgeStartH +
-                            dragAmount.y / panelMaxH.toPx())
-                            .coerceIn(0.12f, 1f)
-                        edgeStartH = panelHFrac
-                    }
-                },
-            contentAlignment = Alignment.BottomCenter
-        ) {
-            if (resizeMode) Box(
-                modifier = Modifier
-                    .width(56.dp)
-                    .height(5.dp)
-                    .background(
-                        BubbleAccent, RoundedCornerShape(999.dp)
-                    )
-            )
-        }
-        // Pojok kanan bawah: lebar + tinggi sekaligus.
-        // Ketuk dua kali pojok: panel balik penuh.
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(
-                    end = (panelMaxW * (1f - panelWFrac) / 2f)
-                        .coerceAtLeast(0.dp),
-                    bottom = (panelMaxH * (1f - panelHFrac))
-                        .coerceAtLeast(0.dp)
-                )
-                .size(
-                    minOf(
-                        56.dp,
-                        panelMaxW * panelWFrac / 2f,
-                        panelMaxH * panelHFrac / 2f
-                    )
-                )
-                .pointerInput(Unit) {
-                    detectTapGestures(onDoubleTap = {
-                        panelWFrac = 1f
-                        panelHFrac = 1f
-                        savePanelSize()
-                    })
-                }
-                .pointerInput(panelMaxW, panelMaxH) {
-                    val winW = with(baseDensity) {
-                        panelMaxW.toPx()
-                    }
-                    val winH = with(baseDensity) {
-                        panelMaxH.toPx()
-                    }
-                    var startW = panelWFrac
-                    var startH = panelHFrac
-                    var totalX = 0f
-                    var totalY = 0f
-                    detectDragGestures(
-                        onDragStart = {
-                            startW = panelWFrac
-                            startH = panelHFrac
-                            totalX = 0f
-                            totalY = 0f
-                        },
-                        onDragEnd = { savePanelSize() },
-                        onDragCancel = { savePanelSize() }
-                    ) { change, dragAmount ->
-                        change.consume()
-                        totalX += dragAmount.x
-                        totalY += dragAmount.y
-                        panelWFrac = (startW + 2f * totalX / winW)
-                            .coerceIn(0.22f, 1f)
-                        panelHFrac = (startH + totalY / winH)
-                            .coerceIn(0.12f, 1f)
-                    }
-                },
-            contentAlignment = Alignment.BottomEnd
-        ) {
-        }
     }
-    } // Box luar
-    } // BoxWithConstraints
+}
 }

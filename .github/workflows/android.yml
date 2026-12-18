@@ -4,9 +4,6 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
-concurrency:
-  group: android-ci-${{ github.ref }}
-  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -19,21 +16,6 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
-          cache-read-only: false
-      - name: Siapkan signing dari secret (jika ada)
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > youai.keystore
-            printf 'storeFile=youai.keystore\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > keystore.properties
-            echo "signing=aktif" >> "$GITHUB_ENV"
-          else
-            echo "signing=unsigned" >> "$GITHUB_ENV"
-          fi
       - run: gradle assembleRelease --no-daemon 2>&1 | tee /tmp/build.log; test ${PIPESTATUS[0]} -eq 0
       - uses: actions/upload-artifact@v4
         with:
@@ -46,21 +28,15 @@ jobs:
       - name: Push APK ke branch apk-dist
         if: github.ref == 'refs/heads/main'
         run: |
-          if [ -f app/build/outputs/apk/release/app-release.apk ]; then
-            APK_NAME=app-release.apk
-          else
-            APK_NAME=app-release-unsigned.apk
-          fi
-          cp "app/build/outputs/apk/release/$APK_NAME" "/tmp/$APK_NAME"
+          cp app/build/outputs/apk/release/app-release-unsigned.apk /tmp/app-release-unsigned.apk
           git config user.name "youai-ci"
           git config user.email "ci@youai.local"
           git checkout --orphan apk-dist-tmp
           git rm -rf . >/dev/null 2>&1 || true
-          cp "/tmp/$APK_NAME" .
+          cp /tmp/app-release-unsigned.apk .
           echo "$GITHUB_SHA" > sha.txt
-          echo "$signing" > signed.txt
-          git add "$APK_NAME" sha.txt signed.txt
-          git commit -m "APK $signing $GITHUB_SHA"
+          git add app-release-unsigned.apk sha.txt
+          git commit -m "APK unsigned $GITHUB_SHA"
           git push -f origin HEAD:apk-dist
 
       - name: Push log gagal ke apk-dist

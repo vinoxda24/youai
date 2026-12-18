@@ -38,14 +38,14 @@ jobs:
           emulator-boot-timeout: 1200
           script: |
             adb install app/build/outputs/apk/debug/app-debug.apk
-            adb shell am start -n com.you.ai/.MainActivity
+            adb shell am start -n com.elixir.ai/.MainActivity
             sleep 12
             adb shell screencap -p /sdcard/home.png
             adb pull /sdcard/home.png home.png
             adb shell dumpsys window windows | grep -i -m 5 -E "mCurrentFocus|mFocusedApp" > focused.txt || true
             adb logcat -d > logcat.txt
             echo "--- app hidup? ---"
-            adb shell pidof com.you.ai || echo "APP TIDAK JALAN"
+            adb shell pidof com.elixir.ai || echo "APP TIDAK JALAN"
       - name: Upload hasil (screenshot + logcat + APK)
         if: always()
         uses: actions/upload-artifact@v4

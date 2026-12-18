@@ -6,8 +6,6 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <!-- v0.1.79 (Bos+NFD overlay): bubble chat floating sendiri. -->
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
@@ -66,7 +64,6 @@
              (Bubble API resmi Android 11+, pola Messenger). -->
         <activity
             android:name=".BubbleActivity"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|uiMode|fontScale|density|locale|layoutDirection|navigation|touchscreen|mcc|mnc|colorMode"
             android:theme="@style/Theme.Bubble"
             android:allowEmbedded="true"
             android:documentLaunchMode="always"
@@ -123,9 +120,6 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Menjaga koneksi chat grup realtime supaya bubble chat muncul tanpa membuka app (pilihan pengguna)" />
         </service>
-        <service
-            android:name=".FloatingBubbleService" android:enabled="false"
-            android:exported="false" />
         <!-- v0.1.99 (Bos Gas FCM): data-only wake -> bangunkan
              BridgePollingService, bubble tanpa buka app. -->
         <service

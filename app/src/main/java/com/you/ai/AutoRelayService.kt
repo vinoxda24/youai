@@ -239,11 +239,11 @@ class AutoRelayService : Service() {
                 },
                 isStopRequested = { stopRequested },
                 onTurnNotification = { group, senderLabel, reply ->
-                    // v0.1.70 (Bos): bubble selalu muncul pesan
-                    // masuk, walau grup lagi kebuka.
-                    MuseNotificationHelper.showRelayTurn(
-                        applicationContext, group.id, group.name, senderLabel, reply
-                    )
+                    if (!(GroupChatNavigation.appInForeground && GroupChatNavigation.openGroupId == group.id)) {
+                        MuseNotificationHelper.showRelayTurn(
+                            applicationContext, group.id, group.name, senderLabel, reply
+                        )
+                    }
                 }
             )
         )

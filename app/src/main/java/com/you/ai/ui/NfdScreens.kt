@@ -36,7 +36,6 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -1076,9 +1075,6 @@ private fun PengaturanPage(
     var autoApproveLevel by remember {
         mutableStateOf(com.you.ai.AutoApproveStore.level(context))
     }
-    var bubbleSizePercent by remember {
-        mutableStateOf(com.you.ai.BubbleChat.bubbleSizePercent(context))
-    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1220,6 +1216,33 @@ private fun PengaturanPage(
                 WideButton(text = "Buka Proxy per Akun", primary = false, withBg = true, onClick = { showProxyPanel = true })
             }
         }
+        // --- Bubble Chat (Bos v0.1.33) ---
+        GlassCard(shape = RoundedCornerShape(ElixirSpec.CardRadius)) {
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp)) {
+                Text(
+                    text = "Bubble Chat",
+                    fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.2.sp, color = p.ink,
+                )
+                Text(
+                    text = com.you.ai.MuseNotificationHelper.bubbleStatus(context),
+                    fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft,
+                )
+                // v0.1.52 (Bos): tombol izin di Pengaturan dihapus —
+                // izin bubble/baterai/autostart keluar pas pertama
+                // kali instal/buka saja. Tes Bubble tetap.
+                Text(
+                    text = "Ukuran panel: seret tepi atas/bawah panel chat",
+                    fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                WideButton(text = "Tes Bubble", primary = false, withBg = true, onClick = {
+                    com.you.ai.MuseNotificationHelper.showTestBubble(context)
+                })
+            }
+        }
+        Spacer(modifier = Modifier.height(28.dp))
     }
     if (showProxyPanel) {
         ProxyPerAccountDialog(accounts = accounts, onDismiss = { showProxyPanel = false })
@@ -2904,8 +2927,6 @@ fun GroupCard(
     onLongPress: () -> Unit = {},
     onOpenMenu: () -> Unit = {},
     gridCols: Int = 1,
-    // v0.3.5 (Bos): kartu panel cuma PP + nama.
-    compact: Boolean = false,
 ) {
     val buzzCtx = androidx.compose.ui.platform.LocalContext.current
     // v0.1.6: KARTU GRUP DIRAPIHKAN ala Muse Multi (screenshot
@@ -2941,20 +2962,11 @@ fun GroupCard(
                 com.you.ai.MemberIdentity.samePerson(it.label, group.name)
             }
     }
-    // v0.1.73: resolver sama dengan avatar panel/app
-    // (termasuk detectedName + avatarUri segar akun).
-    val dmPhotoUri = remember(
-        groupPhotoRevision, group.name, dmAccount?.label,
-        dmAccount?.detectedName, dmAccount?.avatarUri
-    ) {
+    val dmPhotoUri = remember(groupPhotoRevision, group.name, dmAccount?.label) {
         if (dmAccount == null) null
-        else ProfilePhotoStore.resolveAvatarUri(
-            context = context,
-            label = group.name,
-            accountLabel = dmAccount.label,
-            detectedName = dmAccount.detectedName,
-            fallback = dmAccount.avatarUri
-        )
+        else ProfilePhotoStore.get(context, group.name)
+            ?: ProfilePhotoStore.get(context, dmAccount.label)
+            ?: dmAccount.avatarUri
     }
     // v0.1.1: pesan terakhir + jamnya (pratinjau ala daftar grup
     // Muse Multi: "N anggota • HH:mm" + "Nama: isi").
@@ -3019,7 +3031,7 @@ fun GroupCard(
             Text(text = "$memberCount anggota", fontFamily = NeueEinstellung,
                 fontSize = 11.sp, color = p.inkSoft, maxLines = 1, softWrap = false,
                 overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-            if (!compact) Text(text = lastMessage?.let { "$antrePrefix${it.senderLabel}: ${BridgeQuote.displayText(it.text)}" } ?: "Belum ada pesan",
+            Text(text = lastMessage?.let { "$antrePrefix${it.senderLabel}: ${BridgeQuote.displayText(it.text)}" } ?: "Belum ada pesan",
                 fontFamily = NeueEinstellung, fontSize = 11.5.sp, color = p.ink,
                 maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             if (gridCols < 3) {
@@ -3038,7 +3050,7 @@ fun GroupCard(
                         fontSize = 10.5.sp, color = p.ok, maxLines = 1, softWrap = false)
                 }
             }
-            if (!compact) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (lastTime.isNotEmpty()) Text(text = lastTime, fontFamily = NeueEinstellung,
                     fontWeight = FontWeight.SemiBold, fontSize = 11.sp,
                     color = p.inkSoft.copy(alpha = 0.75f), maxLines = 1, softWrap = false)

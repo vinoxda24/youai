@@ -18,6 +18,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.IconCompat
 
@@ -29,13 +30,7 @@ object MuseNotificationHelper {
     // v0.1.33: channel grup BARU — channel lama dibuat tanpa
     // setAllowBubbles(true) dan sesudah terbuat app tidak bisa
     // mengubahnya (hanya user), jadi bubble tidak pernah muncul.
-    // v0.1.68 (Bos terapin bubble sistem v0.1.58): channel
-    // BARU lagi — channel v4 dibuat setAllowBubbles(false)
-    // (Orbis) dan app tidak bisa mengubahnya sesudah terbuat.
-    // v0.1.70 (Bos: v0.1.69 bubble ngga jalan): channel segar
-    // v6 — channel v5 di HP Bos bisa saja bubble-nya mati/
-    // nyangkut dan app tidak bisa mengubahnya sesudah terbuat.
-    private const val CHANNEL_GROUP_BUBBLE = "muse_group_bubble_v6"
+    private const val CHANNEL_GROUP_BUBBLE = "muse_group_bubble_v3"
     private const val CHANNEL_APPROVALS = "muse_approvals"
     private const val CHANNEL_MENTIONS = "muse_mentions"
     private const val MAX_RELAY_HISTORY = 7
@@ -45,9 +40,8 @@ object MuseNotificationHelper {
     /** Riwayat giliran per grup (di memori) untuk gaya percakapan notifikasi. */
     private val relayHistories = mutableMapOf<String, MutableList<RelayTurn>>()
 
-    /** Cache avatar notifikasi (satu bitmap, tanpa ring). */
-    @Volatile
-    private var avatarCache: Bitmap? = null
+    /** Cache avatar notifikasi per warna ring (maks. preset aksen + default). */
+    private val avatarCache = mutableMapOf<Int, Bitmap>()
 
     // v1.9.206 (P10): regex mention di-hoist — sebelumnya di-compile
     // ulang tiap pesan yang dicek mentionsBos.
@@ -60,30 +54,46 @@ object MuseNotificationHelper {
     private var channelsEnsured = false
 
     /**
-     * Avatar pengirim notifikasi: logo Muse saja.
-     * v0.1.72 (Bos: lingkaran navy PP notifikasi masih ada,
-     * hapus): ring/lingkaran border di sekeliling PP dibuang
-     * total — dulu ring aksen/default #2DD4BF digambar stroke
-     * di avatarBitmap, itu lingkaran yang Bos lihat.
+     * Avatar pengirim seperti di chat (v1.9.161): logo M Muse dengan ring
+     * warna aksen/border akun, bukan lingkaran putih inisial bawaan sistem.
+     * Pengirim tak dikenal memakai ring warna default tema.
+     * v1.9.206 (P10): warna ring diambil dari peta yang dimuat SEKALI per
+     * notifikasi (dulu loadAccounts() per pengirim, sampai 7× per notif).
      */
     private fun senderPerson(
         context: Context,
-        sender: String
+        sender: String,
+        ringByLabel: Map<String, Int> = emptyMap()
     ): Person {
+        val ringArgb = ringByLabel[sender.lowercase()] ?: android.graphics.Color.parseColor("#2DD4BF")
         return Person.Builder()
             .setName(sender)
             .setImportant(true)
-            .setIcon(IconCompat.createWithBitmap(avatarBitmap(context)))
+            .setIcon(IconCompat.createWithBitmap(avatarBitmap(context, ringArgb)))
             .build()
     }
 
-    private fun avatarBitmap(context: Context): Bitmap =
-        avatarCache ?: run {
+    /** Peta label/detectedName (lowercase) -> warna ring ARGB, sekali muat. */
+    private fun loadRingColors(context: Context): Map<String, Int> {
+        val accounts = runCatching { AccountRepository(context).loadAccounts() }
+            .getOrNull() ?: return emptyMap()
+        return buildMap {
+            accounts.forEach { account ->
+                val argb = account.accentColor?.toArgb() ?: android.graphics.Color.parseColor("#2DD4BF")
+                put(account.label.lowercase(), argb)
+                account.detectedName?.takeIf { it.isNotBlank() }?.let { name ->
+                    put(name.lowercase(), argb)
+                }
+            }
+        }
+    }
+
+    private fun avatarBitmap(context: Context, ringArgb: Int): Bitmap =
+        avatarCache.getOrPut(ringArgb) {
             val size = 192
             val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bitmap)
-            // Logo memenuhi lingkaran (padding 2dp dari 30dp seperti chat),
-            // tanpa ring border (v0.1.72, Bos).
+            // Logo M memenuhi lingkaran (padding 2dp dari 30dp seperti chat).
             val inset = size * 2f / 30f
             val clip = Path().apply {
                 addCircle(size / 2f, size / 2f, size / 2f - inset, Path.Direction.CW)
@@ -98,7 +108,17 @@ object MuseNotificationHelper {
                 )
             }
             canvas.restore()
-            bitmap.also { avatarCache = it }
+            // Ring border 2dp dari 30dp seperti avatar chat.
+            val stroke = size * 2f / 30f
+            canvas.drawCircle(
+                size / 2f, size / 2f, size / 2f - stroke / 2f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = stroke
+                    color = ringArgb
+                }
+            )
+            bitmap
         }
 
     fun ensureChannels(context: Context) {
@@ -134,8 +154,6 @@ object MuseNotificationHelper {
             "Chat Grup YouAi",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            // v0.1.68 (Bos): bubble sistem balik seperti
-            // v0.1.58, Orbis overlay dimatikan.
             description = "Pesan grup dengan bubble chat melayang"
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 setAllowBubbles(true)
@@ -288,19 +306,12 @@ object MuseNotificationHelper {
         appendHistory: Boolean = true,
         silentRestore: Boolean = false
     ) {
-        if (messages.isEmpty()) return
-        // v0.1.70 (Bos: bubble ngga jalan): supresi pas grup
-        // kebuka di foreground DICABUT — itu tambahan v0.1.68,
-        // bukan v0.1.48/v0.1.58. Pesan grup masuk selalu
-        // notifikasi + bubble sistem, kayak Messenger.
-        // v0.1.88 (Bos: bubble ngga muncul): floating
-        // ditampilkan DULU, jangan ikut mati kalau izin
-        // notifikasi mati.
-        if (!canPostNotifications(context)) {
-            RelayLog.add("BUBBLE", "izin notifikasi mati, floating tetap tampil $groupName")
-            return
-        }
+        if (messages.isEmpty() || !canPostNotifications(context)) return
         ensureChannels(context)
+
+        // v1.9.206 (P10): akun dimuat sekali per notifikasi, bukan per
+        // pengirim + sekali lagi untuk large icon.
+        val ringByLabel = loadRingColors(context)
 
         val history = relayHistories.getOrPut(groupId) { mutableListOf() }
         if (appendHistory) messages.forEach { (senderLabel, replyText) ->
@@ -323,7 +334,7 @@ object MuseNotificationHelper {
                 NotificationCompat.MessagingStyle.Message(
                     turn.text,
                     turn.timeMs,
-                    senderPerson(context, turn.sender)
+                    senderPerson(context, turn.sender, ringByLabel)
                 )
             )
         }
@@ -352,15 +363,17 @@ object MuseNotificationHelper {
         // di bawah Android 11 / bubble dimatikan user, notifikasi
         // ini tetap tampil biasa.
         BubbleChat.pushShortcut(context, groupId, groupName)
-        // v0.1.79 (Bos+NFD overlay): chat masuk -> lingkaran
-        // floating + badge bila izin overlay ada; bubble
-        // sistem tetap jalan sebagai jalur lama.
         val quiet = silentRestore
         val notification = NotificationCompat.Builder(context, CHANNEL_GROUP_BUBBLE)
             .setSmallIcon(R.drawable.ic_stat_elixir)
             .apply {
                 if (lastSender != null) {
-                    setLargeIcon(avatarBitmap(context))
+                    setLargeIcon(
+                        avatarBitmap(
+                            context,
+                            ringByLabel[lastSender.lowercase()] ?: android.graphics.Color.parseColor("#2DD4BF")
+                        )
+                    )
                 }
             }
             .setStyle(style)
@@ -395,12 +408,9 @@ object MuseNotificationHelper {
             .setShortcutId(BubbleChat.shortcutId(groupId))
             .apply {
                 if (lastSender != null) {
-                    addPerson(senderPerson(context, lastSender))
+                    addPerson(senderPerson(context, lastSender, ringByLabel))
                 }
-                // v0.3.53 (Bos): bubble sistem v0.1.58 dipasang
-                // ulang ke versi sekarang; perubahan sesudahnya
-                // (backup Drive dll) tetap, floating bikinan
-                // tetap mati biar tidak dobel.
+                // v0.1.48 (Bos): satu panel bubble saja.
                 BubbleChat.bubbleMetadata(
                     context, groupId, groupName, autoExpandBubble
                 )?.let { bubble ->
@@ -411,27 +421,9 @@ object MuseNotificationHelper {
             }
             .build()
 
-        // v0.1.70: kegagalan bubble jangan senyap — catat
-        // status izin bubble sistem + channel ke RelayLog.
         runCatching {
             NotificationManagerCompat.from(context)
                 .notify(("relay_$groupId").hashCode(), notification)
-            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE)
-                as? NotificationManager
-            val channel = manager?.getNotificationChannel(CHANNEL_GROUP_BUBBLE)
-            RelayLog.add(
-                "BUBBLE",
-                "notif+bubble $groupName terkirim, " +
-                    "areBubblesAllowed=${manager?.areBubblesAllowed()}, " +
-                    "channelCanBubble=${channel?.canBubble()}, " +
-                    "importance=${channel?.importance}"
-            )
-        }.onFailure { error ->
-            RelayLog.add(
-                "BUBBLE",
-                "notify bubble $groupName gagal: " +
-                    (error.message ?: error.javaClass.simpleName)
-            )
         }
     }
 
@@ -469,8 +461,6 @@ object MuseNotificationHelper {
                 groups.firstOrNull { it.id == latest?.groupId }
             }.getOrNull()
             ?: groups.firstOrNull()
-        // v0.1.68 (Bos): Tes Bubble balik bubble sistem
-        // seperti v0.1.58, auto-expand.
         showGroupMessages(
             context = context,
             groupId = group?.id ?: "tes-bubble",

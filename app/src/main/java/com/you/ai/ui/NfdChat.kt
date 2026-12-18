@@ -58,7 +58,6 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -690,15 +689,6 @@ fun NfdGroupChat(
     onSetMemberTitle: (MuseAccount, String) -> Unit = { _, _ -> },
     // v0.1.58 (Bos): baris chip anggota dibuang di UI bubble saja.
     showMemberChips: Boolean = true,
-    // v0.1.73 (Bos paket Kelola): tombol Kelola di-anchor di
-    // header DALAM panel bubble (null di app = tidak tampil,
-    // UI app tidak berubah).
-    onManageClick: (() -> Unit)? = null,
-    // v0.1.73 (Bos paket composer IME): panel bubble memakai
-    // imePadding + adjustResize (layout menyusut, composer
-    // tetap di dasar di atas keyboard), bukan translationY
-    // yang memotong isi panel kecil. App tetap cara lama.
-    imeTranslationEnabled: Boolean = true,
 ) {
     val p = NfdColors
     val buzzCtx = androidx.compose.ui.platform.LocalContext.current
@@ -713,15 +703,6 @@ fun NfdGroupChat(
     val lastReadAtOpen = remember(group.id) { context.getSharedPreferences("elixir_group_read", android.content.Context.MODE_PRIVATE).getLong("last_read_" + group.id, 0L) }
     LaunchedEffect(listState.firstVisibleItemIndex, group.id) { context.getSharedPreferences("elixir_scroll", android.content.Context.MODE_PRIVATE).edit().putInt(group.id, listState.firstVisibleItemIndex).apply() }
     var input by remember(group.id) { mutableStateOf(context.getSharedPreferences("elixir_drafts", android.content.Context.MODE_PRIVATE).getString(group.id, "") ?: "") }
-    // v0.1.73: tinggi composer tersimpan per grup — rotasi/
-    // minimize-reopen tidak mereset tinggi kolom yang lagi
-    // berisi teks multi-baris.
-    var savedComposerHeightDp by remember(group.id) {
-        mutableStateOf(
-            context.getSharedPreferences("elixir_composer", android.content.Context.MODE_PRIVATE)
-                .getFloat(group.id, 48f).coerceIn(48f, 120f)
-        )
-    }
     LaunchedEffect(input, group.id) { context.getSharedPreferences("elixir_drafts", android.content.Context.MODE_PRIVATE).edit().putString(group.id, input).apply() }
     // v0.1.6: topik Tanya Jawab (dulu di kartu daftar grup).
     var qaTopic by remember { mutableStateOf("") }
@@ -771,8 +752,7 @@ fun NfdGroupChat(
                     (message.text.contains("progres:", ignoreCase = true) ||
                         message.text.contains("jadi:", ignoreCase = true) ||
                         message.text.contains("stuck:", ignoreCase = true) ||
-                        message.text.contains("gagal:", ignoreCase = true) ||
-                        message.text.contains("[kerja]", ignoreCase = true))
+                        message.text.contains("gagal:", ignoreCase = true))
             }
             .groupBy { it.senderLabel }
             .values.map { it.last() }
@@ -1100,8 +1080,7 @@ fun NfdGroupChat(
                     (message.text.contains("progres:", ignoreCase = true) ||
                         message.text.contains("jadi:", ignoreCase = true) ||
                         message.text.contains("stuck:", ignoreCase = true) ||
-                        message.text.contains("gagal:", ignoreCase = true) ||
-                        message.text.contains("[kerja]", ignoreCase = true))
+                        message.text.contains("gagal:", ignoreCase = true))
             }
             val dotColor = when {
                 relayRunning -> Color(0xFFA78BFA)
@@ -1143,12 +1122,47 @@ fun NfdGroupChat(
             } else {
                 null
             }
+            // v0.1.8: ikon PENCARIAN di header chat grup (ala video
+            // M-muse Velix) — ketuk untuk membuka kolom pencarian
+            // di bawah header; ketuk lagi untuk menutup.
+            Box(
+                modifier = Modifier
+                    .size(ElixirSpec.GlassCircle)
+                    // v0.1.12: lingkaran ikon cari ikut Glass Lab.
+                    .clickable {
+                        if (chatSearchOpen) chatQuery = ""
+                        chatSearchOpen = !chatSearchOpen
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_dz_search),
+                    contentDescription = if (chatSearchOpen) "Tutup pencarian" else "Cari di grup ini",
+                    tint = if (chatSearchOpen) p.gold else iconTintIdle,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(6.dp))
             // v0.1.8: ikon seting (gerigi) SEJAJAR dengan ikon grup
             // (avatar) di header — ketuk untuk buka/tutup kontrol
             // grup. Panel kontrol disembunyikan dari layar chat.
             // v0.3.22 (Bos): titik indikator tugas pindah ke
             // bawah ikon seting; ketuk tetap membuka panel tugas.
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    modifier = Modifier
+                        .size(ElixirSpec.GlassCircle)
+                        // v0.1.12: lingkaran gerigi ikut Glass Lab.
+                        .clickable { controlsOpen = !controlsOpen },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_dz_gear),
+                        contentDescription = if (controlsOpen) "Tutup kontrol grup" else "Buka kontrol grup",
+                        tint = if (controlsOpen) p.gold else iconTintIdle,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
                 Spacer(modifier = Modifier.height(2.dp))
                 Box(
                     modifier = Modifier
@@ -1252,14 +1266,13 @@ fun NfdGroupChat(
         }
         // v0.1.8: BARIS CHIP ANGGOTA di bawah header (ala screenshot
         // M-muse Velix) — scroll horizontal, satu chip per anggota:
-        // PP + waktu aktif terakhir. Ketuk chip = kartu profil.
-        // v0.1.71 (Bos: hapus hijau chip anggota): gelar hijau
-        // di chip dibuang.
+        // nama + waktu aktif terakhir (+ peran emas bila ada, misal
+        // "senior"). Ketuk chip = sisipkan @nama ke composer.
         // v0.4.20: chip urut paling baru aktif di depan; refreshTick
         // (5 detik) ikut kunci remember supaya label waktu aktif
         // menua sendiri tanpa reopen, dan pesan baru langsung
         // menggeser chip pengirimnya ke depan.
-        val chipMembers = remember(memberLabels, lastActiveByLabel, bosLabel, memberAliases, refreshTick) {
+        val chipMembers = remember(memberLabels, lastActiveByLabel, roleByLabel, bosLabel, memberAliases, refreshTick) {
             memberLabels
                 .map { raw ->
                     val label = displayMemberLabel(raw)
@@ -1272,14 +1285,14 @@ fun NfdGroupChat(
                     ) + lastActiveByLabel.entries
                         .filter { displayMemberLabel(it.key) == label }
                         .map { it.value }).maxOrNull()
-                    label to epoch
+                    Triple(label, epoch, roleByLabel[canonicalMemberKey(label)] ?: "")
                 }
                 .distinctBy { canonicalMemberKey(it.first) }
                 .sortedWith(
-                    compareByDescending<Pair<String, Long?>> { it.second ?: -1L }
+                    compareByDescending<Triple<String, Long?, String>> { it.second ?: -1L }
                         .thenBy { it.first.lowercase() }
                 )
-                .map { (label, epoch) -> label to lastActiveText(epoch) }
+                .map { (label, epoch, role) -> Triple(label, lastActiveText(epoch), role) }
         }
         if (showMemberChips && chipMembers.isNotEmpty()) {
             Row(
@@ -1289,7 +1302,7 @@ fun NfdGroupChat(
                     .padding(horizontal = 12.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                chipMembers.forEach { (label, activeText) ->
+                chipMembers.forEach { (label, activeText, role) ->
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
@@ -1313,8 +1326,8 @@ fun NfdGroupChat(
                         // di situ nama di ganti PP mreka"): chip
                         // tampil PP anggota menggantikan teks
                         // nama, dari sumber PP yang sama jadi
-                        // otomatis ikut berubah; waktu tetap,
-                        // ketuk chip tetap kartu profil.
+                        // otomatis ikut berubah; waktu + gelar
+                        // tetap, ketuk chip tetap kartu profil.
                         AccountAvatar(
                             account = accountForMemberLabel(accounts, label, agents, memberAliases),
                             label = label,
@@ -1327,6 +1340,13 @@ fun NfdGroupChat(
                                 text = activeText,
                                 fontFamily = NeueEinstellung, fontSize = 12.sp,
                                 color = Color(0xFFFF2D2D), maxLines = 1,
+                            )
+                        }
+                        if (role.isNotBlank()) {
+                            Text(
+                                text = role,
+                                fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.sp, color = Color(0xFF39FF14), maxLines = 1,
                             )
                         }
                     }
@@ -1739,7 +1759,6 @@ fun NfdGroupChat(
                         MessageBubble(
                             from = if (sys) null else displayMemberLabel(msg.senderLabel),
                             displayName = { displayMemberLabel(it) },
-                            fillWidth = true,
                             text = msg.text,
                             me = me,
                             sys = sys,
@@ -1789,7 +1808,7 @@ fun NfdGroupChat(
                             showRing = false,
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Box(modifier = Modifier.weight(1f)) {
+                        Box(modifier = Modifier.weight(1f, fill = false)) {
                         if (swipeX != 0f) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_dz_reply),
@@ -1808,7 +1827,6 @@ fun NfdGroupChat(
                         MessageBubble(
                             from = displayMemberLabel(msg.senderLabel),
                             displayName = { displayMemberLabel(it) },
-                            fillWidth = true,
                             text = msg.text,
                             me = false,
                             sys = false,
@@ -2102,24 +2120,7 @@ fun NfdGroupChat(
                 onValueChange = { input = it },
                 placeholder = "Tulis pesan ke ${group.name}…",
                 singleLine = false,
-                modifier = Modifier.weight(1f)
-                    .heightIn(
-                        min = (if (input.isBlank()) 48f
-                            else savedComposerHeightDp).dp,
-                        max = 120.dp
-                    )
-                    .onSizeChanged { size ->
-                        val heightDp = size.height / density.density
-                        if (heightDp in 48f..120f &&
-                            kotlin.math.abs(heightDp - savedComposerHeightDp) > 1f
-                        ) {
-                            savedComposerHeightDp = heightDp
-                            context.getSharedPreferences(
-                                "elixir_composer",
-                                android.content.Context.MODE_PRIVATE
-                            ).edit().putFloat(group.id, heightDp).apply()
-                        }
-                    },
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp, max = 120.dp),
             )
             Box(
                 modifier = Modifier
@@ -2153,10 +2154,7 @@ fun NfdGroupChat(
             modifier = Modifier
                 .weight(1f)
                 .clipToBounds()
-                .graphicsLayer {
-                    translationY = if (imeTranslationEnabled)
-                        -imeBottomPx.toFloat() else 0f
-                },
+                .graphicsLayer { translationY = -imeBottomPx.toFloat() },
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 GroupMessagesListSection()
@@ -2168,7 +2166,7 @@ fun NfdGroupChat(
     // (method raksasa lewat batas JIT 16952 instruksi).
     @Composable
     fun GroupTaskProfileSection() {
-        // v0.3.6 (Bos): panel "Checklist tugas anggota" sama
+        // v0.3.6 (Bos): panel "Tugas lagi dikerjakan" sama
         // Muse Multi — daftar tugas terakhir per anggota,
         // legenda berjalan/stuk/selesai/gagal, tekan lama
         // tugas = opsi Ingatkan / Selesai / Hapus.
@@ -2178,8 +2176,7 @@ fun NfdGroupChat(
                     (message.text.contains("progres:", ignoreCase = true) ||
                         message.text.contains("jadi:", ignoreCase = true) ||
                         message.text.contains("stuck:", ignoreCase = true) ||
-                        message.text.contains("gagal:", ignoreCase = true) ||
-                        message.text.contains("[kerja]", ignoreCase = true))
+                        message.text.contains("gagal:", ignoreCase = true))
             }
             val latestPerMember = taskMessages
                 .filter { it.id !in hiddenTaskIds }
@@ -2209,7 +2206,7 @@ fun NfdGroupChat(
                 ) {
                     Column(modifier = Modifier.padding(22.dp)) {
                         Text(
-                            "Checklist tugas anggota",
+                            "Tugas lagi dikerjakan",
                             fontFamily = NeueEinstellung,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 22.sp,
@@ -2230,7 +2227,7 @@ fun NfdGroupChat(
                             val taskColor = when {
                                 lower.contains("gagal:") -> Color.Black
                                 lower.contains("stuck:") -> Color(0xFFEF4444)
-                                lower.contains("jadi:") || lower.contains("[kerja]") -> Color(0xFF22C55E)
+                                lower.contains("jadi:") -> Color(0xFF22C55E)
                                 // v0.3.26: progres lama = selesai.
                                 taskStale(message.epochMs) -> Color(0xFF22C55E)
                                 else -> Color(0xFFA78BFA)

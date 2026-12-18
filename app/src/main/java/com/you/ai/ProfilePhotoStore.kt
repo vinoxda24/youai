@@ -76,30 +76,6 @@ object ProfilePhotoStore {
         if (name.startsWith("grup-")) listOf(PrivateBridge.normalize(name))
         else MemberIdentity.variantKeys(name)
 
-    /**
-     * v0.1.73 (Bos paket avatar): SATU resolver avatar untuk
-     * panel bubble + app — urutan sama di semua permukaan:
-     * photoKey grup, label tampil, label akun, detectedName,
-     * terakhir fallback (uriOverride/avatarUri akun). Dulu
-     * tiap permukaan menyusun urutan sendiri (kartu DM panel
-     * melewatkan detectedName, akun panel basi), jadi PP
-     * tampil foto di satu tempat, inisial di tempat lain.
-     */
-    fun resolveAvatarUri(
-        context: Context,
-        label: String,
-        accountLabel: String? = null,
-        detectedName: String? = null,
-        photoKey: String? = null,
-        fallback: String? = null
-    ): String? =
-        photoKey?.let { get(context, it) }
-            ?: get(context, label)
-            ?: accountLabel?.let { get(context, it) }
-            ?: detectedName?.takeIf { it.isNotBlank() }
-                ?.let { get(context, it) }
-            ?: fallback?.takeIf { it.isNotBlank() }
-
     fun get(context: Context, name: String): String? {
         val raw = context.applicationContext
             .getSharedPreferences(PREFS, Context.MODE_PRIVATE)

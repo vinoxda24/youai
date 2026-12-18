@@ -1808,7 +1808,10 @@ class MainActivity : ComponentActivity() {
                             }
                             if (freshPrivate.isNotEmpty()) {
                                 appendBridgeMessages(privateGroup, freshPrivate)
-                                if (cursorBefore != 0L) {
+                                if (cursorBefore != 0L &&
+                                    !(GroupChatNavigation.appInForeground &&
+                                        GroupChatNavigation.openGroupId == privateGroup.id)
+                                ) {
                                     MuseNotificationHelper.showBridgeMessages(
                                         context = applicationContext,
                                         groupId = privateGroup.id,
@@ -1890,7 +1893,11 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
-                if (cursorBefore != 0L && visibleMessages.isNotEmpty()) {
+                if (
+                    cursorBefore != 0L && visibleMessages.isNotEmpty() &&
+                    !(GroupChatNavigation.appInForeground &&
+                        GroupChatNavigation.openGroupId == group.id)
+                ) {
                     MuseNotificationHelper.showBridgeMessages(
                         context = applicationContext,
                         groupId = group.id,

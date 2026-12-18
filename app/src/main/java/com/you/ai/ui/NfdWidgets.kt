@@ -424,13 +424,9 @@ fun MessageBubble(
     /** v0.4.42: petakan nama mentah kutipan ke nama tampil
      *  akun orang yang sama (vinoxda_9 -> vinoxda9). */
     displayName: (String) -> String = { it },
-    /** v0.1.64 (Bos screenshot kotak merah): bubble chat grup
-     *  dilebarin penuh — PP + nama + pesan kutipan ikut lebar. */
-    fillWidth: Boolean = false,
 ) {
     val p = NfdColors
     val lab = LocalGlassLab.current
-    val linkContext = LocalContext.current
     // v0.2.9 (Bos: "Text warna buat seperti yg lainnya keliatan
     // beda banget"): warna teks pesan sendiri sama seperti pesan
     // anggota lain = ink utama tema (putih di tema gelap, gelap
@@ -496,12 +492,7 @@ fun MessageBubble(
             // membungkus isi persis (wrap content), bukan selalu
             // 82% lebar layar — gambar kecil tidak lagi menyisakan
             // ruang kosong besar di kanan/bawah. Maks 340dp.
-            .then(
-                // v0.1.67 (Bos): bubble Bos jangan full width,
-                // lebar ikut isi (maks 340dp); anggota tetap penuh.
-                if (fillWidth && !me) Modifier.fillMaxWidth()
-                else Modifier.widthIn(max = 340.dp)
-            )
+            .widthIn(max = 340.dp)
             .then(
                 // v0.1.12: bubble ikut Glass Lab (blur + opasitas) —
                 // dulu warnanya mentah dari palet tanpa Haze, jadi
@@ -517,15 +508,6 @@ fun MessageBubble(
                 if (highlighted) Modifier.background(
                     p.gold2.copy(alpha = if (me) 0.80f else 0.45f), shape)
                 else Modifier.nfdGlass(shape, p.glass) // Youai (Bos): bubble lebih gelap, kutip lebih terang
-            )
-            .then(
-                // v0.1.67 (Bos): border dynamic tipis hanya
-                // bubble chat Bos sendiri (fillWidth && me) —
-                // aksen dynamic p.btn (ikut Dynamic), 1dp.
-                // Bubble anggota lain tanpa border.
-                if (fillWidth && me) Modifier.border(
-                    1.dp, p.btn.copy(alpha = 0.55f), shape
-                ) else Modifier
             )
             .then(
                 if (pulseAlpha != null && taskPulseColor != null) {
@@ -551,22 +533,6 @@ fun MessageBubble(
             .padding(horizontal = 14.dp, vertical = 10.dp),
     ) {
         androidx.compose.foundation.layout.Column {
-            // v0.1.65 (Bos: format pesan grup): nama pengirim
-            // di atas, kotak kutipan, isi pesan di bawah.
-            // PP tetap di kiri atas bubble (caller grup).
-            if (fillWidth && from != null && !me) {
-                Text(
-                    text = from.uppercase(),
-                    fontFamily = NeueEinstellung,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 10.sp,
-                    color = fromColor ?: p.inkSoft,
-                    letterSpacing = 0.14.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-            }
             if (quoteLabel != null && quoteText != null) {
                 // Kotak kutipan persis Muse Multi (QuoteBlock):
                 // bar aksen tegak 3x30 di kiri, label tebal aksen
@@ -575,9 +541,7 @@ fun MessageBubble(
                 val quoteAccent = if (me) meText else p.btn
                 Row(
                     modifier = Modifier
-                        // Bubble Bos ikut isi: kutipan jangan
-                        // memaksa lebar penuh.
-                        .then(if (me) Modifier.widthIn(max = 312.dp) else Modifier.fillMaxWidth())
+                        .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
                         .background(
                             if (me) meText.copy(alpha = 0.14f)
@@ -616,7 +580,7 @@ fun MessageBubble(
             // label pengirim hanya untuk pesan anggota lain. Bubble
             // sendiri tanpa label + tanpa spacer bekasnya, jadi
             // tingginya rapat mengikuti isi (padding 14/10 tetap).
-            if (from != null && !me && !fillWidth) {
+            if (from != null && !me) {
                 Text(
                     text = from.uppercase(),
                     fontFamily = NeueEinstellung,
@@ -642,66 +606,17 @@ fun MessageBubble(
                 // v0.2.6: tag @all ditandai tebal berwarna di
                 // bubble — kelihatan sebagai tag semua anggota.
                 text = buildAnnotatedString {
-                    // v0.1.63 (Bos: link di grup belum bisa
-                    // diklik): URL jadi link klik buka browser
-                    // (ACTION_VIEW + NEW_TASK biar jalan juga
-                    // dari panel overlay Orbis), @all tetap
-                    // tebal berwarna seperti sebelumnya.
-                    val regex = Regex(
-                        "(?i)(?<![A-Za-z0-9_.-])@all(?![A-Za-z0-9_.-])" +
-                            "|https?://[^\\s<>]+|www\\.[^\\s<>]+"
-                    )
+                    val regex = Regex("(?i)(?<![A-Za-z0-9_.-])@all(?![A-Za-z0-9_.-])")
                     var last = 0
                     regex.findAll(displayText).forEach { match ->
-                        var value = match.value
-                        var end = match.range.last + 1
-                        val isAll = value.equals("@all", ignoreCase = true)
-                        if (!isAll) {
-                            // Tanda baca penutup kalimat bukan
-                            // bagian link.
-                            while (value.isNotEmpty() &&
-                                value.last() in ".,;:!?)]}\"'"
-                            ) {
-                                value = value.dropLast(1); end--
-                            }
-                            if (value.isEmpty()) return@forEach
-                        }
                         append(displayText.substring(last, match.range.first))
-                        if (isAll) {
-                            withStyle(
-                                SpanStyle(
-                                    color = if (me) meText else p.gold2,
-                                    fontWeight = FontWeight.Bold,
-                                ),
-                            ) { append(value) }
-                        } else {
-                            val url = if (value.startsWith("www.", true)) {
-                                "https://$value"
-                            } else value
-                            pushLink(
-                                androidx.compose.ui.text.LinkAnnotation.Clickable(
-                                    tag = url,
-                                    styles = androidx.compose.ui.text.TextLinkStyles(
-                                        style = SpanStyle(
-                                            color = if (me) meText else p.gold2,
-                                            fontWeight = FontWeight.SemiBold,
-                                            textDecoration =
-                                                androidx.compose.ui.text.style.TextDecoration.Underline,
-                                        )
-                                    ),
-                                ) { _: androidx.compose.ui.text.LinkAnnotation ->
-                                    runCatching {
-                                        linkContext.startActivity(
-                                            Intent(Intent.ACTION_VIEW, Uri.parse(url))
-                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                        )
-                                    }
-                                }
-                            )
-                            append(value)
-                            pop()
-                        }
-                        last = end
+                        withStyle(
+                            SpanStyle(
+                                color = if (me) meText else p.gold2,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                        ) { append(match.value) }
+                        last = match.range.last + 1
                     }
                     append(displayText.substring(last))
                 },
