@@ -413,7 +413,7 @@ object MuseNotificationHelper {
                 // floating saja, bubble sistem dimatikan biar
                 // tidak dobel + tidak ada chip Kelola. Tanpa
                 // izin overlay, bubble sistem tetap jalur lama.
-                if (!FloatingBubbleService.canShow(context)) {
+                if (true) {
                     BubbleChat.bubbleMetadata(
                         context, groupId, groupName, autoExpandBubble
                     )?.let { bubble ->
