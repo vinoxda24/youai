@@ -1160,47 +1160,12 @@ fun NfdGroupChat(
             } else {
                 null
             }
-            // v0.1.8: ikon PENCARIAN di header chat grup (ala video
-            // M-muse Velix) — ketuk untuk membuka kolom pencarian
-            // di bawah header; ketuk lagi untuk menutup.
-            Box(
-                modifier = Modifier
-                    .size(ElixirSpec.GlassCircle)
-                    // v0.1.12: lingkaran ikon cari ikut Glass Lab.
-                    .clickable {
-                        if (chatSearchOpen) chatQuery = ""
-                        chatSearchOpen = !chatSearchOpen
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_dz_search),
-                    contentDescription = if (chatSearchOpen) "Tutup pencarian" else "Cari di grup ini",
-                    tint = if (chatSearchOpen) p.gold else iconTintIdle,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-            Spacer(modifier = Modifier.width(6.dp))
             // v0.1.8: ikon seting (gerigi) SEJAJAR dengan ikon grup
             // (avatar) di header — ketuk untuk buka/tutup kontrol
             // grup. Panel kontrol disembunyikan dari layar chat.
             // v0.3.22 (Bos): titik indikator tugas pindah ke
             // bawah ikon seting; ketuk tetap membuka panel tugas.
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(
-                    modifier = Modifier
-                        .size(ElixirSpec.GlassCircle)
-                        // v0.1.12: lingkaran gerigi ikut Glass Lab.
-                        .clickable { controlsOpen = !controlsOpen },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_dz_gear),
-                        contentDescription = if (controlsOpen) "Tutup kontrol grup" else "Buka kontrol grup",
-                        tint = if (controlsOpen) p.gold else iconTintIdle,
-                        modifier = Modifier.size(22.dp),
-                    )
-                }
                 Spacer(modifier = Modifier.height(2.dp))
                 Box(
                     modifier = Modifier
