@@ -1368,53 +1368,38 @@ fun NfdGroupChat(
                     )
                 }
                 Spacer(modifier = Modifier.height(2.dp))
-                // v0.3.60 (Bos): tidak ada anggota bertugas =
-                // titik indikator header hilang (ruang tetap,
-                // header tidak lompat).
+                // v0.3.60 (Bos): tombol titik header diganti
+                // teks "Tugas" pil border kelap-kelip; tidak
+                // ada anggota bertugas = tombol hilang (ruang
+                // tetap, header tidak lompat), ada tugas =
+                // muncul lagi. Ketuk buka/tutup panel roadmap.
                 val hasAnyTask = relayRunning || latestTask != null ||
                     roadmapTasks.any { it.status != "selesai" }
                 Box(
                     modifier = Modifier
-                        .size(width = 36.dp, height = 18.dp)
-                        .clip(CircleShape)
+                        .height(20.dp)
+                        .clip(RoundedCornerShape(999.dp))
                         .clickable(enabled = hasAnyTask) {
                             showTaskDialog = !showTaskDialog
                         },
                     contentAlignment = Alignment.Center,
                 ) {
                     if (hasAnyTask) {
-                    Box(
-                        modifier = Modifier
-                            // v0.3.26 (Bos): glow kecil rapat kayak
-                            // lampu di titiknya, warna ikut status;
-                            // pendar 18dp saja, tidak menyebar.
-                            .size(18.dp)
-                            .graphicsLayer {
-                                alpha = dotPulse?.value ?: 1f
-                            }
-                            .drawBehind {
-                                drawCircle(
-                                    brush = androidx.compose.ui.graphics.Brush.radialGradient(
-                                        colors = listOf(
-                                            dotColor.copy(alpha = 0.55f),
-                                            dotColor.copy(alpha = 0f),
-                                        ),
-                                    ),
-                                    radius = size.minDimension / 2f,
-                                )
-                            },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Box(
+                        Text(
+                            text = "Tugas",
+                            fontFamily = NeueEinstellung,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.sp,
+                            color = dotColor,
+                            maxLines = 1,
                             modifier = Modifier
-                                // v0.3.22 (Bos): titik visual
-                                // dikecilin 14 -> 9dp; area sentuh
-                                // 36x18 tetap.
-                                .size(9.dp)
-                                .clip(CircleShape)
-                                .background(dotColor),
+                                .border(
+                                    1.5.dp,
+                                    dotColor.copy(alpha = lampPulse.value),
+                                    RoundedCornerShape(999.dp),
+                                )
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
                         )
-                    }
                     }
                 }
             }
