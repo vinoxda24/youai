@@ -16,6 +16,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -60,6 +61,7 @@ import kotlinx.coroutines.delay
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 
 /**
@@ -492,6 +494,26 @@ fun WebViewWorkspaceScreen(
                     trackColor = p.bgEnd
                 )
             }
+        }
+        // v0.3.73 (Bos): teks Kecilin di bawah chat WebView.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(WebHeaderBg)
+                .padding(vertical = 6.dp),
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Text(
+                text = "Kecilin",
+                fontFamily = NeueEinstellung,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+                color = WebHeaderText,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .clickable { currentWebView?.zoomOut() }
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+            )
         }
     }
 
