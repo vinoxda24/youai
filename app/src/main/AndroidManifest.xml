@@ -124,7 +124,7 @@
                 android:value="Menjaga koneksi chat grup realtime supaya bubble chat muncul tanpa membuka app (pilihan pengguna)" />
         </service>
         <service
-            android:name=".FloatingBubbleService"
+            android:name=".FloatingBubbleService" android:enabled="false"
             android:exported="false" />
         <!-- v0.1.99 (Bos Gas FCM): data-only wake -> bangunkan
              BridgePollingService, bubble tanpa buka app. -->
