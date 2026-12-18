@@ -1669,7 +1669,7 @@ fun GridDock(gridCols: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        listOf(1, 2, 3).forEach { cols ->
+        listOf(1, 2, 3, 4).forEach { cols ->
             val on = cols == gridCols
             Box(
                 modifier = Modifier
@@ -2693,7 +2693,7 @@ private fun GrupPage(
     }
     val gridKey = if (pageTitle == "Chat") "chat_grid_cols" else "grup_grid_cols"
     var gridCols by remember(pageTitle) {
-        mutableStateOf(tampilanPrefs.getInt(gridKey, 1).coerceIn(1, 3))
+        mutableStateOf(tampilanPrefs.getInt(gridKey, 1).coerceIn(1, 4))
     }
     val pribadiCount = groups.count { it.privateAccountId != null }
     val grupCount = groups.count { it.privateAccountId == null }
@@ -3005,22 +3005,9 @@ fun GroupCard(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            if (groupPhotoUri != null) {
-                AccountAvatar(account = null, label = group.name, size = if (gridCols >= 3) 42.dp else 48.dp,
-                    ringColor = p.gold2, photoKey = "grup-${group.id}",
-                    showRing = false)
-            } else if (group.privateAccountId != null || dmPhotoUri != null) {
-                // v0.4.73 (Bos screenshot CHAT: "Ini balikin seperti
-                // sebelumnya"): chat pribadi avatarnya PP anggota
-                // seperti dulu, logo robot hanya grup beneran.
-                // v0.1.29: grup DM satu anggota sama.
-                val first = dmAccount ?: members.firstOrNull()
-                AccountAvatar(account = first, label = group.name,
-                    size = if (gridCols >= 3) 42.dp else 48.dp,
-                    ringColor = p.gold2, showRing = false)
-            } else {
-                DefaultGroupLogo(size = if (gridCols >= 3) 42.dp else 48.dp)
-            }
+            // v0.3.72 (Bos): tab GRUP dock 4x4, kartu cuma
+            // PP anggota, nama grup, jumlah anggota.
+            MemberAvatarStack(members = members, compact = gridCols >= 3)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                 if (group.pinned) Icon(painterResource(R.drawable.ic_dz_thumbtack), contentDescription = "Disematkan", tint = p.gold,
                     modifier = Modifier.size(12.dp).padding(end = 2.dp))
@@ -3031,32 +3018,6 @@ fun GroupCard(
             Text(text = "$memberCount anggota", fontFamily = NeueEinstellung,
                 fontSize = 11.sp, color = p.inkSoft, maxLines = 1, softWrap = false,
                 overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-            Text(text = lastMessage?.let { "$antrePrefix${it.senderLabel}: ${BridgeQuote.displayText(it.text)}" } ?: "Belum ada pesan",
-                fontFamily = NeueEinstellung, fontSize = 11.5.sp, color = p.ink,
-                maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-            if (gridCols < 3) {
-                Box(modifier = Modifier.clip(RoundedCornerShape(999.dp))
-                    .nfdGlass(RoundedCornerShape(999.dp), p.glassSoft)
-                    .padding(horizontal = 9.dp, vertical = 3.dp)) {
-                    Text(text = when {
-                            relayRunning -> "Rotasi jalan"
-                            autoRunning -> "Otomatis jalan"
-                            group.transportMode == "cloudflare" -> "Cloudflare aktif"
-                            group.transportMode == "supabase" -> "Supabase aktif"
-                            group.qaMode -> "Tanya Jawab"
-                            group.relayEnabled -> "Rotasi siap"
-                            else -> "Grup lokal"
-                        }, fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
-                        fontSize = 10.5.sp, color = p.ok, maxLines = 1, softWrap = false)
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (lastTime.isNotEmpty()) Text(text = lastTime, fontFamily = NeueEinstellung,
-                    fontWeight = FontWeight.SemiBold, fontSize = 11.sp,
-                    color = p.inkSoft.copy(alpha = 0.75f), maxLines = 1, softWrap = false)
-                if (unreadCount > 0) UnreadBadge(unreadCount)
-            }
-        }
       } else {
         // v0.3.11 (Bos): 1x1 ringkas ala kontak telepon.
         Row(
