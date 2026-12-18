@@ -2472,7 +2472,7 @@ fun NfdGroupChat(
                                                     }
                                                 },
                                             )
-                                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                                            .padding(horizontal = 8.dp, vertical = 4.dp),
                                     ) {
                                         // PP PJ + lampu di atasnya.
                                         Box {
@@ -2481,7 +2481,7 @@ fun NfdGroupChat(
                                                     accounts, task.owner, agents, memberAliases,
                                                 ),
                                                 label = task.owner,
-                                                size = 28.dp,
+                                                size = 24.dp,
                                                 ringColor = p.edgeSoft,
                                                 showRing = false,
                                             )
@@ -2506,7 +2506,7 @@ fun NfdGroupChat(
                                                 text = task.title,
                                                 fontFamily = NeueEinstellung,
                                                 fontWeight = FontWeight.SemiBold,
-                                                fontSize = 13.5.sp,
+                                                fontSize = 13.sp,
                                                 color = p.ink,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
