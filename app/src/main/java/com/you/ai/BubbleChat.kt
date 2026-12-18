@@ -900,7 +900,20 @@ fun BubbleChatScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Spacer(modifier = Modifier.size(28.dp))
+            // v0.3.8 (Bos): Buka Youai ganti tombol kembali.
+            Button(
+                onClick = onOpenApp,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = BubblePanel,
+                    contentColor = BubbleAccent
+                ),
+                shape = RoundedCornerShape(999.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                    horizontal = 10.dp, vertical = 0.dp
+                )
+            ) {
+                Text("Buka Youai", fontSize = 13.sp)
+            }
             // v0.1.38 (Bos): nama + rincian sumber pesan di
             // tengah header bubble.
             val headerGroup = remember(currentGroupId, showList) {
@@ -960,20 +973,6 @@ fun BubbleChatScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                // v0.3.1 (Bos): Buka Youai sebaris dock.
-                Button(
-                    onClick = onOpenApp,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = BubblePanel,
-                        contentColor = BubbleAccent
-                    ),
-                    shape = RoundedCornerShape(999.dp),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                        horizontal = 10.dp, vertical = 0.dp
-                    )
-                ) {
-                    Text("Buka Youai", fontSize = 13.sp)
-                }
             }
             val lastEpoch = listMessages.groupBy { it.groupId }
                 .mapValues { (_, msgs) -> msgs.maxOf { it.epochMs } }
