@@ -2415,15 +2415,15 @@ fun NfdGroupChat(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
                                     .clickable { showTaskDialog = false }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
                             )
                         }
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
                         Column(
                             modifier = Modifier
                                 .heightIn(max = 460.dp)
                                 .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             // v0.3.66 (Bos): Mission Control satu
                             // layar di panel Tugas grup — ringkasan
@@ -2466,25 +2466,19 @@ fun NfdGroupChat(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(6.dp)
+                                        .height(4.dp)
                                         .clip(RoundedCornerShape(999.dp))
                                         .background(lab.scaledGlassAlpha(p.glassSoft)),
                                 ) {
                                     if (pct > 0) Box(
                                         modifier = Modifier
                                             .fillMaxWidth(pct / 100f)
-                                            .height(6.dp)
+                                            .height(4.dp)
                                             .clip(RoundedCornerShape(999.dp))
                                             .background(Color(0xFF22C55E)),
                                     )
                                 }
-                                Text(
-                                    text = "Anggota",
-                                    fontFamily = NeueEinstellung,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 13.sp,
-                                    color = p.ink,
-                                )
+                                // v0.3.68 (Bos): anggota 1 baris saja.
                                 val missionMembers = dedupMemberLabels(
                                     memberLabels + roadmapTasks.map { it.owner }
                                 )
@@ -2502,10 +2496,9 @@ fun NfdGroupChat(
                                         val lamp = memberTaskStatus[
                                             canonicalMemberKey(label)
                                         ]
-                                        Column(
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                                            modifier = Modifier.width(56.dp),
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(3.dp),
                                         ) {
                                             Box {
                                                 AccountAvatar(
@@ -2513,7 +2506,7 @@ fun NfdGroupChat(
                                                         accounts, label, agents, memberAliases,
                                                     ),
                                                     label = label,
-                                                    size = 34.dp,
+                                                    size = 26.dp,
                                                     ringColor = p.edgeSoft,
                                                     showRing = false,
                                                 )
@@ -2533,14 +2526,6 @@ fun NfdGroupChat(
                                                 )
                                             }
                                             Text(
-                                                text = label,
-                                                fontFamily = NeueEinstellung,
-                                                fontSize = 10.5.sp,
-                                                color = p.ink,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            Text(
                                                 text = if (mine.isEmpty()) "—"
                                                 else "${mine.count { it.status == "selesai" }}/${mine.size}",
                                                 fontFamily = NeueEinstellung,
@@ -2551,55 +2536,8 @@ fun NfdGroupChat(
                                         }
                                     }
                                 }
-                                val scheduled = roadmapTasks.filter {
-                                    it.schedule.isNotBlank()
-                                }
-                                if (scheduled.isNotEmpty()) {
-                                    Text(
-                                        text = "Jadwal",
-                                        fontFamily = NeueEinstellung,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 13.sp,
-                                        color = p.ink,
-                                    )
-                                    scheduled.forEach { task ->
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(8.dp)
-                                                    .clip(CircleShape)
-                                                    .background(taskStatusColor(task.status)),
-                                            )
-                                            Text(
-                                                text = "${task.schedule} · ${task.title} · ${task.owner}",
-                                                fontFamily = NeueEinstellung,
-                                                fontSize = 11.5.sp,
-                                                color = p.inkSoft,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                            Text(
-                                                text = task.status,
-                                                fontFamily = NeueEinstellung,
-                                                fontSize = 11.sp,
-                                                color = taskStatusColor(task.status),
-                                                maxLines = 1,
-                                            )
-                                        }
-                                    }
-                                }
-                                Text(
-                                    text = "Tugas",
-                                    fontFamily = NeueEinstellung,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 13.sp,
-                                    color = p.ink,
-                                )
+                                // v0.3.68 (Bos): Jadwal sama Tugas jangan
+                                // dobel — jadwal tampil di pil tugas.
                             }
                             if (roadmapTasks.isEmpty()) {
                                 Text(
@@ -2650,7 +2588,7 @@ fun NfdGroupChat(
                                                     accounts, task.owner, agents, memberAliases,
                                                 ),
                                                 label = task.owner,
-                                                size = 24.dp,
+                                                size = 20.dp,
                                                 ringColor = p.edgeSoft,
                                                 showRing = false,
                                             )
@@ -2883,7 +2821,7 @@ fun NfdGroupChat(
                                 fontSize = 12.sp, color = p.inkSoft,
                                 modifier = Modifier.fillMaxWidth(),
                             )
-                            Spacer(modifier = Modifier.height(6.dp))
+                            Spacer(modifier = Modifier.height(4.dp))
                             NfdField(
                                 value = nameDraft,
                                 onValueChange = { if (it.length <= 24) nameDraft = it },
@@ -2898,7 +2836,7 @@ fun NfdGroupChat(
                             fontSize = 12.sp, color = p.inkSoft,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
                         NfdField(
                             value = titleDraft,
                             onValueChange = { titleDraft = it },
@@ -3587,7 +3525,7 @@ fun AddAccountDialog(
                 NfdField(value = label, onValueChange = { if (it.length <= 24) label = it }, placeholder = "Nama akun")
                 Spacer(modifier = Modifier.height(12.dp))
                 Text("Warna aksen", fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = p.inkSoft)
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AccentPreset.entries.forEach { preset ->
                         Box(
