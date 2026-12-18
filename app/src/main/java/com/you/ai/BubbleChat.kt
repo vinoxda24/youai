@@ -957,39 +957,7 @@ fun BubbleChatScreen(
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center
                 )
             }
-            // v0.3.10 (Bos): minimize + close sejajar Buka Youai.
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(
-                    modifier = Modifier.width(44.dp).height(32.dp)
-                        .background(BubblePanel, RoundedCornerShape(999.dp))
-                        .pointerInput(Unit) {
-                            detectTapGestures(onTap = { onBack() })
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    androidx.compose.material3.Icon(
-                        painter = androidx.compose.ui.res.painterResource(R.drawable.ic_panel_minimize),
-                        contentDescription = "Minimize",
-                        tint = BubbleAccent,
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
-                Box(
-                    modifier = Modifier.width(44.dp).height(32.dp)
-                        .background(BubblePanel, RoundedCornerShape(999.dp))
-                        .pointerInput(Unit) {
-                            detectTapGestures(onTap = { onClose() })
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    androidx.compose.material3.Icon(
-                        painter = androidx.compose.ui.res.painterResource(R.drawable.ic_panel_close),
-                        contentDescription = "Close",
-                        tint = BubbleAccent,
-                        modifier = Modifier.size(28.dp)
-                    )
-                }
-            }
+            Spacer(modifier = Modifier.size(28.dp))
         }
 
         if (showList) {
@@ -1195,6 +1163,45 @@ fun BubbleChatScreen(
     }
     }
     }
+    // v0.3.18 (Bos): ikon minimize + close selalu muncul
+    // pojok kanan atas panel, ganti Kelola.
+    Row(
+        modifier = Modifier.align(Alignment.TopEnd)
+            .padding(end = 8.dp, top = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+                Box(
+                    modifier = Modifier.width(44.dp).height(32.dp)
+                        .background(BubblePanel, RoundedCornerShape(999.dp))
+                        .pointerInput(Unit) {
+                            detectTapGestures(onTap = { onBack() })
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    androidx.compose.material3.Icon(
+                        painter = androidx.compose.ui.res.painterResource(R.drawable.ic_panel_minimize),
+                        contentDescription = "Minimize",
+                        tint = BubbleAccent,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+                Box(
+                    modifier = Modifier.width(44.dp).height(32.dp)
+                        .background(BubblePanel, RoundedCornerShape(999.dp))
+                        .pointerInput(Unit) {
+                            detectTapGestures(onTap = { onClose() })
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    androidx.compose.material3.Icon(
+                        painter = androidx.compose.ui.res.painterResource(R.drawable.ic_panel_close),
+                        contentDescription = "Close",
+                        tint = BubbleAccent,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+            }
+
     // Strip atas panel: klik tahan di sini masuk mode resize.
     Box(
         modifier = Modifier
