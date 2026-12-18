@@ -1186,6 +1186,63 @@ fun BubbleChatScreen(
                 })
             }
     )
+
+    // v0.1.86 (Bos video jendela mengambang): di mode resize,
+    // tarik tepi kiri/kanan/bawah panel langsung buat resize,
+    // kek jendela mengambang bawaan HP.
+    if (resizeMode) {
+        var edgeStartW by remember { mutableFloatStateOf(1f) }
+        var edgeStartH by remember { mutableFloatStateOf(1f) }
+        // Tepi kanan: lebar
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(
+                    end = (panelMaxW * (1f - panelWFrac) / 2f)
+                        .coerceAtLeast(0.dp)
+                )
+                .width(36.dp)
+                .height(panelMaxH * panelHFrac)
+                .pointerInput(panelMaxW) {
+                    detectDragGestures(
+                        onDragStart = { edgeStartW = panelWFrac },
+                        onDragEnd = { savePanelSize() },
+                        onDragCancel = { savePanelSize() }
+                    ) { change, dragAmount ->
+                        change.consume()
+                        val totalX = dragAmount.x
+                        panelWFrac = (edgeStartW +
+                            totalX / panelMaxW.toPx() * 2f)
+                            .coerceIn(0.6f, 1f)
+                        edgeStartW = panelWFrac
+                    }
+                }
+        )
+        // Tepi bawah: tinggi
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(
+                    bottom = (panelMaxH * (1f - panelHFrac))
+                        .coerceAtLeast(0.dp)
+                )
+                .width(panelMaxW * panelWFrac)
+                .height(36.dp)
+                .pointerInput(panelMaxH) {
+                    detectDragGestures(
+                        onDragStart = { edgeStartH = panelHFrac },
+                        onDragEnd = { savePanelSize() },
+                        onDragCancel = { savePanelSize() }
+                    ) { change, dragAmount ->
+                        change.consume()
+                        panelHFrac = (edgeStartH +
+                            dragAmount.y / panelMaxH.toPx())
+                            .coerceIn(0.45f, 1f)
+                        edgeStartH = panelHFrac
+                    }
+                }
+        )
+    }
     // v0.1.85 (Bos: tombol panah tidak perlu ada): resize
     // tarik pojok kanan bawah panel langsung di mode resize,
     // tanpa tombol panah.
