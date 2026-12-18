@@ -183,10 +183,18 @@ class FloatingBubbleService : Service(), LifecycleOwner,
                         }
                 ) {
                     if (badge > 0 && preview.isNotEmpty()) {
+                        val bubbleLeft = (circleParams?.x ?: 0) <
+                            resources.displayMetrics.widthPixels / 2
                         Box(
                             modifier = Modifier
-                                .align(Alignment.CenterEnd)
-                                .padding(end = 70.dp)
+                                .align(
+                                    if (bubbleLeft) Alignment.CenterStart
+                                    else Alignment.CenterEnd
+                                )
+                                .padding(
+                                    start = if (bubbleLeft) 70.dp else 0.dp,
+                                    end = if (bubbleLeft) 0.dp else 70.dp
+                                )
                                 .widthIn(max = 220.dp)
                                 .background(Color(0xFF211C33), androidx.compose.foundation.shape.RoundedCornerShape(999.dp))
                                 .padding(horizontal = 12.dp, vertical = 8.dp)
