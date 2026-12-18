@@ -39,7 +39,7 @@ class GroupRepository(context: Context) {
                             autoDelaySec = obj.optInt("autoDelaySec", 15).coerceIn(0, 120),
                             pinned = obj.optBoolean("pinned", false),
                             transportMode = normalizeTransport(
-                                obj.optString("transportMode", "supabase"),
+                                obj.optString("transportMode", "cloudflare"),
                                 obj.optString("privateAccountId")
                             ),
                             privateAccountId = obj.optString("privateAccountId").takeIf { it.isNotEmpty() }
@@ -58,14 +58,21 @@ class GroupRepository(context: Context) {
      *  pribadi (privateAccountId terisi) tidak diubah. */
     private fun normalizeTransport(mode: String, privateAccountId: String): String {
         if (privateAccountId.isNotEmpty()) return mode
+        // v0.1.92 (Bos 2026-12-18 pindah server): migrasi sekali
+        // grup lama Supabase -> Cloudflare bila URL Worker sudah
+        // terisi; sesudah flag terpasang pilihan panel dihormati
+        // (Supabase tetap bisa dipilih manual sebagai backup).
+        // Bila Cloudflare belum diatur, flag tidak dipasang dan
+        // jalur lama tetap jalan sampai Bos mengisi Cloudflare.
+        val cfReady = RealtimeBackend.cloudflareSettings(appContext) != null
+        if (cfReady && !prefs.getBoolean(KEY_CF_MIGRATION_V92, false)) {
+            prefs.edit().putBoolean(KEY_CF_MIGRATION_V92, true).apply()
+            if (mode == "supabase" || mode == "realtime") return "cloudflare"
+        }
         return when (mode) {
             "supabase", "cloudflare" -> mode
-            "realtime" -> if (RealtimeBackend.cloudflare(appContext) != null) {
-                "cloudflare"
-            } else {
-                "supabase"
-            }
-            else -> "supabase"
+            "realtime" -> if (cfReady) "cloudflare" else "supabase"
+            else -> if (cfReady) "cloudflare" else "supabase"
         }
     }
 
@@ -185,5 +192,6 @@ class GroupRepository(context: Context) {
         private const val PREFS_NAME = "muse_multi_groups"
         private const val KEY_GROUPS = "groups_json"
         private const val KEY_MESSAGES = "group_messages_json"
+        private const val KEY_CF_MIGRATION_V92 = "cf_migration_v92_done"
     }
 }

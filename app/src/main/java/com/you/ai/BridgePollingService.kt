@@ -425,10 +425,20 @@ class BridgePollingService : Service() {
     private fun realtimeGroupsFor(
         backend: String,
         groups: List<LocalGroup>
-    ): List<LocalGroup> = groups.filter { group ->
-        (group.transportMode == backend && group.privateAccountId == null) ||
-            (backend == RealtimeBackend.SUPABASE &&
-                MuseRealtimeClient.isPresidentDm(group.name))
+    ): List<LocalGroup> {
+        // v0.1.92 (Bos pindah server): DM presiden ikut
+        // Cloudflare bila terkonfigurasi, Supabase hanya
+        // fallback bila Cloudflare belum diatur.
+        val dmBackend = if (RealtimeBackend.cloudflareSettings(this) != null) {
+            RealtimeBackend.CLOUDFLARE
+        } else {
+            RealtimeBackend.SUPABASE
+        }
+        return groups.filter { group ->
+            (group.transportMode == backend && group.privateAccountId == null) ||
+                (backend == dmBackend &&
+                    MuseRealtimeClient.isPresidentDm(group.name))
+        }
     }
 
     private suspend fun realtimeCycle() = coroutineScope {

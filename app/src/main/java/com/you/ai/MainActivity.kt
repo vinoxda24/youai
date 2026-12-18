@@ -1289,8 +1289,8 @@ class MainActivity : ComponentActivity() {
             it.privateAccountId == null && it.name.equals("Bertiga", ignoreCase = true)
         }
         val group = if (existing != null) {
-            if (existing.transportMode != "supabase") {
-                val updated = existing.copy(transportMode = "supabase")
+            if (existing.transportMode != "cloudflare") {
+                val updated = existing.copy(transportMode = "cloudflare")
                 groups = groups.map { if (it.id == existing.id) updated else it }
                 groupRepository.saveGroups(groups)
                 updated
@@ -1307,7 +1307,7 @@ class MainActivity : ComponentActivity() {
                 name = "Bertiga",
                 memberIds = memberIds,
                 createdAtEpochMs = System.currentTimeMillis(),
-                transportMode = "supabase"
+                transportMode = "cloudflare"
             ).also {
                 groups = groups + it
                 groupRepository.saveGroups(groups)
@@ -1569,10 +1569,15 @@ class MainActivity : ComponentActivity() {
         // kirim, bukan server global. Cloudflare cukup URL
         // Worker + nama anggota; Supabase pakai pengaturan lama.
         // v0.1.74: DM presiden selalu Supabase (retry outbox ikut).
-        val useCloudflare = !MuseRealtimeClient.isPresidentDm(group.name) &&
-            (group.transportMode == "cloudflare" ||
-            (group.transportMode == "realtime" &&
-                RealtimeBackend.cloudflare(this) != null))
+        // v0.1.92 (Bos pindah server): DM presiden Cloudflare
+        // bila terkonfigurasi; grup mengikuti panel Jalur kirim.
+        val useCloudflare = if (MuseRealtimeClient.isPresidentDm(group.name)) {
+            RealtimeBackend.cloudflareSettings(this) != null
+        } else {
+            group.transportMode == "cloudflare" ||
+                (group.transportMode == "realtime" &&
+                    RealtimeBackend.cloudflare(this) != null)
+        }
         val cf = if (useCloudflare) {
             RealtimeBackend.cloudflareSettings(this)
         } else {

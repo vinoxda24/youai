@@ -125,7 +125,7 @@ data class LocalGroup(
     val pinned: Boolean = false,
     /** Jalur grup (v0.1.28 Bos): "supabase" atau "cloudflare"
      *  per grup. "webview"/"bridge" hanya sisa chat pribadi. */
-    val transportMode: String = "supabase",
+    val transportMode: String = "cloudflare",
     /** v1.9.173: chat pribadi satu akun (id akun tujuan), null = grup biasa.
      *  Ditampilkan seperti chat grup, disembunyikan dari daftar grup. */
     val privateAccountId: String? = null

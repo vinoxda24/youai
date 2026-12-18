@@ -418,10 +418,17 @@ object BubbleReplySender {
                 MuseRealtimeClient.isPresidentDm(group.name) ||
                     (group.privateAccountId == null &&
                     group.transportMode in setOf("supabase", "cloudflare", "realtime")) -> {
-                    val useCloudflare = !MuseRealtimeClient.isPresidentDm(group.name) &&
-                        (group.transportMode == "cloudflare" ||
-                        (group.transportMode == "realtime" &&
-                            RealtimeBackend.cloudflare(context) != null))
+                    // v0.1.92 (Bos pindah server): DM presiden
+                    // Cloudflare bila terkonfigurasi.
+                    val useCloudflare = if (
+                        MuseRealtimeClient.isPresidentDm(group.name)
+                    ) {
+                        RealtimeBackend.cloudflareSettings(context) != null
+                    } else {
+                        group.transportMode == "cloudflare" ||
+                            (group.transportMode == "realtime" &&
+                                RealtimeBackend.cloudflare(context) != null)
+                    }
                     val cf = if (useCloudflare) {
                         RealtimeBackend.cloudflareSettings(context)
                     } else {
