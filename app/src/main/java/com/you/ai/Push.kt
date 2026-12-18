@@ -140,9 +140,11 @@ class FcmWakeService : FirebaseMessagingService() {
     }
 
     override fun onMessageReceived(msg: RemoteMessage) {
+        RelayLog.init(this)
         RelayLog.add(
             "FCM",
-            "wake diterima room=${msg.data["room"]} dari=${msg.data["sender"]}"
+            "wake diterima room=${msg.data["room"]} dari=${msg.data["sender"]} " +
+                "priority=${msg.priority} originalPriority=${msg.originalPriority}"
         )
         PushWake.wakeNow(this, msg.data["sender"] ?: "", msg.data["room"] ?: "")
     }

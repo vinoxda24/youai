@@ -69,12 +69,13 @@ object BubbleChat {
 
     /**
      * v0.3.58 (Bos): panel GRUP bubble benar-benar dibuang —
-     * yang dipakai cuma heads-up + bubble. Jendela bubble tidak
-     * lagi diminta setinggi layar (itu yang bikin panel besar
-     * muncul); tinggi minimum saja, karena BubbleActivity
-     * langsung meneruskan ketukan ke chat tujuan di app.
+     * yang dipakai cuma heads-up + bubble, ketuk langsung chat
+     * tujuan. v0.3.76: desired height balik standar Bubble API
+     * 600dp (200dp di bawah contoh resmi dan bisa ditolak
+     * sebagian SystemUI); ini bukan panel karena auto-expand
+     * mati dan BubbleActivity langsung meneruskan ke app.
      */
-    fun bubbleHeightDp(context: Context): Int = 200
+    fun bubbleHeightDp(context: Context): Int = 600
 
     /**
      * v0.1.34 (Bos): ikon bubble bundar — logo robot di-crop
@@ -111,16 +112,14 @@ object BubbleChat {
      */
     fun pushShortcut(context: Context, groupId: String, groupName: String) {
         runCatching {
-            // v0.3.75 (Bos: bubble ngga muncul): dynamic
-            // shortcut ada batas sistem; grup+DM belasan,
-            // push shortcut grup ini bisa gagal diam-diam
-            // dan BubbleMetadata menunjuk shortcut yang
-            // tidak ada = tidak jadi bubble. Satu bubble
-            // saja: bersihkan semua dynamic shortcut dulu,
-            // baru push grup yang sedang dinotifikasi.
-            runCatching {
-                ShortcutManagerCompat.removeAllDynamicShortcuts(context)
-            }
+            RelayLog.init(context)
+            // v0.3.76: JANGAN removeAllDynamicShortcuts tiap
+            // notifikasi. Shortcut percakapan yang sedang
+            // dipilih Bos untuk bubble harus tetap hidup;
+            // menghapusnya bisa memutus conversation/bubble
+            // sistem. Pruning hanya bila push benar-benar
+            // gagal (batas shortcut), dan shortcut grup ini
+            // sendiri tidak ikut dihapus.
             val shortcut = ShortcutInfoCompat.Builder(context, shortcutId(groupId))
                 .setShortLabel(groupName.ifBlank { "Grup" })
                 .setLongLabel(groupName.ifBlank { "Grup Youai" })
@@ -138,7 +137,22 @@ object BubbleChat {
                 )
                 .setCategories(setOf("android.shortcut.conversation"))
                 .build()
-            ShortcutManagerCompat.pushDynamicShortcut(context, shortcut)
+            var pushed = ShortcutManagerCompat.pushDynamicShortcut(context, shortcut)
+            if (!pushed) {
+                val staleIds = ShortcutManagerCompat.getDynamicShortcuts(context)
+                    .map { it.id }
+                    .filter { it != shortcutId(groupId) }
+                if (staleIds.isNotEmpty()) {
+                    ShortcutManagerCompat.removeDynamicShortcuts(context, staleIds)
+                }
+                pushed = ShortcutManagerCompat.pushDynamicShortcut(context, shortcut)
+            }
+            RelayLog.add(
+                "BUBBLE",
+                "shortcut grup=$groupName id=${shortcutId(groupId)} pushed=$pushed"
+            )
+        }.onFailure {
+            RelayLog.add("BUBBLE", "shortcut gagal grup=$groupName: ${it.message}")
         }
     }
 
@@ -153,16 +167,12 @@ object BubbleChat {
         autoExpand: Boolean = false
     ): NotificationCompat.BubbleMetadata? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
-        val pending = PendingIntent.getActivity(
-            context,
-            ("bubble_$groupId").hashCode(),
-            bubbleIntent(context, groupId, groupName),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
-        )
-        return NotificationCompat.BubbleMetadata.Builder(
-            pending,
-            bubbleIcon(context)
-        )
+        // v0.3.76: metadata berbasis shortcut percakapan
+        // long-lived yang sama dengan setShortcutId notifikasi.
+        // Ini jalur resmi Android 11+; intent+ikon diambil
+        // sistem dari shortcut, jadi validasi bubble tidak
+        // bergantung PendingIntent terpisah.
+        return NotificationCompat.BubbleMetadata.Builder(shortcutId(groupId))
             .setDesiredHeight(bubbleHeightDp(context))
             .setAutoExpandBubble(autoExpand)
             .setSuppressNotification(false)

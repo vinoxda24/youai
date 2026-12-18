@@ -103,8 +103,39 @@ object OwnMessageStore {
                     kept.put(entry)
                 }
             }
-            save(context, kept)
+            if (matched) {
+                // v0.3.76: tombstone id baris yang sudah
+                // dikonsumsi. Wake FCM mengambil baris terakhir
+                // lagi untuk memaksa bubble; tanpa ini echo
+                // kiriman Bos sendiri bisa jadi bubble sesudah
+                // catatan pending/rowId terhapus.
+                kept.put(
+                    JSONObject()
+                        .put("backend", backend)
+                        .put("room", row.room)
+                        .put("rowId", row.id)
+                        .put("consumed", true)
+                        .put("time", System.currentTimeMillis())
+                )
+            }
+            save(context, prune(kept))
             matched
+        }.getOrDefault(false)
+    }
+
+    /** Cek tanpa mengonsumsi: baris ini kiriman app ini? */
+    fun isOwnRow(context: Context, backend: String, row: RealtimeRow): Boolean {
+        return runCatching {
+            val entries = prune(load(context))
+            (0 until entries.length()).any { i ->
+                val entry = entries.optJSONObject(i) ?: return@any false
+                val samePlace = entry.optString("backend") == backend &&
+                    entry.optString("room") == row.room
+                samePlace && (
+                    entry.optLong("rowId", -1L) == row.id ||
+                        entry.optString("hash") == hash(row.text)
+                    )
+            }
         }.getOrDefault(false)
     }
 }

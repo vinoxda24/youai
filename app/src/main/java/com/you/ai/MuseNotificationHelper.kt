@@ -30,11 +30,15 @@ object MuseNotificationHelper {
     // v0.1.33: channel grup BARU — channel lama dibuat tanpa
     // setAllowBubbles(true) dan sesudah terbuat app tidak bisa
     // mengubahnya (hanya user), jadi bubble tidak pernah muncul.
-    // v0.3.75 (Bos: bubble ngga muncul): channel baru v4 —
-    // channel lama bisa terlanjur bubble/importance-nya
-    // dimatikan sistem/user dan app tidak bisa mengubahnya.
-    private const val CHANNEL_GROUP_BUBBLE = "muse_group_bubble_v4"
-    private const val CHANNEL_GROUP_BUBBLE_OLD = "muse_group_bubble_v3"
+    // v0.3.76 (Bos: v0.3.75 bubble tetap ngga muncul kalau
+    // app ngga dibuka): BALIK ke channel v3. Di Android 11+
+    // setAllowBubbles(true) tidak dihormati; izin bubble mode
+    // "chat terpilih" disimpan sistem di conversation channel
+    // turunan parent+shortcut. Channel v4 baru di v0.3.75
+    // memutus pilihan bubble Bos, jadi notifikasi bisa masuk
+    // tapi bubble ditolak sistem. v4 dibersihkan di bawah.
+    private const val CHANNEL_GROUP_BUBBLE = "muse_group_bubble_v3"
+    private const val CHANNEL_GROUP_BUBBLE_OLD = "muse_group_bubble_v4"
     private const val CHANNEL_APPROVALS = "muse_approvals"
     private const val CHANNEL_MENTIONS = "muse_mentions"
     private const val MAX_RELAY_HISTORY = 7
@@ -126,6 +130,7 @@ object MuseNotificationHelper {
         }
 
     fun ensureChannels(context: Context) {
+        RelayLog.init(context)
         if (channelsEnsured) return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
@@ -163,6 +168,9 @@ object MuseNotificationHelper {
                 setAllowBubbles(true)
             }
         }
+        // Hapus channel v4 v0.3.75 + notifikasi nyangkutnya;
+        // jalur bubble resmi kembali ke v3 yang sudah dipilih.
+        runCatching { manager.deleteNotificationChannel(CHANNEL_GROUP_BUBBLE_OLD) }
         manager.createNotificationChannel(groupBubbleChannel)
         manager.createNotificationChannel(msgChannel)
         manager.createNotificationChannel(approvalChannel)
@@ -444,7 +452,19 @@ object MuseNotificationHelper {
         runCatching {
             NotificationManagerCompat.from(context)
                 .notify(("relay_$groupId").hashCode(), notification)
-            RelayLog.add("BUBBLE", "posting grup=$groupName channel=$CHANNEL_GROUP_BUBBLE")
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE)
+                as? NotificationManager
+            val channel = manager?.getNotificationChannel(CHANNEL_GROUP_BUBBLE)
+            val preference = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                manager?.bubblePreference
+            } else null
+            RelayLog.add(
+                "BUBBLE",
+                "posting grup=$groupName channel=$CHANNEL_GROUP_BUBBLE " +
+                    "pref=$preference importance=${channel?.importance} " +
+                    "canBubble=${channel?.canBubble()} " +
+                    "notifEnabled=${manager?.areNotificationsEnabled()}"
+            )
         }.onFailure {
             RelayLog.add("BUBBLE", "posting gagal grup=$groupName: ${it.message}")
         }
@@ -456,13 +476,17 @@ object MuseNotificationHelper {
         ensureChannels(context)
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             ?: return "Status bubble tidak terbaca"
-        val appAllowed = runCatching { manager.areBubblesAllowed() }.getOrDefault(false)
-        // v0.1.35 (Bos): bubble muncul di HP tapi status bilang
-        // channel mati — canBubble() di HiOS/TECNO balikin
-        // false padahal bubble jalan. areBubblesAllowed yang
-        // menentukan; jangan tampilkan mati kalau itu true.
-        return if (appAllowed) "Bubble diizinkan sistem"
-        else "Bubble belum diizinkan buat YouAi"
+        // v0.3.76: tampilkan mode izin sistem apa adanya.
+        // SELECTED = hanya conversation yang Bos pilih di
+        // notifikasi/pengaturan yang boleh jadi bubble; app
+        // tidak bisa mengubah pilihan itu sendiri.
+        return when (manager.bubblePreference) {
+            NotificationManager.BUBBLE_PREFERENCE_ALL ->
+                "Bubble diizinkan sistem (semua chat)"
+            NotificationManager.BUBBLE_PREFERENCE_SELECTED ->
+                "Bubble diizinkan sistem (chat terpilih)"
+            else -> "Bubble belum diizinkan buat YouAi"
+        }
     }
 
     /**

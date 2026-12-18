@@ -88,6 +88,31 @@ object BridgeSettingsStore {
             .apply()
     }
 
+    /** v0.3.76: baris terakhir yang sudah benar-benar
+     *  dikirim sebagai heads-up+bubble. Wake FCM memakai ini
+     *  untuk memaksa bubble pesan terakhir walau cursor/local
+     *  dedupe sudah maju, tanpa mengulang bubble yang sama. */
+    fun lastBubbleRowId(
+        context: Context,
+        groupId: String,
+        backend: String
+    ): Long =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getLong("bubble_row_${backend}_$groupId", 0L)
+
+    fun saveLastBubbleRowId(
+        context: Context,
+        groupId: String,
+        rowId: Long,
+        backend: String
+    ) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val key = "bubble_row_${backend}_$groupId"
+        if (rowId > prefs.getLong(key, 0L)) {
+            prefs.edit().putLong(key, rowId).apply()
+        }
+    }
+
     private fun realtimeCursorKey(groupId: String, backend: String): String =
         if (backend == RealtimeBackend.CLOUDFLARE) {
             "rt_cursor_cf_$groupId"

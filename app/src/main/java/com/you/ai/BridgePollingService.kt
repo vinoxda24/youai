@@ -96,6 +96,7 @@ class BridgePollingService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        RelayLog.init(this)
         ensureChannel()
     }
 
@@ -209,7 +210,7 @@ class BridgePollingService : Service() {
             targets.forEach { group ->
                 val cursor = BridgeSettingsStore.realtimeCursor(this, group.id, backend)
                 val roomName = MuseRealtimeClient.roomForGroup(group.name)
-                val rows = runCatching {
+                val fetched = runCatching {
                     if (cursor > 0L) {
                         if (cf != null) CloudflareRelayClient.fetchAfter(cf, cursor, roomName)
                         else MuseRealtimeClient.fetchAfter(settings, cursor, roomName)
@@ -224,9 +225,46 @@ class BridgePollingService : Service() {
                         }
                         latest.takeLast(1)
                     }
+                }.onFailure {
+                    RelayLog.add("FCM", "catch-up fetch gagal room=$roomName: ${it.message}")
                 }.getOrNull().orEmpty()
+                // v0.3.76 (Bos: app ngga dibuka bubble tetap
+                // ngga muncul): wake FCM juga ambil baris
+                // TERAKHIR room ini. Kalau socket/MainActivity
+                // sudah memajukan cursor + menyimpan pesan tapi
+                // bubble tertelan supresi foreground/dedupe,
+                // fetchAfter kosong dan dulu tidak ada bubble
+                // sama sekali. Baris terakhir dipaksa notify
+                // sekali saja, dijaga lastBubbleRowId supaya
+                // tidak dobel dengan bubble socket.
+                val latest = if (cf != null) {
+                    runCatching {
+                        CloudflareRelayClient.fetchLatest(cf, limit = 1, room = roomName)
+                    }.onFailure {
+                        RelayLog.add("FCM", "catch-up latest gagal room=$roomName: ${it.message}")
+                    }.getOrNull().orEmpty()
+                } else emptyList()
+                val rows = (fetched + latest)
+                    .distinctBy { it.id }
+                    .sortedBy { it.id }
+                val forceNotifyRowIds = latest
+                    .filter { row ->
+                        row.id > BridgeSettingsStore.lastBubbleRowId(
+                            this, group.id, backend
+                        )
+                    }
+                    .map { it.id }
+                    .toSet()
+                RelayLog.add(
+                    "FCM",
+                    "catch-up room=$roomName cursor=$cursor fetched=${fetched.size} " +
+                        "latest=${latest.lastOrNull()?.id} force=$forceNotifyRowIds"
+                )
                 if (rows.isNotEmpty()) {
-                    processRealtimeRows(rows, listOf(group), settings, emptySet(), backend)
+                    processRealtimeRows(
+                        rows, listOf(group), settings, emptySet(), backend,
+                        forceNotifyRowIds = forceNotifyRowIds
+                    )
                 }
             }
         }
@@ -833,7 +871,8 @@ class BridgePollingService : Service() {
         groups: List<LocalGroup>,
         settings: BridgeSettings,
         initialGroupIds: Set<String>,
-        backend: String = RealtimeBackend.SUPABASE
+        backend: String = RealtimeBackend.SUPABASE,
+        forceNotifyRowIds: Set<Long> = emptySet()
     ) {
         if (rows.isEmpty() || groups.isEmpty()) return
         val groupRepository = GroupRepository(this)
@@ -880,7 +919,9 @@ class BridgePollingService : Service() {
                 // salinan lokal "Kamu".
                 val isInitialRow = matchingGroups.all { it.id in initialGroupIds }
                 if (ownName && (isInitialRow ||
-                        OwnMessageStore.consumeOwn(this, backend, row))
+                        OwnMessageStore.consumeOwn(this, backend, row) ||
+                        (row.id in forceNotifyRowIds &&
+                            OwnMessageStore.isOwnRow(this, backend, row)))
                 ) return@forEach
                 // v0.4.22: vote marker teks anggota diimpor; baris
                 // marker tidak tampil, penjelasan sesudahnya tampil
@@ -927,6 +968,25 @@ class BridgePollingService : Service() {
                     val (privateGroup, local) = privatePair
                     val list = messages()
                     val idSet = ids()
+                    if (local.id in idSet && row.id in forceNotifyRowIds &&
+                        matchingGroups.none { it.id in initialGroupIds } &&
+                        !(GroupChatNavigation.appInForeground &&
+                            GroupChatNavigation.openGroupId == privateGroup.id)
+                    ) {
+                        BridgeSettingsStore.saveLastBubbleRowId(
+                            this, privateGroup.id, row.id, backend
+                        )
+                        pendingNotifies.add {
+                            runCatching {
+                                MuseNotificationHelper.showBridgeMessages(
+                                    context = applicationContext,
+                                    groupId = privateGroup.id,
+                                    groupName = privateGroup.name,
+                                    messages = listOf(local.senderLabel to local.text)
+                                )
+                            }
+                        }
+                    }
                     if (local.id !in idSet) {
                         list.add(local)
                         idSet.add(local.id)
@@ -936,6 +996,9 @@ class BridgePollingService : Service() {
                             !(GroupChatNavigation.appInForeground &&
                                 GroupChatNavigation.openGroupId == privateGroup.id)
                         ) {
+                            BridgeSettingsStore.saveLastBubbleRowId(
+                                this, privateGroup.id, row.id, backend
+                            )
                             pendingNotifies.add {
                                 runCatching {
                                     MuseNotificationHelper.showBridgeMessages(
@@ -953,7 +1016,6 @@ class BridgePollingService : Service() {
                 if (row.text.isBlank() && row.attachments.isEmpty()) return@forEach
 
                 matchingGroups.forEach { group ->
-                    if (row.id <= (cursors[group.id] ?: 0L)) return@forEach
                     // Id lokal per backend: id Cloudflare per room
                     // mulai 1, tidak boleh tertelan dedupe Supabase.
                     val localId = if (backend == RealtimeBackend.CLOUDFLARE) {
@@ -963,7 +1025,38 @@ class BridgePollingService : Service() {
                     }
                     val list = messages()
                     val idSet = ids()
-                    if (localId in idSet) return@forEach
+                    val alreadyKnown =
+                        row.id <= (cursors[group.id] ?: 0L) || localId in idSet
+                    if (alreadyKnown) {
+                        // v0.3.76: pesan sudah tersimpan/cursor
+                        // maju tapi bubble belum pernah terbit
+                        // (wake FCM) — posting heads-up+bubble
+                        // sekali, jangan simpan pesan dobel.
+                        if (row.id in forceNotifyRowIds &&
+                            group.id !in initialGroupIds &&
+                            notifiedRowIds.add(row.id) &&
+                            !(GroupChatNavigation.appInForeground &&
+                                GroupChatNavigation.openGroupId == group.id)
+                        ) {
+                            BridgeSettingsStore.saveLastBubbleRowId(
+                                this, group.id, row.id, backend
+                            )
+                            pendingNotifies.add {
+                                runCatching {
+                                    val notificationStart = SystemClock.elapsedRealtime()
+                                    MuseNotificationHelper.showBridgeMessages(
+                                        context = applicationContext,
+                                        groupId = group.id,
+                                        groupName = group.name,
+                                        messages = listOf(row.sender to row.text)
+                                    )
+                                    lastNotificationMs =
+                                        SystemClock.elapsedRealtime() - notificationStart
+                                }
+                            }
+                        }
+                        return@forEach
+                    }
                     val quote = BridgeQuote.parse(row.text)
                     // v0.1.74: impor pertama DM presiden — riwayat
                     // yang sudah ada lokal (jalur lama) jangan
@@ -1023,6 +1116,9 @@ class BridgePollingService : Service() {
                             !(GroupChatNavigation.appInForeground &&
                                 GroupChatNavigation.openGroupId == group.id)
                         ) {
+                            BridgeSettingsStore.saveLastBubbleRowId(
+                                this, group.id, row.id, backend
+                            )
                             pendingNotifies.add {
                                 runCatching {
                                     val notificationStart = SystemClock.elapsedRealtime()
