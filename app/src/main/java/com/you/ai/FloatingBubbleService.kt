@@ -186,6 +186,7 @@ class FloatingBubbleService : Service(), LifecycleOwner,
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
                                 .padding(end = 70.dp)
+                                .widthIn(max = 220.dp)
                                 .background(Color(0xFF211C33), androidx.compose.foundation.shape.RoundedCornerShape(999.dp))
                                 .padding(horizontal = 12.dp, vertical = 8.dp)
                         ) {
