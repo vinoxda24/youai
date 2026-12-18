@@ -79,7 +79,9 @@ import com.you.ai.ui.AccentPreset
 import com.you.ai.ui.AgentStore
 import com.you.ai.ui.DailyActivityPoint
 import com.you.ai.ui.FeedItem
+import com.you.ai.ui.CustomWallpaper
 import com.you.ai.ui.GlassLabState
+import com.you.ai.ui.WallpaperBitmap
 import com.you.ai.ui.GroupAttachment
 import com.you.ai.ui.GroupAttachAction
 import com.you.ai.ui.HomeTelemetry
@@ -424,6 +426,21 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // v0.3.62: crash Bos "Reading a state that was created
+        // after the snapshot was taken" saat activity attach.
+        // State snapshot global ini jangan pertama kali dibuat
+        // di dalam komposisi (snapshot komposisi sudah diambil,
+        // state yang baru lahir di dalamnya langsung dibaca =
+        // IllegalStateException). Sentuh semuanya di sini,
+        // sebelum setContent, supaya lahir di snapshot global.
+        runCatching {
+            GlassLabState.current
+            WallpaperBitmap.bitmap
+            CustomWallpaper.bitmap
+            ProfilePhotoStore.revision
+            GroupChatNavigation.openRequestTick
+            GroupChatNavigation.pendingOpenGroupId
+        }
 
         // v1.9.52: terapkan tema tersimpan sebelum UI pertama digambar.
         // v1.9.169: startup defensif — data lama rusak tidak boleh FC.

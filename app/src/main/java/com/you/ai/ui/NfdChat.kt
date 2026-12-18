@@ -1275,57 +1275,10 @@ fun NfdGroupChat(
             // nonaktif = p.gold 55% saat dynamic, p.inkSoft saat mati.
             val dynamicIcons = lab.dynamicTheme && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
             val iconTintIdle = if (dynamicIcons) p.gold.copy(alpha = 0.55f) else p.inkSoft
-            // v0.3.6 (Bos): titik indikator header grup sama
-            // seperti Muse Multi — 14dp, status tugas terakhir:
-            // kuning jalan, hijau jadi, merah stuck, hitam
-            // gagal, abu belum ada tugas. Ketuk = keterangan.
-            val latestTask = messages.lastOrNull { message ->
-                message.senderId.startsWith("bridge:") &&
-                    (message.text.contains("progres:", ignoreCase = true) ||
-                        message.text.contains("jadi:", ignoreCase = true) ||
-                        message.text.contains("stuck:", ignoreCase = true) ||
-                        message.text.contains("gagal:", ignoreCase = true))
-            }
-            val dotColor = when {
-                relayRunning -> Color(0xFFA78BFA)
-                // v0.3.26 (Bos): ngga ada tugas = warna Dynamic.
-                latestTask == null -> p.btn
-                latestTask.text.contains("gagal:", ignoreCase = true) -> Color.Black
-                latestTask.text.contains("stuck:", ignoreCase = true) -> Color(0xFFEF4444)
-                latestTask.text.contains("jadi:", ignoreCase = true) -> Color(0xFF22C55E)
-                // Progres lama = selesai otomatis (hijau).
-                taskStale(latestTask.epochMs) -> Color(0xFF22C55E)
-                else -> Color(0xFFA78BFA)
-            }
-            // v0.3.22 (Bos): indikator berkedip saat tugas
-            // berjalan, warna ikut status (kuning). Alpha dibaca
-            // di graphicsLayer supaya tidak recompose header.
-            val taskRunning = relayRunning ||
-                (latestTask != null &&
-                    latestTask.text.contains("progres:", ignoreCase = true) &&
-                    !latestTask.text.contains("jadi:", ignoreCase = true) &&
-                    !latestTask.text.contains("stuck:", ignoreCase = true) &&
-                    !latestTask.text.contains("gagal:", ignoreCase = true) &&
-                    !taskStale(latestTask.epochMs))
-            val dotPulse = if (taskRunning) {
-                val transition = androidx.compose.animation.core.rememberInfiniteTransition(
-                    label = "taskDotPulse",
-                )
-                transition.animateFloat(
-                    initialValue = 0.25f,
-                    targetValue = 1f,
-                    animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                        animation = androidx.compose.animation.core.tween(
-                            durationMillis = 650,
-                            easing = androidx.compose.animation.core.FastOutSlowInEasing,
-                        ),
-                        repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
-                    ),
-                    label = "taskDotAlpha",
-                )
-            } else {
-                null
-            }
+            // v0.3.62: titik indikator + dotPulse kondisional
+            // lama dibuang (sudah tidak dipakai sejak tombol
+            // Tugas v0.3.60; rememberInfiniteTransition di dalam
+            // if ikut jalur crash snapshot Compose).
             // v0.3.61 (Bos): tombol Tugas disejajarkan presisi
             // sama ikon pencarian + pengaturan — satu baris,
             // titik tengah vertikal sama persis (42dp), jarak
