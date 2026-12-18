@@ -1559,13 +1559,9 @@ fun NfdGroupChat(
                                 color = Color(0xFFFF2D2D), maxLines = 1,
                             )
                         }
-                        if (role.isNotBlank()) {
-                            Text(
-                                text = role,
-                                fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
-                                fontSize = 12.sp, color = Color(0xFF39FF14), maxLines = 1,
-                            )
-                        }
+                        // v0.3.60 (Bos): gelar di header
+                        // disembunyikan — chip anggota cuma
+                        // PP + lampu + waktu aktif.
                     }
                 }
             }
