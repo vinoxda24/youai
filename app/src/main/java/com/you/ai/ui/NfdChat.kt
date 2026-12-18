@@ -1605,25 +1605,20 @@ fun NfdGroupChat(
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            // Toggle Tanya Jawab — pindah dari header ke panel
-            // kontrol (v0.1.8) supaya header jadi satu baris rapi.
+            // v0.3.60 (Bos): Tanya Jawab + Jalur kirim satu
+            // baris, perampingan panel kontrol.
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("Tanya Jawab", fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = p.ink)
+                Text("Tanya Jawab", fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = p.ink, maxLines = 1)
                 PillSwitch(
                     checked = group.qaMode,
                     onCheckedChange = onToggleQa,
                 )
-            }
-            // v0.1.28 (Bos): Jalur kirim hanya Supabase/Cloudflare,
-            // WebView+Bridge dibuang dari panel. Chat pribadi akun
-            // lokal tetap terkunci relay WebView, panel disembunyikan.
-            if (group.privateAccountId == null) {
-                Text("Jalur kirim", fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = p.ink)
-                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                if (group.privateAccountId == null) {
+                    Spacer(modifier = Modifier.weight(1f))
                     listOf("Supabase" to "supabase", "Cloudflare" to "cloudflare").forEach { (label, mode) ->
                         NfdChip(
                             text = label,
