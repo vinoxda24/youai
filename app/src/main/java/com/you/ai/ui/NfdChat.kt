@@ -1084,25 +1084,6 @@ fun NfdGroupChat(
                 FlameGlyph(open = false)
             }
             Spacer(modifier = Modifier.weight(1f))
-            // v0.1.73: Kelola nempel header dalam panel.
-            if (onManageClick != null) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(p.glassSoft, RoundedCornerShape(999.dp))
-                        .clickable { onManageClick() }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "Kelola",
-                        fontFamily = NeueEinstellung,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 12.sp, color = p.ink, maxLines = 1,
-                    )
-                }
-                Spacer(modifier = Modifier.width(6.dp))
-            }
             // v0.1.8: warna ikon cari + gerigi NGIKUT DYNAMIC — sama
             // seperti ikon dock: aktif = p.gold (aksen dinamis saat
             // Tema Warna Dinamis nyala, emas Kaca Elegan saat mati);
