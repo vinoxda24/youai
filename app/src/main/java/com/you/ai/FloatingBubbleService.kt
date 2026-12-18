@@ -214,6 +214,7 @@ class FloatingBubbleService : Service(), LifecycleOwner,
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
+                                .padding(end = 2.dp)
                                 .size(22.dp)
                                 .background(Color(0xFFB7A6FF), CircleShape),
                             contentAlignment = Alignment.Center
