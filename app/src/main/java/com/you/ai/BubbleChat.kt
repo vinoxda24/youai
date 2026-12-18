@@ -1212,8 +1212,23 @@ fun BubbleChatScreen(
                             .apply()
                     }
                 )
-            }
-    )
+            },
+        contentAlignment = Alignment.TopCenter
+    ) {
+        // v0.1.97 (Bos): strip atas dikasih garis kelihatan
+        // biar ketahuan area klik tahan resize / ketuk 2x kunci.
+        Box(
+            modifier = Modifier
+                .padding(top = 6.dp)
+                .width(56.dp)
+                .height(5.dp)
+                .background(
+                    if (resizeMode) BubbleAccent
+                    else BubbleAccent.copy(alpha = 0.55f),
+                    RoundedCornerShape(999.dp)
+                )
+        )
+    }
 
     if (panelLocked) {
         Text(
