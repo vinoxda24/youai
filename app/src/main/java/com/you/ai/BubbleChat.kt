@@ -1280,7 +1280,7 @@ fun BubbleChatScreen(
                     end = (panelMaxW * (1f - panelWFrac) / 2f)
                         .coerceAtLeast(0.dp)
                 )
-                .width(36.dp)
+                .width(48.dp)
                 .height(panelMaxH * panelHFrac)
                 .pointerInput(panelMaxW) {
                     detectDragGestures(
@@ -1312,7 +1312,7 @@ fun BubbleChatScreen(
                         .coerceAtLeast(0.dp)
                 )
                 .width(panelMaxW * panelWFrac)
-                .height(36.dp)
+                .height(48.dp)
                 .pointerInput(panelMaxH) {
                     detectDragGestures(
                         onDragStart = { edgeStartH = panelHFrac },
@@ -1345,7 +1345,7 @@ fun BubbleChatScreen(
             // pojok jendela, drag terasa lepas/loncat.
             .padding(
                 end = panelMaxW * (1f - panelWFrac) / 2f + 6.dp,
-                bottom = panelMaxH * (1f - panelHFrac) + 84.dp
+                bottom = panelMaxH * (1f - panelHFrac) + 6.dp
             )
             .size(if (panelLocked) 0.dp else 48.dp)
             .clip(androidx.compose.foundation.shape.CircleShape)
