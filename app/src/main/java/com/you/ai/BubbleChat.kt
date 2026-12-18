@@ -616,7 +616,8 @@ fun BubbleChatScreen(
     openChatDirectly: Boolean = false,
     resetKey: Int = 0,
     // v0.2.5 (Bos): tombol close panel, bubble ikut hilang.
-    onClose: () -> Unit = onBack
+    onClose: () -> Unit = onBack,
+    onPanelSize: (Float, Float) -> Unit = { _, _ -> }
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     // v0.1.35 (Bos): back di chat bubble kembali ke daftar chat
@@ -731,6 +732,7 @@ fun BubbleChatScreen(
     // v0.2.3 (Bos): ukuran panel kesimpan terus tiap berubah,
     // ditutup-dibuka tidak balik semula.
     LaunchedEffect(panelWFrac, panelHFrac) {
+        onPanelSize(panelWFrac, panelHFrac)
         bubblePrefs.edit()
             .putFloat("panel_w_frac_v6", panelWFrac)
             .putFloat("panel_h_frac_v6", panelHFrac)

@@ -304,7 +304,17 @@ class FloatingBubbleService : Service(), LifecycleOwner,
                         onBack = { collapse() },
                         openChatDirectly = groupId != null,
                         resetKey = resetKey,
-                        onClose = { stopSelf() }
+                        onClose = { stopSelf() },
+                        onPanelSize = { wFrac, hFrac ->
+                            val m = resources.displayMetrics
+                            params.width = (m.widthPixels * 0.94f * wFrac).toInt()
+                            params.height = (m.heightPixels * 0.94f * hFrac).toInt()
+                            panelView?.let {
+                                runCatching {
+                                    windowManager.updateViewLayout(it, params)
+                                }
+                            }
+                        }
                     )
                 }
             }
