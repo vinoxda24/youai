@@ -1139,7 +1139,8 @@ fun NfdGroupChat(
     val memberTaskStatus = remember(roadmapTasks) {
         // v0.3.60 (Bos): anggota tidak ada tugas (atau cuma
         // tugas selesai) = indikator lampu di header hilang.
-        val priority = listOf("berjalan", "tes", "stuk", "gagal", "belum")
+        // v0.3.62 (Bos): indikator abu "belum" dihapus.
+        val priority = listOf("berjalan", "tes", "stuk", "gagal")
         roadmapTasks.groupBy { canonicalMemberKey(it.owner) }
             .mapNotNull { (key, tasks) ->
                 priority.firstOrNull { status -> tasks.any { it.status == status } }
@@ -1294,11 +1295,14 @@ fun NfdGroupChat(
             ) {
                 if (hasAnyTask) {
                     val headerTaskStatus = listOf(
-                        "berjalan", "tes", "stuk", "gagal", "belum",
+                        "berjalan", "tes", "stuk", "gagal",
                     ).firstOrNull { status ->
                         roadmapTasks.any { it.status == status }
-                    } ?: "belum"
-                    val headerTaskColor = taskStatusColor(headerTaskStatus)
+                    }
+                    // v0.3.62 (Bos): indikator abu "belum"
+                    // dihapus — cuma tugas belum = warna Dynamic.
+                    val headerTaskColor = headerTaskStatus
+                        ?.let { taskStatusColor(it) } ?: p.btn
                     Box(
                         modifier = Modifier
                             .height(28.dp)
@@ -1318,6 +1322,8 @@ fun NfdGroupChat(
                                     controlsOpen = false
                                     chatSearchOpen = false
                                     chatQuery = ""
+                                    profileLabel = null
+                                    detailOpen = false
                                 }
                             }
                             .padding(horizontal = 10.dp),
@@ -1340,6 +1346,10 @@ fun NfdGroupChat(
                         .clickable {
                             if (chatSearchOpen) chatQuery = ""
                             chatSearchOpen = !chatSearchOpen
+                            if (chatSearchOpen) {
+                                showTaskDialog = false
+                                controlsOpen = false
+                            }
                         },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1357,7 +1367,13 @@ fun NfdGroupChat(
                         .size(ElixirSpec.GlassCircle)
                         .clickable {
                                 controlsOpen = !controlsOpen
-                                if (controlsOpen) showTaskDialog = false
+                                if (controlsOpen) {
+                                    showTaskDialog = false
+                                    chatSearchOpen = false
+                                    chatQuery = ""
+                                    profileLabel = null
+                                    detailOpen = false
+                                }
                             },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -2446,7 +2462,9 @@ fun NfdGroupChat(
                                                 ringColor = p.edgeSoft,
                                                 showRing = false,
                                             )
-                                            Box(
+                                            // v0.3.62 (Bos): indikator
+                                            // abu "belum" dihapus.
+                                            if (task.status != "belum") Box(
                                                 modifier = Modifier
                                                     .align(Alignment.TopEnd)
                                                     .offset(x = 2.dp, y = (-2).dp)
@@ -2562,7 +2580,7 @@ fun NfdGroupChat(
                             ) {
                                 listOf(
                                     "berjalan", "tes", "selesai",
-                                    "stuk", "gagal", "belum",
+                                    "stuk", "gagal",
                                 ).forEach { label ->
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
