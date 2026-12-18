@@ -537,7 +537,11 @@ class BridgePollingService : Service() {
         val rescanPrefs = getSharedPreferences(
             "elixir_marker_rescan", Context.MODE_PRIVATE
         )
-        if (!rescanPrefs.getBoolean("v0199_done", false)) {
+        // v0.2.8 (Bos: PP harus otomatis): rescan berkala tiap
+        // 6 jam, bukan sekali seumur app. Marker baru/gagal
+        // download keambil sendiri tanpa update manual.
+        val lastRescan = rescanPrefs.getLong("last_rescan_ms", 0L)
+        if (System.currentTimeMillis() - lastRescan > 6 * 60 * 60 * 1000L) {
             var rescanApplied = false
             var rescanOk = true
             realtimeGroups.forEach { group ->
@@ -609,7 +613,9 @@ class BridgePollingService : Service() {
                 }
             }
             if (rescanOk) {
-                rescanPrefs.edit().putBoolean("v0199_done", true).apply()
+                rescanPrefs.edit()
+                    .putLong("last_rescan_ms", System.currentTimeMillis())
+                    .apply()
             }
             if (rescanApplied) {
                 sendBroadcast(
