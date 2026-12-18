@@ -1171,7 +1171,7 @@ fun BubbleChatScreen(
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
                 Box(
-                    modifier = Modifier.width(44.dp).height(32.dp)
+                    modifier = Modifier.size(28.dp)
                         .background(BubblePanel, RoundedCornerShape(999.dp))
                         .pointerInput(Unit) {
                             detectTapGestures(onTap = { onBack() })
@@ -1181,11 +1181,11 @@ fun BubbleChatScreen(
                     androidx.compose.foundation.Image(
                         painter = androidx.compose.ui.res.painterResource(R.drawable.ic_panel_minimize),
                         contentDescription = "Minimize",
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
                 Box(
-                    modifier = Modifier.width(44.dp).height(32.dp)
+                    modifier = Modifier.size(28.dp)
                         .background(BubblePanel, RoundedCornerShape(999.dp))
                         .pointerInput(Unit) {
                             detectTapGestures(onTap = { onClose() })
@@ -1195,7 +1195,7 @@ fun BubbleChatScreen(
                     androidx.compose.foundation.Image(
                         painter = androidx.compose.ui.res.painterResource(R.drawable.ic_panel_close),
                         contentDescription = "Close",
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
