@@ -1137,12 +1137,15 @@ fun NfdGroupChat(
     }
     // Lampu PP: status paling aktif milik anggota itu.
     val memberTaskStatus = remember(roadmapTasks) {
-        val priority = listOf("berjalan", "tes", "stuk", "gagal", "belum", "selesai")
+        // v0.3.60 (Bos): anggota tidak ada tugas (atau cuma
+        // tugas selesai) = indikator lampu di header hilang.
+        val priority = listOf("berjalan", "tes", "stuk", "gagal", "belum")
         roadmapTasks.groupBy { canonicalMemberKey(it.owner) }
-            .mapValues { (_, tasks) ->
+            .mapNotNull { (key, tasks) ->
                 priority.firstOrNull { status -> tasks.any { it.status == status } }
-                    ?: "belum"
+                    ?.let { key to it }
             }
+            .toMap()
     }
     fun taskStatusColor(status: String): Color = when (status) {
         "selesai" -> Color(0xFF22C55E)
@@ -1365,13 +1368,21 @@ fun NfdGroupChat(
                     )
                 }
                 Spacer(modifier = Modifier.height(2.dp))
+                // v0.3.60 (Bos): tidak ada anggota bertugas =
+                // titik indikator header hilang (ruang tetap,
+                // header tidak lompat).
+                val hasAnyTask = relayRunning || latestTask != null ||
+                    roadmapTasks.any { it.status != "selesai" }
                 Box(
                     modifier = Modifier
                         .size(width = 36.dp, height = 18.dp)
                         .clip(CircleShape)
-                        .clickable { showTaskDialog = !showTaskDialog },
+                        .clickable(enabled = hasAnyTask) {
+                            showTaskDialog = !showTaskDialog
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
+                    if (hasAnyTask) {
                     Box(
                         modifier = Modifier
                             // v0.3.26 (Bos): glow kecil rapat kayak
@@ -1403,6 +1414,7 @@ fun NfdGroupChat(
                                 .clip(CircleShape)
                                 .background(dotColor),
                         )
+                    }
                     }
                 }
             }
