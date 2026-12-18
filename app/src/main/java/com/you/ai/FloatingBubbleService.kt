@@ -204,6 +204,10 @@ class FloatingBubbleService : Service(), LifecycleOwner,
                                 color = Color(0xFFECE9F7),
                                 fontSize = 13.sp,
                                 maxLines = 2,
+                                textAlign = if (bubbleLeft)
+                                    androidx.compose.ui.text.style.TextAlign.Start
+                                else
+                                    androidx.compose.ui.text.style.TextAlign.End,
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                             )
                         }
