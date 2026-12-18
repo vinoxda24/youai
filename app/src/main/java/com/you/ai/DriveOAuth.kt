@@ -60,7 +60,16 @@ object DriveOAuth {
             "&scope=${enc(DriveOAuthConfig.SCOPE)}" +
             "&code_challenge=$challenge&code_challenge_method=S256" +
             "&access_type=offline&prompt=select_account%20consent"
-        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        // Chrome Custom Tab dulu (balik ke app mulus sesudah izin),
+        // fallback browser luar bila Custom Tab tak tersedia.
+        runCatching {
+            androidx.browser.customtabs.CustomTabsIntent.Builder()
+                .setShowTitle(true)
+                .build()
+                .launchUrl(ctx, Uri.parse(url))
+        }.onFailure {
+            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }
     }
 
     private fun postForm(params: Map<String, String>): JSONObject {

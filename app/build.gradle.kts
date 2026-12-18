@@ -21,8 +21,8 @@ android {
         applicationId = "com.you.ai"
         minSdk = 26
         targetSdk = 34
-        versionCode = 95
-        versionName = "0.1.94"
+        versionCode = 96
+        versionName = "0.1.95"
     }
 
     signingConfigs {
@@ -72,6 +72,8 @@ dependencies {
     implementation("androidx.savedstate:savedstate-ktx:1.2.1")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.webkit:webkit:1.12.1")
+    // v0.1.95: Chrome Custom Tab buat izin Google Drive.
+    implementation("androidx.browser:browser:1.8.0")
     // v1.9.182: WebSocket Supabase Realtime (backend punya Bos).
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 

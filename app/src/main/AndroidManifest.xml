@@ -49,7 +49,11 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="com.you.ai" android:host="oauth2redirect" />
+                <!-- Redirect Google = com.you.ai:/oauth2redirect
+                     (satu garis miring, pola EmAil): cocokkan path,
+                     BUKAN host — host bikin redirect tak tertangkap
+                     dan diam di browser (Bos v0.1.94). -->
+                <data android:scheme="com.you.ai" android:path="/oauth2redirect" />
             </intent-filter>
             <intent-filter android:label="Kirim ke Youai">
                 <action android:name="android.intent.action.SEND" />

@@ -1238,13 +1238,19 @@ class MainActivity : ComponentActivity() {
     /** Redirect OAuth Drive: tukar code, lalu backup/restore. */
     private fun handleDriveOAuthIntent(intent: Intent?) {
         val data = intent?.data ?: return
-        if (data.scheme != "com.you.ai" || data.host != "oauth2redirect") return
+        // Redirect Google com.you.ai:/oauth2redirect?code=... —
+        // host kosong, penanda di path (pola EmAil). Cek host lama
+        // bikin handler diam, backup tak pernah jalan (v0.1.94).
+        if (data.scheme != "com.you.ai" || data.path != "/oauth2redirect") return
         val code = data.getQueryParameter("code")
         if (code.isNullOrBlank()) {
-            Toast.makeText(this, "Login Google Drive batal/gagal",
+            val err = data.getQueryParameter("error") ?: "tanpa code"
+            Toast.makeText(this, "Login Google Drive gagal: $err",
                 Toast.LENGTH_LONG).show()
             return
         }
+        Toast.makeText(this, "Akun Google diterima, memproses Drive…",
+            Toast.LENGTH_SHORT).show()
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
