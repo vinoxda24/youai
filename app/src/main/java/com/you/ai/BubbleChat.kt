@@ -641,7 +641,7 @@ fun BubbleChatScreen(
         context.getSharedPreferences("elixir_tampilan", Context.MODE_PRIVATE)
     }
     var gridCols by remember {
-        mutableStateOf(3)
+        mutableStateOf(4)
     }
     var currentGroup by remember(currentGroupId) { mutableStateOf<LocalGroup?>(null) }
     // v0.1.73: akun/agen panel dimuat ulang tiap marker PP
