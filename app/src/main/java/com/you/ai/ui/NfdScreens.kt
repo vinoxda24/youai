@@ -1220,7 +1220,6 @@ private fun PengaturanPage(
                                 )
                             )
                         }
-                        com.you.ai.MuseNotificationHelper.showTestBubble(context)
                     }
                 })
             }
