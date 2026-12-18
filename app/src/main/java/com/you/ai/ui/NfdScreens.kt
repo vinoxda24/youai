@@ -3018,6 +3018,7 @@ fun GroupCard(
             Text(text = "$memberCount anggota", fontFamily = NeueEinstellung,
                 fontSize = 11.sp, color = p.inkSoft, maxLines = 1, softWrap = false,
                 overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        }
       } else {
         // v0.3.11 (Bos): 1x1 ringkas ala kontak telepon.
         Row(
