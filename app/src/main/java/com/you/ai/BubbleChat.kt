@@ -1462,15 +1462,6 @@ fun BubbleChatScreen(
                 },
             contentAlignment = Alignment.BottomEnd
         ) {
-            if (resizeMode) Box(
-                modifier = Modifier
-                    .padding(end = 4.dp, bottom = 4.dp)
-                    .size(18.dp)
-                    .border(
-                        3.dp, BubbleAccent,
-                        androidx.compose.foundation.shape.CircleShape
-                    )
-            )
         }
     }
     } // Box luar
