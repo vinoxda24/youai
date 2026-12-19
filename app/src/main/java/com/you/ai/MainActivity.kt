@@ -3315,7 +3315,7 @@ class MainActivity : ComponentActivity() {
         }
         AlertDialog.Builder(this)
             .setTitle("Izinkan Bubble Chat")
-            .setMessage("Biar chat grup muncul sebagai bubble melayang kayak Messenger, izinkan bubble buat YouAi di pengaturan sistem.")
+            .setMessage("Biar chat grup muncul sebagai bubble melayang kayak Messenger, izinkan bubble buat You Ai di pengaturan sistem.")
             .setPositiveButton("Izinkan") { _, _ ->
                 runCatching {
                     startActivity(
@@ -3352,7 +3352,7 @@ class MainActivity : ComponentActivity() {
         runCatching {
             AlertDialog.Builder(this)
                 .setTitle("Baterai Tanpa Batas")
-                .setMessage("Biar bubble chat tetap muncul walau app tidak dibuka, izinkan YouAi mengabaikan optimasi baterai (unrestricted).")
+                .setMessage("Biar bubble chat tetap muncul walau app tidak dibuka, izinkan You Ai mengabaikan optimasi baterai (unrestricted).")
                 .setPositiveButton("Izinkan") { _, _ ->
                     BatteryOpt.requestExemption(this)
                     showAutostartDialog()
@@ -3367,7 +3367,7 @@ class MainActivity : ComponentActivity() {
         runCatching {
             AlertDialog.Builder(this)
                 .setTitle("Izinkan Autostart")
-                .setMessage("Nyalakan autostart YouAi di Phone Master (Auto-start management) biar app bisa jalan sendiri dan bubble muncul tanpa membuka app dulu.")
+                .setMessage("Nyalakan autostart You Ai di Phone Master (Auto-start management) biar app bisa jalan sendiri dan bubble muncul tanpa membuka app dulu.")
                 .setPositiveButton("Buka Autostart") { _, _ ->
                     BatteryOpt.openAutostartSettings(this)
                 }

@@ -53,7 +53,7 @@
                      dan diam di browser (Bos v0.1.94). -->
                 <data android:scheme="com.you.ai" android:path="/oauth2redirect" />
             </intent-filter>
-            <intent-filter android:label="Kirim ke Youai">
+            <intent-filter android:label="Kirim ke You Ai">
                 <action android:name="android.intent.action.SEND" />
                 <action android:name="android.intent.action.SEND_MULTIPLE" />
                 <category android:name="android.intent.category.DEFAULT" />

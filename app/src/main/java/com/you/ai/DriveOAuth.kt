@@ -110,7 +110,7 @@ object DriveOAuth {
         }.getOrDefault("")
         val refresh = json.optString("refresh_token")
         if (refresh.isBlank()) throw Exception(
-            "Google tidak memberi refresh token. Cabut akses YouAi di myaccount.google.com/permissions lalu coba lagi."
+            "Google tidak memberi refresh token. Cabut akses You Ai di myaccount.google.com/permissions lalu coba lagi."
         )
         prefs.edit().putString("refresh", refresh).putString("email", email)
             .remove("verifier").apply()

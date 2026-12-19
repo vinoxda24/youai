@@ -43,7 +43,7 @@ object BubbleChat {
      * jelas pesan dari mana (grup/DM, jalur, room).
      */
     fun sourceDetail(group: LocalGroup?): String {
-        if (group == null) return "YouAi"
+        if (group == null) return "You Ai"
         // Contoh Bos: baris 1 judul, baris 2 teks kecil jenis
         // chat — DM "Chat personal/DM", grup "grup".
         return if (group.privateAccountId != null) {
@@ -122,7 +122,7 @@ object BubbleChat {
             // sendiri tidak ikut dihapus.
             val shortcut = ShortcutInfoCompat.Builder(context, shortcutId(groupId))
                 .setShortLabel(groupName.ifBlank { "Grup" })
-                .setLongLabel(groupName.ifBlank { "Grup Youai" })
+                .setLongLabel(groupName.ifBlank { "Grup You Ai" })
                 .setIcon(bubbleIcon(context))
                 .setIntent(bubbleIntent(context, groupId, groupName))
                 .setLongLived(true)

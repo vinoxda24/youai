@@ -1218,7 +1218,7 @@ class BridgePollingService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_elixir)
-            .setContentTitle("YouAi • Chat grup")
+            .setContentTitle("You Ai • Chat grup")
             .setContentText("Menunggu chat grup baru")
             .setOngoing(true)
             .setOnlyAlertOnce(true)

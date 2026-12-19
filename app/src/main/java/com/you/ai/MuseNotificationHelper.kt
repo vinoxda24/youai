@@ -160,7 +160,7 @@ object MuseNotificationHelper {
         }
         val groupBubbleChannel = NotificationChannel(
             CHANNEL_GROUP_BUBBLE,
-            "Chat Grup YouAi",
+            "Chat Grup You Ai",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
             description = "Pesan grup dengan bubble chat melayang"
@@ -502,7 +502,7 @@ object MuseNotificationHelper {
                 "Bubble diizinkan sistem (semua chat)"
             NotificationManager.BUBBLE_PREFERENCE_SELECTED ->
                 "Bubble diizinkan sistem (chat terpilih)"
-            else -> "Bubble belum diizinkan buat YouAi"
+            else -> "Bubble belum diizinkan buat You Ai"
         }
     }
 
@@ -529,7 +529,7 @@ object MuseNotificationHelper {
             context = context,
             groupId = group?.id ?: "tes-bubble",
             groupName = group?.name ?: "Tes Bubble",
-            messages = listOf("NFD" to "Tes bubble YouAi — kalau lingkaran melayang muncul, bubble jalan Bos"),
+            messages = listOf("NFD" to "Tes bubble You Ai — kalau lingkaran melayang muncul, bubble jalan Bos"),
             showStopAction = false,
             force = true
             // v0.3.58 (Bos): tidak ada auto-expand panel bubble
