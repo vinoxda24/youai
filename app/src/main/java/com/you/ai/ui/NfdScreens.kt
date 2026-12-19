@@ -1139,7 +1139,7 @@ private fun BottomDrawerBar(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "Geser ikon naik/turun",
+                            text = "Atur urutan ikon",
                             fontFamily = NeueEinstellung,
                             fontSize = 11.5.sp, color = p.inkSoft, maxLines = 1,
                             modifier = Modifier.weight(1f),
@@ -1152,10 +1152,10 @@ private fun BottomDrawerBar(
                                     editing = false
                                     save()
                                 }
-                                .padding(horizontal = 12.dp, vertical = 5.dp),
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
                         ) {
                             Text(
-                                text = "Selesai",
+                                text = "Simpan",
                                 fontFamily = NeueEinstellung,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 12.5.sp, color = p.btnInk, maxLines = 1,
@@ -1197,6 +1197,32 @@ private fun BottomDrawerBar(
                         }
                     }
                 }
+            }
+        }
+        // v0.3.83 (Bos): konfirmasi simpan urutan kayak
+        // simulasi — tombol Simpan jelas kelihatan selama
+        // mode edit tekan lama.
+        if (editing) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 12.dp, bottom = 82.dp)
+                    .zIndex(3f)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(p.ok)
+                    .clickable {
+                        editing = false
+                        save()
+                        onLainnyaOpenChange(false)
+                    }
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+            ) {
+                Text(
+                    text = "Simpan urutan",
+                    fontFamily = NeueEinstellung,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp, color = p.btnInk, maxLines = 1,
+                )
             }
         }
         // Bottom bar tetap.
