@@ -457,7 +457,9 @@ object MuseNotificationHelper {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE)
                 as? NotificationManager
             nm?.activeNotifications?.forEach { active ->
-                val shortcut = active.notification.shortcutId ?: ""
+                val shortcut = if (Build.VERSION.SDK_INT >= 29) {
+                    active.notification.shortcutId ?: ""
+                } else ""
                 if (active.id != notifId &&
                     (shortcut.startsWith("youai_group") ||
                         active.notification.channelId == CHANNEL_GROUP_BUBBLE)
