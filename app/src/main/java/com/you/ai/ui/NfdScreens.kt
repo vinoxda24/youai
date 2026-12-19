@@ -1608,16 +1608,22 @@ private fun PengaturanPage(
                     fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
                     fontSize = 15.2.sp, color = p.ink,
                 )
-                SettingRadioRow(
-                    label = "Samping",
-                    selected = !drawerBawah,
-                    onClick = { onDrawerBawahChange(false) },
-                )
-                SettingRadioRow(
-                    label = "Bawah",
-                    selected = drawerBawah,
-                    onClick = { onDrawerBawahChange(true) },
-                )
+                // v0.3.82 (Bos): pilihan Samping/Bawah sebaris
+                // kanan-kiri, jangan bertumpuk ke bawah.
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    SettingRadioRow(
+                        label = "Samping",
+                        selected = !drawerBawah,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onDrawerBawahChange(false) },
+                    )
+                    SettingRadioRow(
+                        label = "Bawah",
+                        selected = drawerBawah,
+                        modifier = Modifier.weight(1f),
+                        onClick = { onDrawerBawahChange(true) },
+                    )
+                }
                 Text(
                     text = "Mode Bawah: menu di bar bawah, tekan lama ikon buat atur letaknya, sisanya di Lainnya.",
                     fontFamily = NeueEinstellung, fontSize = 12.16.sp, color = p.inkSoft,
