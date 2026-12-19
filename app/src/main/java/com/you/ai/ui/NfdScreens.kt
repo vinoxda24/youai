@@ -1759,13 +1759,16 @@ private fun PengaturanPage(
                     fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft,
                 )
                 Spacer(modifier = Modifier.height(10.dp))
-                WideButton(text = "Backup ke Google Drive", primary = true, onClick = onDriveBackup)
+                // v0.3.82 (Bos): 4 tombol jadi 2 baris, 2 per baris kanan-kiri.
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WideButton(text = "Backup Drive", primary = true, modifier = Modifier.weight(1f), onClick = onDriveBackup)
+                    WideButton(text = "Restore Drive", primary = false, withBg = true, modifier = Modifier.weight(1f), onClick = onDriveRestore)
+                }
                 Spacer(modifier = Modifier.height(8.dp))
-                WideButton(text = "Restore dari Google Drive", primary = false, withBg = true, onClick = onDriveRestore)
-                Spacer(modifier = Modifier.height(8.dp))
-                WideButton(text = "Backup offline (file)", primary = false, withBg = true, onClick = onExportBackup)
-                Spacer(modifier = Modifier.height(8.dp))
-                WideButton(text = "Restore dari file", primary = false, withBg = true, onClick = onImportBackup)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WideButton(text = "Backup File", primary = false, withBg = true, modifier = Modifier.weight(1f), onClick = onExportBackup)
+                    WideButton(text = "Restore File", primary = false, withBg = true, modifier = Modifier.weight(1f), onClick = onImportBackup)
+                }
             }
         }
         Spacer(modifier = Modifier.height(28.dp))
@@ -2050,10 +2053,10 @@ private fun SettingSwitchRow(
 }
 
 @Composable
-private fun WideButton(text: String, primary: Boolean, withBg: Boolean = false, onClick: () -> Unit) {
+private fun WideButton(text: String, primary: Boolean, withBg: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val p = NfdColors
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(999.dp))
             // v0.1.35 (Bos): bg harus KELIHATAN — glassSoft
