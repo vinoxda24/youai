@@ -321,6 +321,9 @@ fun NfdHome(
             ) {
                 ElixirTopBar(
                     selectedTab = selectedTab,
+                    // v0.3.82 (Bos): mode Bawah hamburger atas hilang,
+                    // pindah menggantikan titik tiga di bottom bar.
+                    showBurger = !drawerBawah,
                     drawerOpen = if (drawerBawah) lainnyaOpen else drawerOpen,
                     onToggleDrawer = {
                         if (drawerBawah) lainnyaOpen = !lainnyaOpen
@@ -1256,8 +1259,11 @@ private fun BottomDrawerBar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
+                    // v0.3.82 (Bos): ikon Lainnya pakai hamburger,
+                    // menggantikan titik tiga — burger pindah dari
+                    // kiri atas ke sini di mode Bawah.
                     Icon(
-                        painter = painterResource(R.drawable.ic_dz_dots_horizontal),
+                        painter = painterResource(R.drawable.ic_dz_menu),
                         contentDescription = "Lainnya",
                         tint = when {
                             lainnyaActive -> p.btnInk
@@ -1284,6 +1290,7 @@ private fun BottomDrawerBar(
 @Composable
 private fun ElixirTopBar(
     selectedTab: NfdTab,
+    showBurger: Boolean = true,
     drawerOpen: Boolean,
     onToggleDrawer: () -> Unit,
     onSyncQuotas: () -> Unit,
@@ -1377,8 +1384,12 @@ private fun ElixirTopBar(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // Logo api: lingkaran kaca bilah atas (42), glyph proporsional.
-        GlassCircleButton(onClick = onToggleDrawer) {
-            FlameGlyph(open = drawerOpen)
+        // v0.3.82 (Bos): mode Bawah hamburger ini tidak tampil,
+        // sudah pindah ke ikon Lainnya di bottom bar.
+        if (showBurger) {
+            GlassCircleButton(onClick = onToggleDrawer) {
+                FlameGlyph(open = drawerOpen)
+            }
         }
         // v0.3.3 (Bos): bilah atas teks nama halaman (AGEN dst),
         // judul besar di bawahnya dihapus di semua halaman.
