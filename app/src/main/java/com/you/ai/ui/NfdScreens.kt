@@ -2318,7 +2318,9 @@ private fun AkunPage(
                                 StatusPill(status)
                             }
                         } else {
-                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
+                        Column(modifier = Modifier.padding(
+                            horizontal = if (gridCols >= 4) 8.dp else 12.dp,
+                            vertical = if (gridCols >= 4) 10.dp else 12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 // Spek simulasi: avatar + titik online
                                 // 12dp menempel kanan-bawah avatar.
@@ -2368,14 +2370,20 @@ private fun AkunPage(
                                 StatusPill(status)
                             }
                             Spacer(modifier = Modifier.height(9.dp))
-                            QuotaRow(label = if (gridCols >= 3) "W" else "Weekly", percent = account.usageQuota?.weeklyUsedPercent)
+                            QuotaRow(label = if (gridCols >= 3) "W" else "Weekly",
+                                percent = account.usageQuota?.weeklyUsedPercent,
+                                compact = gridCols >= 3)
                             Spacer(modifier = Modifier.height(8.dp))
-                            QuotaRow(label = if (gridCols >= 3) "A" else "Additional", percent = account.usageQuota?.additionalUsedPercent)
+                            QuotaRow(label = if (gridCols >= 3) "A" else "Additional",
+                                percent = account.usageQuota?.additionalUsedPercent,
+                                compact = gridCols >= 3)
                             if (!account.lastOpenedText.isNullOrBlank() && account.lastOpenedText != "Belum dibuka") {
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
                                     text = account.lastOpenedText,
-                                    fontFamily = NeueEinstellung, fontSize = 12.sp, color = p.inkSoft,
+                                    fontFamily = NeueEinstellung,
+                                    fontSize = if (gridCols >= 3) 10.5.sp else 12.sp,
+                                    color = p.inkSoft,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 )
                             }
@@ -2618,21 +2626,27 @@ private fun ProxyDialog(onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun QuotaRow(label: String, percent: Int?) {
+private fun QuotaRow(label: String, percent: Int?, compact: Boolean = false) {
     val p = NfdColors
+    // Grid 3-4 kolom kartu sempit: label "W"/"A" jangan makan 70dp,
+    // persen jangan pecah digit per baris (Bos: rapihin kartu AKUN).
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             text = label,
-            fontFamily = NeueEinstellung, fontSize = 13.sp, color = p.inkSoft,
-            modifier = Modifier.width(70.dp),
+            fontFamily = NeueEinstellung,
+            fontSize = if (compact) 11.sp else 13.sp, color = p.inkSoft,
+            modifier = Modifier.width(if (compact) 14.dp else 70.dp),
+            maxLines = 1, softWrap = false,
         )
         QuotaBar(percent = percent ?: 0, modifier = Modifier.weight(1f))
-        Spacer(modifier = Modifier.width(10.dp))
+        Spacer(modifier = Modifier.width(if (compact) 4.dp else 10.dp))
         Text(
             text = if (percent == null) "—" else "$percent%",
-            fontFamily = NeueEinstellung, fontSize = 13.sp, color = p.ink,
-            modifier = Modifier.width(38.dp),
+            fontFamily = NeueEinstellung,
+            fontSize = if (compact) 11.sp else 13.sp, color = p.ink,
+            modifier = Modifier.width(if (compact) 34.dp else 38.dp),
             textAlign = TextAlign.End,
+            maxLines = 1, softWrap = false,
         )
     }
 }
