@@ -1060,7 +1060,9 @@ private fun BottomDrawerBar(
     val barTabs = order.take(barCount)
     val trayTabs = order.drop(barCount)
     val selectedInTray = trayTabs.any { isActive(it) }
-    val barBg = p.solidSurface
+    // v0.3.85 (Bos): BG bottom bar + kotak Lainnya sama
+    // persis BG utama app (p.bgEnd), jangan beda tingkat.
+    val barBg = p.bgEnd
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Klik luar nutup kotak Lainnya.
@@ -1240,9 +1242,13 @@ private fun BottomDrawerBar(
                 .padding(vertical = 10.dp),
             contentAlignment = Alignment.Center,
         ) {
+        // v0.3.85 (Bos presisi): Row full lebar, tiap slot
+        // weight(1f) sama lebar persis. Ikon selalu di tengah
+        // slotnya, jadi jarak antar ikon sama dan sumbu bar
+        // tepat di tengah layar berapa pun jumlah slot.
         Row(
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             // Slot bar: ikon menu + hamburger Lainnya di
             // posisi lainnyaPos (bisa dipindah tekan lama).
@@ -1251,6 +1257,8 @@ private fun BottomDrawerBar(
                 val lainnyaActive = selectedInTray && !editing
                 Box(
                     modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
                         .zIndex(if (draggingLainnya) 2f else 0f)
                         .graphicsLayer {
                             if (draggingLainnya) {
@@ -1286,7 +1294,7 @@ private fun BottomDrawerBar(
                                 onDrag = { change, dragAmount ->
                                     change.consume()
                                     lainnyaDragX += dragAmount.x
-                                    val step = 44.dp.toPx()
+                                    val step = itemWidthsPx.values.firstOrNull() ?: 72.dp.toPx()
                                     while (lainnyaDragX > step / 2f &&
                                         lainnyaPos < barCount
                                     ) {
@@ -1304,9 +1312,6 @@ private fun BottomDrawerBar(
                                 },
                             )
                         }
-                        .height(48.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .then(if (lainnyaActive) Modifier.background(p.ok) else Modifier)
                         .clickable {
                             if (editing) {
                                 editing = false
@@ -1315,10 +1320,19 @@ private fun BottomDrawerBar(
                             } else {
                                 onLainnyaOpenChange(!lainnyaOpen)
                             }
-                        }
-                        .padding(horizontal = if (lainnyaActive) 16.dp else 14.dp),
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
+                  Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp)
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .then(if (lainnyaActive) Modifier.background(p.ok) else Modifier)
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.Center,
+                  ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -1340,9 +1354,11 @@ private fun BottomDrawerBar(
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 14.sp, color = p.btnInk,
                                 maxLines = 1, softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
+                  }
                 }
               }
               if (slot < barCount) {
@@ -1351,15 +1367,23 @@ private fun BottomDrawerBar(
                     val active = isActive(tab) && !editing
                     Box(
                         modifier = Modifier
+                            .weight(1f)
                             .onSizeChanged { itemWidthsPx[tab] = it.width.toFloat() }
                             .draggableMenu(tab)
                             .height(48.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .then(if (active) Modifier.background(p.ok) else Modifier)
-                            .clickable(enabled = !editing) { onSelect(tab) }
-                            .padding(horizontal = if (active) 16.dp else 14.dp),
+                            .clickable(enabled = !editing) { onSelect(tab) },
                         contentAlignment = Alignment.Center,
                     ) {
+                      Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp)
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .then(if (active) Modifier.background(p.ok) else Modifier)
+                            .padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.Center,
+                      ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -1380,6 +1404,7 @@ private fun BottomDrawerBar(
                                 )
                             }
                         }
+                      }
                     }
                 }
               }
