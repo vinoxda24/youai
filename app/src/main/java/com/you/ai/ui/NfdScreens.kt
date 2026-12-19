@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
@@ -30,6 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material3.DropdownMenu
@@ -39,6 +42,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
@@ -99,7 +106,7 @@ enum class NfdTab(val label: String, val icon: Int) {
     AKUN("Akun", R.drawable.ic_dz_circle_user),
     GRUP("Grup", R.drawable.ic_dz_users),
     AGEN("Agen", R.drawable.ic_dz_user),
-    AKTIVITAS("Aktivitas & Tools", R.drawable.ic_dz_chart_column),
+    AKTIVITAS("Tools", R.drawable.ic_dz_chart_column),
     PENGATURAN("Pengaturan", R.drawable.ic_dz_gear),
     OBROLAN("Obrolan", R.drawable.ic_dz_message_square),
 }
@@ -199,6 +206,16 @@ fun NfdHome(
     val dialogHost = remember { GlassDialogHost() }
     var showGlassLab by remember { mutableStateOf(false) }
     var drawerOpen by remember { mutableStateOf(false) }
+    // v0.3.81 (Bos): drawer dua mode — Samping (default, persis
+    // sekarang) / Bawah (bottom bar). Setting di Pengaturan.
+    val homeContext = LocalContext.current
+    val drawerModePrefs = remember {
+        homeContext.getSharedPreferences("elixir_drawer", android.content.Context.MODE_PRIVATE)
+    }
+    var drawerBawah by remember {
+        mutableStateOf(drawerModePrefs.getString("drawer_mode", "samping") == "bawah")
+    }
+    var lainnyaOpen by remember { mutableStateOf(false) }
     var chatSearchOpen by remember { mutableStateOf(false) }
     var chatQuery by remember { mutableStateOf("") }
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -209,7 +226,7 @@ fun NfdHome(
     // konten (garis vertikal kelihatan). Lebar isi panel sama.
     val drawerWidthDp = minOf(screenWidthDp * ElixirSpec.DrawerWidthFraction, 184f) + 10f
     val progress by androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (drawerOpen) 1f else 0f,
+        targetValue = if (drawerOpen && !drawerBawah) 1f else 0f,
         animationSpec = androidx.compose.animation.core.tween(
             durationMillis = 420,
             easing = androidx.compose.animation.core.CubicBezierEasing(0.215f, 0.61f, 0.355f, 1f),
@@ -280,7 +297,8 @@ fun NfdHome(
                 // Tanpa tint tembus: halaman langsung di atas
                 // latar gambar; kartu kaca mem-blur gambar itu.
                 // Seret dari tepi kiri (≤30dp) membuka, seret balik menutup.
-                .pointerInput(drawerOpen) {
+                .pointerInput(drawerOpen, drawerBawah) {
+                    if (drawerBawah) return@pointerInput
                     detectHorizontalDragGestures(
                         onDragEnd = { },
                         onHorizontalDrag = { change, dragAmount ->
@@ -303,8 +321,11 @@ fun NfdHome(
             ) {
                 ElixirTopBar(
                     selectedTab = selectedTab,
-                    drawerOpen = drawerOpen,
-                    onToggleDrawer = { drawerOpen = !drawerOpen },
+                    drawerOpen = if (drawerBawah) lainnyaOpen else drawerOpen,
+                    onToggleDrawer = {
+                        if (drawerBawah) lainnyaOpen = !lainnyaOpen
+                        else drawerOpen = !drawerOpen
+                    },
                     onSyncQuotas = actions.onSyncQuotas,
                     syncing = syncing,
                     searchOpen = chatSearchOpen,
@@ -318,7 +339,10 @@ fun NfdHome(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                        .padding(
+                            start = 16.dp, end = 16.dp, top = 8.dp,
+                            bottom = if (drawerBawah) 76.dp else 0.dp,
+                        ),
                 ) {
                     when (selectedTab) {
                         NfdTab.AKUN -> AkunPage(
@@ -424,6 +448,15 @@ fun NfdHome(
                             searchQuery = "",
                         )
                         NfdTab.PENGATURAN -> PengaturanPage(
+                            drawerBawah = drawerBawah,
+                            onDrawerBawahChange = { bawah ->
+                                drawerBawah = bawah
+                                drawerOpen = false
+                                lainnyaOpen = false
+                                drawerModePrefs.edit()
+                                    .putString("drawer_mode", if (bawah) "bawah" else "samping")
+                                    .apply()
+                            },
                             accounts = accounts,
                             onOpenGlassLab = { showGlassLab = true },
                             onExportBackup = actions.onExportBackup,
@@ -434,6 +467,17 @@ fun NfdHome(
                     }
                 }
             }
+            }
+            if (drawerBawah) {
+                BottomDrawerBar(
+                    selectedTab = selectedTab,
+                    onSelect = { tab ->
+                        onTabSelected(tab)
+                        lainnyaOpen = false
+                    },
+                    lainnyaOpen = lainnyaOpen,
+                    onLainnyaOpenChange = { lainnyaOpen = it },
+                )
             }
             // v0.3.8 (Bos video): penangkap ketuk transparan
             // di atas konten DIBUANG — dia memblokir scroll
@@ -571,7 +615,7 @@ private fun ElixirDrawer(
             NfdTab.GRUP to DrawerItem(NfdTab.GRUP, "Grup", null, p.btn),
             NfdTab.AGEN to DrawerItem(NfdTab.AGEN, "Agen", null, p.btn),
             NfdTab.AKUN to DrawerItem(NfdTab.AKUN, "Akun", accountsCount.takeIf { it > 0 }?.toString(), p.btn),
-            NfdTab.AKTIVITAS to DrawerItem(NfdTab.AKTIVITAS, "Aktivitas & Tools", null, p.btn),
+            NfdTab.AKTIVITAS to DrawerItem(NfdTab.AKTIVITAS, "Tools", null, p.btn),
             NfdTab.PENGATURAN to DrawerItem(NfdTab.PENGATURAN, "Pengaturan", null, p.btn),
         )
         // v0.3.23 (Bos): menu drawer tekan lama + seret untuk
@@ -814,6 +858,429 @@ private fun ElixirDrawer(
     }
 }
 
+// ======================================================================
+// v0.3.81 (Bos): DRAWER BAWAH — bottom bar tetap, tab aktif pil
+// ikon+label, tab lain ikon saja. Semua menu bisa dipindah
+// letak/urutan tekan lama (goyang) lalu geser, termasuk naik ke
+// bar / turun ke Lainnya (maks 5 ikon + Lainnya, min 2).
+// Kotak Lainnya slide ke atas dari bar, bukan popup: lebar pres
+// ikut isi, background sama persis bar, strip kecil pres rapat
+// di atasnya bisa digeser turun buat nutup.
+// ======================================================================
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun BottomDrawerBar(
+    selectedTab: NfdTab,
+    onSelect: (NfdTab) -> Unit,
+    lainnyaOpen: Boolean,
+    onLainnyaOpenChange: (Boolean) -> Unit,
+) {
+    val p = NfdColors
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val prefs = remember {
+        context.getSharedPreferences("elixir_drawer", android.content.Context.MODE_PRIVATE)
+    }
+    val defaultOrder = listOf(
+        NfdTab.CHAT, NfdTab.GRUP, NfdTab.AKUN,
+        NfdTab.AGEN, NfdTab.AKTIVITAS, NfdTab.PENGATURAN,
+    )
+    var order by remember {
+        val saved = prefs.getString("bottom_order", null)
+            ?.split(",")
+            ?.mapNotNull { name -> NfdTab.entries.firstOrNull { it.name == name } }
+            ?.distinct()
+        mutableStateOf(
+            if (saved != null && saved.size == defaultOrder.size &&
+                saved.containsAll(defaultOrder)
+            ) saved else defaultOrder
+        )
+    }
+    var barCount by remember {
+        mutableStateOf(prefs.getInt("bottom_count", 3).coerceIn(2, 5))
+    }
+    var editing by remember { mutableStateOf(false) }
+    var draggingTab by remember { mutableStateOf<NfdTab?>(null) }
+    var dragX by remember { mutableStateOf(0f) }
+    var dragY by remember { mutableStateOf(0f) }
+    val itemWidthsPx = remember { mutableMapOf<NfdTab, Float>() }
+
+    fun save() {
+        prefs.edit()
+            .putString("bottom_order", order.joinToString(",") { it.name })
+            .putInt("bottom_count", barCount)
+            .apply()
+    }
+    fun isActive(tab: NfdTab): Boolean =
+        tab == selectedTab || (tab == NfdTab.AKTIVITAS && selectedTab == NfdTab.OBROLAN)
+
+    // Goyang mode edit.
+    val wiggle = androidx.compose.animation.core.rememberInfiniteTransition(label = "wiggle")
+    val wiggleDeg by wiggle.animateFloat(
+        initialValue = -2f, targetValue = 2f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            animation = androidx.compose.animation.core.tween(110),
+            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+        ),
+        label = "wiggleDeg",
+    )
+
+    // Geser item: kiri/kanan tukar urutan di bar, atas/bawah
+    // pindah bar <-> Lainnya, vertikal di Lainnya tukar urutan.
+    fun onDrag(tab: NfdTab, dx: Float, dy: Float) {
+        dragX += dx
+        dragY += dy
+        var guard = 0
+        while (guard++ < 8) {
+            val cur = order.indexOf(tab)
+            if (cur < 0) break
+            val inBar = cur < barCount
+            val w = itemWidthsPx[tab] ?: with(density) { 56.dp.toPx() }
+            val rowH = with(density) { 46.dp.toPx() }
+            val vertThreshold = with(density) { 36.dp.toPx() }
+            when {
+                // Bar -> Lainnya (geser naik).
+                inBar && dragY < -vertThreshold && barCount > 2 -> {
+                    val newOrder = order.toMutableList()
+                    newOrder.removeAt(cur)
+                    newOrder.add(barCount - 1, tab)
+                    order = newOrder
+                    barCount -= 1
+                    dragY = 0f
+                    save()
+                }
+                // Lainnya -> bar (geser turun).
+                !inBar && dragY > vertThreshold && barCount < 5 -> {
+                    val newOrder = order.toMutableList()
+                    newOrder.removeAt(cur)
+                    newOrder.add(barCount, tab)
+                    order = newOrder
+                    barCount += 1
+                    dragY = 0f
+                    save()
+                }
+                // Tukar kiri/kanan di bar.
+                inBar && dragX > w / 2f && cur < barCount - 1 -> {
+                    val newOrder = order.toMutableList()
+                    newOrder.removeAt(cur)
+                    newOrder.add(cur + 1, tab)
+                    order = newOrder
+                    dragX -= w
+                    save()
+                }
+                inBar && dragX < -w / 2f && cur > 0 -> {
+                    val newOrder = order.toMutableList()
+                    newOrder.removeAt(cur)
+                    newOrder.add(cur - 1, tab)
+                    order = newOrder
+                    dragX += w
+                    save()
+                }
+                // Tukar atas/bawah di Lainnya.
+                !inBar && dragY > rowH / 2f && cur < order.lastIndex -> {
+                    val newOrder = order.toMutableList()
+                    newOrder.removeAt(cur)
+                    newOrder.add(cur + 1, tab)
+                    order = newOrder
+                    dragY -= rowH
+                    save()
+                }
+                !inBar && dragY < -rowH / 2f && cur > barCount -> {
+                    val newOrder = order.toMutableList()
+                    newOrder.removeAt(cur)
+                    newOrder.add(cur - 1, tab)
+                    order = newOrder
+                    dragY += rowH
+                    save()
+                }
+                else -> break
+            }
+        }
+    }
+
+    fun Modifier.draggableMenu(tab: NfdTab): Modifier = this
+        .zIndex(if (draggingTab == tab) 2f else 0f)
+        .graphicsLayer {
+            if (draggingTab == tab) {
+                translationX = dragX
+                translationY = dragY
+                scaleX = 1.08f
+                scaleY = 1.08f
+                shadowElevation = 12f
+            } else if (editing) {
+                rotationZ = wiggleDeg
+            }
+        }
+        .pointerInput(tab) {
+            detectDragGesturesAfterLongPress(
+                onDragStart = {
+                    buzzLongPress(context)
+                    if (!editing) {
+                        editing = true
+                        onLainnyaOpenChange(true)
+                    }
+                    draggingTab = tab
+                    dragX = 0f
+                    dragY = 0f
+                },
+                onDragEnd = {
+                    save()
+                    draggingTab = null
+                    dragX = 0f
+                    dragY = 0f
+                },
+                onDragCancel = {
+                    save()
+                    draggingTab = null
+                    dragX = 0f
+                    dragY = 0f
+                },
+                onDrag = { change, dragAmount ->
+                    change.consume()
+                    onDrag(tab, dragAmount.x, dragAmount.y)
+                },
+            )
+        }
+
+    val barTabs = order.take(barCount)
+    val trayTabs = order.drop(barCount)
+    val selectedInTray = trayTabs.any { isActive(it) }
+    val barBg = p.solidSurface
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Klik luar nutup kotak Lainnya.
+        if ((lainnyaOpen || editing) && draggingTab == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable {
+                        if (editing) {
+                            editing = false
+                            save()
+                        }
+                        onLainnyaOpenChange(false)
+                    },
+            )
+        }
+        // Kotak Lainnya: slide ke atas dari bar, lebar pres isi,
+        // background sama persis bar, strip pres rapat.
+        AnimatedVisibility(
+            visible = lainnyaOpen || editing,
+            enter = slideInVertically(initialOffsetY = { it }),
+            exit = slideOutVertically(targetOffsetY = { it }),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 12.dp, bottom = 82.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .width(IntrinsicSize.Max)
+                    .clip(
+                        RoundedCornerShape(
+                            topStart = 16.dp, topEnd = 16.dp,
+                            bottomStart = 6.dp, bottomEnd = 6.dp,
+                        )
+                    )
+                    .background(barBg)
+                    .padding(horizontal = 4.dp, vertical = 3.dp),
+            ) {
+                // Strip pegangan: geser turun nutup.
+                var stripDrag by remember { mutableStateOf(0f) }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .pointerInput(Unit) {
+                            detectVerticalDragGestures(
+                                onDragEnd = { stripDrag = 0f },
+                                onDragCancel = { stripDrag = 0f },
+                                onVerticalDrag = { change, dragAmount ->
+                                    change.consume()
+                                    stripDrag += dragAmount
+                                    if (stripDrag > 36.dp.toPx()) {
+                                        editing = false
+                                        save()
+                                        onLainnyaOpenChange(false)
+                                        stripDrag = 0f
+                                    }
+                                },
+                            )
+                        }
+                        .padding(vertical = 3.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(36.dp)
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(p.inkSoft.copy(alpha = 0.55f)),
+                    )
+                }
+                if (editing) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Geser ikon naik/turun",
+                            fontFamily = NeueEinstellung,
+                            fontSize = 11.5.sp, color = p.inkSoft, maxLines = 1,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(p.ok)
+                                .clickable {
+                                    editing = false
+                                    save()
+                                }
+                                .padding(horizontal = 12.dp, vertical = 5.dp),
+                        ) {
+                            Text(
+                                text = "Selesai",
+                                fontFamily = NeueEinstellung,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.5.sp, color = p.btnInk, maxLines = 1,
+                            )
+                        }
+                    }
+                }
+                trayTabs.forEach { tab ->
+                    key(tab) {
+                        val active = isActive(tab)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .draggableMenu(tab)
+                                .clip(RoundedCornerShape(12.dp))
+                                .then(
+                                    if (active && !editing) Modifier.background(p.ok)
+                                    else Modifier
+                                )
+                                .clickable(enabled = !editing) { onSelect(tab) }
+                                .padding(horizontal = 10.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(tab.icon),
+                                contentDescription = tab.label,
+                                tint = if (active && !editing) p.btnInk else p.btn,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(
+                                text = tab.label,
+                                fontFamily = NeueEinstellung,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp,
+                                color = if (active && !editing) p.btnInk else p.ink,
+                                maxLines = 1, softWrap = false,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        // Bottom bar tetap.
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(barBg)
+                .navigationBarsPadding()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            barTabs.forEach { tab ->
+                key(tab) {
+                    val active = isActive(tab) && !editing
+                    Box(
+                        modifier = Modifier
+                            .onSizeChanged { itemWidthsPx[tab] = it.width.toFloat() }
+                            .draggableMenu(tab)
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .then(if (active) Modifier.background(p.ok) else Modifier)
+                            .clickable(enabled = !editing) { onSelect(tab) }
+                            .padding(horizontal = if (active) 16.dp else 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        ) {
+                            Icon(
+                                painter = painterResource(tab.icon),
+                                contentDescription = tab.label,
+                                tint = if (active) p.btnInk else p.inkSoft,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            if (active) {
+                                Text(
+                                    text = tab.label,
+                                    fontFamily = NeueEinstellung,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp, color = p.btnInk,
+                                    maxLines = 1, softWrap = false,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            // Lainnya selalu di ujung kanan bar.
+            val lainnyaActive = selectedInTray && !editing
+            Box(
+                modifier = Modifier
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .then(if (lainnyaActive) Modifier.background(p.ok) else Modifier)
+                    .clickable {
+                        if (editing) {
+                            editing = false
+                            save()
+                            onLainnyaOpenChange(false)
+                        } else {
+                            onLainnyaOpenChange(!lainnyaOpen)
+                        }
+                    }
+                    .padding(horizontal = if (lainnyaActive) 16.dp else 14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_dz_dots_horizontal),
+                        contentDescription = "Lainnya",
+                        tint = when {
+                            lainnyaActive -> p.btnInk
+                            lainnyaOpen || editing -> p.btn
+                            else -> p.inkSoft
+                        },
+                        modifier = Modifier.size(22.dp),
+                    )
+                    if (lainnyaActive) {
+                        Text(
+                            text = "Lainnya",
+                            fontFamily = NeueEinstellung,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.sp, color = p.btnInk,
+                            maxLines = 1, softWrap = false,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun ElixirTopBar(
     selectedTab: NfdTab,
@@ -1028,6 +1495,8 @@ private fun ElixirTopBar(
 
 @Composable
 private fun PengaturanPage(
+    drawerBawah: Boolean = false,
+    onDrawerBawahChange: (Boolean) -> Unit = {},
     accounts: List<MuseAccount> = emptyList(),
     onOpenGlassLab: () -> Unit,
     onExportBackup: () -> Unit,
@@ -1117,6 +1586,30 @@ private fun PengaturanPage(
                 PillSwitch(
                     checked = lab.followSystem,
                     onCheckedChange = { GlassLabState.update(context, lab.copy(followSystem = it)) },
+                )
+            }
+        }
+        // --- Drawer Samping/Bawah (Bos v0.3.81) ---
+        GlassCard(shape = RoundedCornerShape(ElixirSpec.CardRadius)) {
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp)) {
+                Text(
+                    text = "Drawer",
+                    fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.2.sp, color = p.ink,
+                )
+                SettingRadioRow(
+                    label = "Samping",
+                    selected = !drawerBawah,
+                    onClick = { onDrawerBawahChange(false) },
+                )
+                SettingRadioRow(
+                    label = "Bawah",
+                    selected = drawerBawah,
+                    onClick = { onDrawerBawahChange(true) },
+                )
+                Text(
+                    text = "Mode Bawah: menu di bar bawah, tekan lama ikon buat atur letaknya, sisanya di Lainnya.",
+                    fontFamily = NeueEinstellung, fontSize = 12.16.sp, color = p.inkSoft,
                 )
             }
         }
