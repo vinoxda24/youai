@@ -720,7 +720,7 @@ private fun ElixirDrawer(
                                         translationY = dragOffsetPx
                                         scaleX = 1.03f
                                         scaleY = 1.03f
-                                        shadowElevation = 12f
+                                        // v0.3.90 (Bos): tanpa shadow, drag bersih tanpa kotak hitam
                                     }
                                 }
                                 .clip(RoundedCornerShape(16.dp))
@@ -1028,7 +1028,7 @@ private fun BottomDrawerBar(
                 translationY = dragY
                 scaleX = 1.08f
                 scaleY = 1.08f
-                shadowElevation = 12f
+                                        // v0.3.90 (Bos): tanpa shadow, drag bersih tanpa kotak hitam
             } else if (editing) {
                 rotationZ = wiggleDeg
             }
@@ -1258,7 +1258,7 @@ private fun BottomDrawerBar(
                                 translationY = lainnyaDragY
                                 scaleX = 1.08f
                                 scaleY = 1.08f
-                                shadowElevation = 12f
+                                        // v0.3.90 (Bos): tanpa shadow, drag bersih tanpa kotak hitam
                             } else if (editing) {
                                 rotationZ = wiggleDeg
                             }
