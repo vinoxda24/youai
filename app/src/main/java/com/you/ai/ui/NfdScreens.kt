@@ -1226,17 +1226,23 @@ private fun BottomDrawerBar(
             }
         }
         // Bottom bar tetap.
-        Row(
+        // v0.3.84 (Bos): kelompok ikon benar-benar di tengah
+        // layar, seimbang kiri-kanan. Kotak bar full lebar,
+        // baris ikon dibungkus pas isi lalu ditaruh persis
+        // di tengah kotak — bukan arrangement di Row full
+        // lebar yang kemarin hasilnya ngumpul di kanan.
+        Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .background(barBg)
                 .navigationBarsPadding()
-                .padding(horizontal = 8.dp, vertical = 10.dp),
+                .padding(vertical = 10.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+        Row(
             verticalAlignment = Alignment.CenterVertically,
-            // v0.3.83 (Bos): ikon dirapatkan ke tengah,
-            // jangan menyebar mojok ke pinggir.
-            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             // Slot bar: ikon menu + hamburger Lainnya di
             // posisi lainnyaPos (bisa dipindah tekan lama).
@@ -1378,6 +1384,7 @@ private fun BottomDrawerBar(
                 }
               }
             }
+        }
         }
     }
 }
