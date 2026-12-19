@@ -2412,7 +2412,7 @@ fun NfdGroupChat(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
-                                "Mission Control",
+                                "Kerja",
                                 fontFamily = NeueEinstellung,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 16.sp,

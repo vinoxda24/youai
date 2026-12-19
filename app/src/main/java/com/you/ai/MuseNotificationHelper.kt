@@ -450,8 +450,23 @@ object MuseNotificationHelper {
             .build()
 
         runCatching {
+            // Bos: bubble kadang 2 numpuk. Satu bubble saja:
+            // batalkan notifikasi bubble grup lain yang masih
+            // aktif (termasuk sisa versi lama) sebelum posting.
+            val notifId = ("relay_$groupId").hashCode()
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE)
+                as? NotificationManager
+            nm?.activeNotifications?.forEach { active ->
+                val shortcut = active.notification.shortcutId ?: ""
+                if (active.id != notifId &&
+                    (shortcut.startsWith("youai_group") ||
+                        active.notification.channelId == CHANNEL_GROUP_BUBBLE)
+                ) {
+                    nm.cancel(active.id)
+                }
+            }
             NotificationManagerCompat.from(context)
-                .notify(("relay_$groupId").hashCode(), notification)
+                .notify(notifId, notification)
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE)
                 as? NotificationManager
             val channel = manager?.getNotificationChannel(CHANNEL_GROUP_BUBBLE)
