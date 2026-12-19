@@ -910,6 +910,8 @@ private fun BottomDrawerBar(
         mutableStateOf(prefs.getInt("bottom_lainnya_pos", 3).coerceIn(0, 5))
     }
     var lainnyaDragX by remember { mutableStateOf(0f) }
+    var lainnyaDragY by remember { mutableStateOf(0f) }
+    var lainnyaWidthPx by remember { mutableStateOf(0f) }
     var draggingLainnya by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var draggingTab by remember { mutableStateOf<NfdTab?>(null) }
@@ -1086,12 +1088,20 @@ private fun BottomDrawerBar(
             enter = slideInVertically(initialOffsetY = { it }),
             exit = slideOutVertically(targetOffsetY = { it }),
             modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 12.dp, bottom = 82.dp),
+                .align(Alignment.BottomStart)
+                .padding(
+                    start = run {
+                        val screenW = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
+                        val slotW = screenW / (barCount + 1)
+                        (lainnyaPos.coerceIn(0, barCount) * slotW + slotW / 2 - 95)
+                            .coerceIn(12, (screenW - 202).coerceAtLeast(12)).dp
+                    },
+                    bottom = 82.dp,
+                ),
         ) {
             Column(
                 modifier = Modifier
-                    .width(IntrinsicSize.Max)
+                    .width(190.dp)
                     .clip(
                         RoundedCornerShape(
                             topStart = 16.dp, topEnd = 16.dp,
@@ -1201,32 +1211,8 @@ private fun BottomDrawerBar(
                 }
             }
         }
-        // v0.3.83 (Bos): konfirmasi simpan urutan kayak
-        // simulasi — tombol Simpan jelas kelihatan selama
-        // mode edit tekan lama.
-        if (editing) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 12.dp, bottom = 82.dp)
-                    .zIndex(3f)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(p.ok)
-                    .clickable {
-                        editing = false
-                        save()
-                        onLainnyaOpenChange(false)
-                    }
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-            ) {
-                Text(
-                    text = "Simpan urutan",
-                    fontFamily = NeueEinstellung,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp, color = p.btnInk, maxLines = 1,
-                )
-            }
-        }
+        // v0.3.87 (Bos): tombol Simpan cukup di dalam kotak
+        // Lainnya, jangan dobel nutupin konten di bawah.
         // Bottom bar tetap.
         // v0.3.84 (Bos): kelompok ikon benar-benar di tengah
         // layar, seimbang kiri-kanan. Kotak bar full lebar,
@@ -1258,11 +1244,13 @@ private fun BottomDrawerBar(
                 Box(
                     modifier = Modifier
                         .weight(1f)
+                        .onSizeChanged { lainnyaWidthPx = it.width.toFloat() }
                         .height(48.dp)
                         .zIndex(if (draggingLainnya) 2f else 0f)
                         .graphicsLayer {
                             if (draggingLainnya) {
                                 translationX = lainnyaDragX
+                                translationY = lainnyaDragY
                                 scaleX = 1.08f
                                 scaleY = 1.08f
                                 shadowElevation = 12f
@@ -1280,29 +1268,43 @@ private fun BottomDrawerBar(
                                     }
                                     draggingLainnya = true
                                     lainnyaDragX = 0f
+                                    lainnyaDragY = 0f
                                 },
                                 onDragEnd = {
                                     save()
                                     draggingLainnya = false
                                     lainnyaDragX = 0f
+                                    lainnyaDragY = 0f
                                 },
                                 onDragCancel = {
                                     save()
                                     draggingLainnya = false
                                     lainnyaDragX = 0f
+                                    lainnyaDragY = 0f
                                 },
                                 onDrag = { change, dragAmount ->
                                     change.consume()
                                     lainnyaDragX += dragAmount.x
-                                    val step = itemWidthsPx.values.firstOrNull() ?: 72.dp.toPx()
-                                    while (lainnyaDragX > step / 2f &&
+                                    // v0.3.87 (Bos): hamburger bisa
+                                    // dinaikin kayak ikon lain —
+                                    // geser naik membuka kotak
+                                    // Lainnya, ikon ikut jari.
+                                    lainnyaDragY = (lainnyaDragY + dragAmount.y)
+                                        .coerceIn(-72.dp.toPx(), 24.dp.toPx())
+                                    if (lainnyaDragY < -36.dp.toPx()) {
+                                        onLainnyaOpenChange(true)
+                                    }
+                                    val step = lainnyaWidthPx.takeIf { it > 0f }
+                                        ?: itemWidthsPx.values.firstOrNull()
+                                        ?: 72.dp.toPx()
+                                    while (lainnyaDragX > step / 3f &&
                                         lainnyaPos < barCount
                                     ) {
                                         lainnyaPos += 1
                                         lainnyaDragX -= step
                                         save()
                                     }
-                                    while (lainnyaDragX < -step / 2f &&
+                                    while (lainnyaDragX < -step / 3f &&
                                         lainnyaPos > 0
                                     ) {
                                         lainnyaPos -= 1
@@ -1312,14 +1314,8 @@ private fun BottomDrawerBar(
                                 },
                             )
                         }
-                        .clickable {
-                            if (editing) {
-                                editing = false
-                                save()
-                                onLainnyaOpenChange(false)
-                            } else {
-                                onLainnyaOpenChange(!lainnyaOpen)
-                            }
+                        .clickable(enabled = !editing) {
+                            onLainnyaOpenChange(!lainnyaOpen)
                         },
                     contentAlignment = Alignment.Center,
                 ) {
