@@ -760,7 +760,9 @@ fun NfdGroupChat(
     var showTaskDialog by remember { mutableStateOf(false) }
     // v0.3.60 (Bos/V200): ketuk pil roadmap = lihat lengkap.
     var expandedTaskKey by remember { mutableStateOf<String?>(null) }
-    var taskMenuFor by remember { mutableStateOf<LocalGroupMessage?>(null) }
+    // Kunci menu tugas unik per tugas (msgId+no+judul): beberapa tugas
+    // bisa berasal dari pesan roadmap yang sama, menu jangan numpuk.
+    var taskMenuKey by remember { mutableStateOf<String?>(null) }
     var hiddenTaskIds by remember {
         mutableStateOf(
             context.getSharedPreferences("elixir_hidden_tasks", android.content.Context.MODE_PRIVATE)
@@ -2555,6 +2557,7 @@ fun NfdGroupChat(
                                 )
                             }
                             roadmapTasks.forEach { task ->
+                                val taskKey = task.msgId + "#" + task.no + "#" + task.title
                                 val taskColor = taskStatusColor(task.status)
                                 val blinking = task.status == "berjalan"
                                 Box {
@@ -2577,15 +2580,12 @@ fun NfdGroupChat(
                                             }
                                             .combinedClickable(
                                                 onClick = {
-                                                    val key = task.msgId.ifBlank { "no-${task.no}" }
                                                     expandedTaskKey =
-                                                        if (expandedTaskKey == key) null else key
+                                                        if (expandedTaskKey == taskKey) null else taskKey
                                                 },
                                                 onLongClick = {
                                                     buzzLongPress(buzzCtx)
-                                                    taskMenuFor = messages.firstOrNull {
-                                                        it.id == task.msgId
-                                                    }
+                                                    taskMenuKey = taskKey
                                                 },
                                             )
                                             .padding(horizontal = 8.dp, vertical = 4.dp),
@@ -2647,8 +2647,6 @@ fun NfdGroupChat(
                                             // v0.3.62 (Bos): rincian
                                             // sebaris saja, tidak muat =
                                             // "Lihat selengkapnya".
-                                            val taskKey =
-                                                task.msgId.ifBlank { "no-${task.no}" }
                                             if (expandedTaskKey != taskKey &&
                                                 (task.title.length > 42 ||
                                                     detail.length > 48)
@@ -2693,9 +2691,8 @@ fun NfdGroupChat(
                                         )
                                     }
                                     androidx.compose.material3.DropdownMenu(
-                                        expanded = taskMenuFor?.id == task.msgId &&
-                                            task.msgId.isNotBlank(),
-                                        onDismissRequest = { taskMenuFor = null },
+                                        expanded = taskMenuKey == taskKey,
+                                        onDismissRequest = { taskMenuKey = null },
                                         containerColor = p.solidSurface,
                                         modifier = Modifier.border(
                                             1.dp, p.edgeSoft, RoundedCornerShape(16.dp),
@@ -2704,7 +2701,7 @@ fun NfdGroupChat(
                                         androidx.compose.material3.DropdownMenuItem(
                                             text = { Text("Ingatkan", color = p.ink) },
                                             onClick = {
-                                                taskMenuFor = null
+                                                taskMenuKey = null
                                                 showTaskDialog = false
                                                 onSend(
                                                     "@${task.owner} tugas ${task.no} udah nyampe mana prosesnya",
@@ -2722,7 +2719,7 @@ fun NfdGroupChat(
                                                         "elixir_hidden_tasks",
                                                         android.content.Context.MODE_PRIVATE,
                                                     ).edit().putStringSet("ids", updated).apply()
-                                                    taskMenuFor = null
+                                                    taskMenuKey = null
                                                 },
                                             )
                                         }
