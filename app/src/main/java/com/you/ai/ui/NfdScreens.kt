@@ -1744,14 +1744,14 @@ private fun PengaturanPage(
         ) {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp)) {
                 Text(
-                    text = "Bubble Chat",
+                    text = "Heads-up",
                     fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
                     fontSize = 15.2.sp, color = p.ink,
                 )
                 // v0.3.83 (Bos): rincian Bubble Chat dihapus biar
                 // presisi — cukup judul + tombol Tes Bubble.
                 Spacer(modifier = Modifier.height(10.dp))
-                WideButton(text = "Tes Bubble", primary = false, withBg = true, onClick = {
+                WideButton(text = "Tes Heads-up", primary = false, withBg = true, onClick = {
                     com.you.ai.MuseNotificationHelper.showTestBubble(context)
                 })
             }

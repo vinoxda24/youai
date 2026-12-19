@@ -21,6 +21,7 @@ import androidx.core.app.Person
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.IconCompat
+import androidx.core.content.pm.ShortcutManagerCompat
 
 object MuseNotificationHelper {
     const val EXTRA_ACCOUNT_ID = "extra_account_id"
@@ -387,7 +388,12 @@ object MuseNotificationHelper {
         // RemoteInput balas cepat. Syarat Bubble API wajib semua;
         // di bawah Android 11 / bubble dimatikan user, notifikasi
         // ini tetap tampil biasa.
-        BubbleChat.pushShortcut(context, groupId, groupName)
+        // v0.3.86 (Bos): panel bubble dihapus. Tanpa
+        // BubbleMetadata/shortcut percakapan, sistem tidak
+        // menggambar panel kosong + chip Kelola dan ikon
+        // robot tidak numpuk. Shortcut lama dibersihkan;
+        // heads-up tetap, ketuk langsung chat tujuan.
+        runCatching { ShortcutManagerCompat.removeAllDynamicShortcuts(context) }
         val quiet = silentRestore
         val notification = NotificationCompat.Builder(context, CHANNEL_GROUP_BUBBLE)
             .setSmallIcon(R.drawable.ic_stat_elixir)
@@ -431,19 +437,14 @@ object MuseNotificationHelper {
             // membunuh bubble. Bubble dibersihkan saat ketuk
             // (BubbleActivity) / app foreground (onResume),
             // jadi tidak ghost/dobel.
-            .setAutoCancel(false)
+            .setAutoCancel(true)
             .setContentIntent(openPending)
-            .setShortcutId(BubbleChat.shortcutId(groupId))
             .apply {
                 if (lastSender != null) {
                     addPerson(senderPerson(context, lastSender, ringByLabel))
                 }
-                // v0.1.48 (Bos): satu panel bubble saja.
-                BubbleChat.bubbleMetadata(
-                    context, groupId, groupName, autoExpandBubble
-                )?.let { bubble ->
-                    setBubbleMetadata(bubble)
-                }
+                // v0.3.86 (Bos): jangan setBubbleMetadata —
+                // itu yang memunculkan panel kosong + Kelola.
                 addAction(BubbleChat.replyAction(context, groupId, groupName))
                 if (showStopAction) addAction(0, "Berhenti", stopPending)
             }
@@ -528,8 +529,8 @@ object MuseNotificationHelper {
         showGroupMessages(
             context = context,
             groupId = group?.id ?: "tes-bubble",
-            groupName = group?.name ?: "Tes Bubble",
-            messages = listOf("NFD" to "Tes bubble You Ai — kalau lingkaran melayang muncul, bubble jalan Bos"),
+            groupName = group?.name ?: "Tes Heads-up",
+            messages = listOf("NFD" to "Tes heads-up You Ai — ketuk langsung masuk chat tujuan Bos"),
             showStopAction = false,
             force = true
             // v0.3.58 (Bos): tidak ada auto-expand panel bubble
