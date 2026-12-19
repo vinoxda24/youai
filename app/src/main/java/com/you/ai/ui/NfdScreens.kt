@@ -1621,18 +1621,8 @@ private fun PengaturanPage(
                     fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
                     fontSize = 15.2.sp, color = p.ink,
                 )
-                Text(
-                    text = com.you.ai.MuseNotificationHelper.bubbleStatus(context),
-                    fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft,
-                )
-                // v0.1.52 (Bos): tombol izin di Pengaturan dihapus —
-                // izin bubble/baterai/autostart keluar pas pertama
-                // kali instal/buka saja. Tes Bubble tetap.
-                Text(
-                    text = "Ukuran panel: seret tepi atas/bawah panel chat",
-                    fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
+                // v0.3.83 (Bos): rincian Bubble Chat dihapus biar
+                // presisi — cukup judul + tombol Tes Bubble.
                 Spacer(modifier = Modifier.height(10.dp))
                 WideButton(text = "Tes Bubble", primary = false, withBg = true, onClick = {
                     com.you.ai.MuseNotificationHelper.showTestBubble(context)
