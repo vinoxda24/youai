@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -956,7 +957,7 @@ private fun BottomDrawerBar(
             val inBar = cur < barCount
             val w = itemWidthsPx[tab] ?: with(density) { 56.dp.toPx() }
             val rowH = with(density) { 46.dp.toPx() }
-            val vertThreshold = with(density) { 36.dp.toPx() }
+            val vertThreshold = with(density) { 24.dp.toPx() }
             when {
                 // Bar -> Lainnya (geser naik).
                 inBar && dragY < -vertThreshold && barCount > 2 -> {
@@ -981,7 +982,7 @@ private fun BottomDrawerBar(
                     save()
                 }
                 // Tukar kiri/kanan di bar.
-                inBar && dragX > w / 2f && cur < barCount - 1 -> {
+                inBar && dragX > w / 3f && cur < barCount - 1 -> {
                     val newOrder = order.toMutableList()
                     newOrder.removeAt(cur)
                     newOrder.add(cur + 1, tab)
@@ -989,7 +990,7 @@ private fun BottomDrawerBar(
                     dragX -= w
                     save()
                 }
-                inBar && dragX < -w / 2f && cur > 0 -> {
+                inBar && dragX < -w / 3f && cur > 0 -> {
                     val newOrder = order.toMutableList()
                     newOrder.removeAt(cur)
                     newOrder.add(cur - 1, tab)
@@ -1325,8 +1326,7 @@ private fun BottomDrawerBar(
                 ) {
                   Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp)
+                        .widthIn(min = 48.dp, max = 110.dp)
                         .height(48.dp)
                         .clip(RoundedCornerShape(999.dp))
                         .then(if (lainnyaActive) Modifier.background(p.ok) else Modifier)
@@ -1376,8 +1376,7 @@ private fun BottomDrawerBar(
                     ) {
                       Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 4.dp)
+                            .widthIn(min = 48.dp, max = 110.dp)
                             .height(48.dp)
                             .clip(RoundedCornerShape(999.dp))
                             .then(if (active) Modifier.background(p.ok) else Modifier)

@@ -608,10 +608,21 @@ object MuseNotificationHelper {
         runCatching {
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE)
                 as? NotificationManager ?: return
+            // v0.3.89 (Bos): ikon robot bubble numpuk nutup
+            // teks — bersihkan juga notifikasi bubble sisa
+            // versi lama (channel turunan percakapan/shortcut
+            // youai_group/bubbleMetadata), bukan cuma channel
+            // induk. Shortcut lama ikut dihapus.
+            runCatching { ShortcutManagerCompat.removeAllDynamicShortcuts(context) }
             manager.activeNotifications
                 .filter {
-                    it.notification.channelId == CHANNEL_GROUP_BUBBLE ||
-                        it.notification.channelId == CHANNEL_GROUP_BUBBLE_OLD
+                    val n = it.notification
+                    n.channelId == CHANNEL_GROUP_BUBBLE ||
+                        n.channelId == CHANNEL_GROUP_BUBBLE_OLD ||
+                        (Build.VERSION.SDK_INT >= 29 &&
+                            (n.shortcutId?.startsWith("youai_group") == true)) ||
+                        (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                            n.bubbleMetadata != null)
                 }
                 .forEach { manager.cancel(it.id) }
         }
