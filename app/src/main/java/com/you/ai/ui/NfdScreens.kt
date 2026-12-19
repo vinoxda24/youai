@@ -1694,33 +1694,35 @@ private fun PengaturanPage(
                     fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
                     fontSize = 15.2.sp, color = p.ink,
                 )
-                SettingRadioRow(
-                    label = "L2 · Semua akun warm saat app dibuka (sekarang)",
-                    selected = autoApproveLevel == 2,
-                    onClick = {
-                        autoApproveLevel = 2
-                        com.you.ai.AutoApproveStore.setLevel(context, 2)
-                        com.you.ai.AutoApproveKeepAliveService.sync(context)
-                    },
-                )
-                SettingRadioRow(
-                    label = "L3 · Full background keep-alive",
-                    selected = autoApproveLevel == 3,
-                    onClick = {
-                        autoApproveLevel = 3
-                        com.you.ai.AutoApproveStore.setLevel(context, 3)
-                        com.you.ai.AutoApproveKeepAliveService.sync(context)
-                        Toast.makeText(
-                            context,
-                            "L3 nyala: WebView dijaga hidup di background, baterai lebih boros",
-                            Toast.LENGTH_LONG,
-                        ).show()
-                    },
-                )
-                Text(
-                    text = "L3 menjaga WebView + scan Auto Approve tetap jalan saat app di background/layar mati (notifikasi tetap tampil). Saklar on/off tetap di halaman Agen.",
-                    fontFamily = NeueEinstellung, fontSize = 12.16.sp, color = p.inkSoft,
-                )
+                // v0.3.82 (Bos): L2/L3 sebaris kanan-kiri,
+                // rincian di bawahnya dihapus.
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    SettingRadioRow(
+                        label = "L2",
+                        selected = autoApproveLevel == 2,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            autoApproveLevel = 2
+                            com.you.ai.AutoApproveStore.setLevel(context, 2)
+                            com.you.ai.AutoApproveKeepAliveService.sync(context)
+                        },
+                    )
+                    SettingRadioRow(
+                        label = "L3",
+                        selected = autoApproveLevel == 3,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            autoApproveLevel = 3
+                            com.you.ai.AutoApproveStore.setLevel(context, 3)
+                            com.you.ai.AutoApproveKeepAliveService.sync(context)
+                            Toast.makeText(
+                                context,
+                                "L3 nyala: WebView dijaga hidup di background, baterai lebih boros",
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        },
+                    )
+                }
             }
         }
         // --- Proxy per Akun (Bos v0.1.32) ---
