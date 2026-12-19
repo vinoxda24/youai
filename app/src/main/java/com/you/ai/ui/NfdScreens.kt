@@ -903,6 +903,14 @@ private fun BottomDrawerBar(
     var barCount by remember {
         mutableStateOf(prefs.getInt("bottom_count", 3).coerceIn(2, 5))
     }
+    // v0.3.83 (Bos): hamburger Lainnya ikut bisa dipindah
+    // urutannya di bar, tidak terkunci pojok kanan.
+    // Posisi 0..barCount di antara ikon bar.
+    var lainnyaPos by remember {
+        mutableStateOf(prefs.getInt("bottom_lainnya_pos", 3).coerceIn(0, 5))
+    }
+    var lainnyaDragX by remember { mutableStateOf(0f) }
+    var draggingLainnya by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
     var draggingTab by remember { mutableStateOf<NfdTab?>(null) }
     var dragX by remember { mutableStateOf(0f) }
@@ -913,6 +921,7 @@ private fun BottomDrawerBar(
         prefs.edit()
             .putString("bottom_order", order.joinToString(",") { it.name })
             .putInt("bottom_count", barCount)
+            .putInt("bottom_lainnya_pos", lainnyaPos.coerceIn(0, barCount))
             .apply()
     }
     fun isActive(tab: NfdTab): Boolean =
@@ -950,6 +959,7 @@ private fun BottomDrawerBar(
                     newOrder.add(barCount - 1, tab)
                     order = newOrder
                     barCount -= 1
+                    lainnyaPos = lainnyaPos.coerceIn(0, barCount)
                     dragY = 0f
                     save()
                 }
@@ -960,6 +970,7 @@ private fun BottomDrawerBar(
                     newOrder.add(barCount, tab)
                     order = newOrder
                     barCount += 1
+                    lainnyaPos = lainnyaPos.coerceIn(0, barCount)
                     dragY = 0f
                     save()
                 }
@@ -1195,11 +1206,115 @@ private fun BottomDrawerBar(
                 .fillMaxWidth()
                 .background(barBg)
                 .navigationBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 8.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            // v0.3.83 (Bos): ikon dirapatkan ke tengah,
+            // jangan menyebar mojok ke pinggir.
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
         ) {
-            barTabs.forEach { tab ->
+            // Slot bar: ikon menu + hamburger Lainnya di
+            // posisi lainnyaPos (bisa dipindah tekan lama).
+            for (slot in 0..barCount) {
+              if (slot == lainnyaPos.coerceIn(0, barCount)) {
+                val lainnyaActive = selectedInTray && !editing
+                Box(
+                    modifier = Modifier
+                        .zIndex(if (draggingLainnya) 2f else 0f)
+                        .graphicsLayer {
+                            if (draggingLainnya) {
+                                translationX = lainnyaDragX
+                                scaleX = 1.08f
+                                scaleY = 1.08f
+                                shadowElevation = 12f
+                            } else if (editing) {
+                                rotationZ = wiggleDeg
+                            }
+                        }
+                        .pointerInput(Unit) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = {
+                                    buzzLongPress(context)
+                                    if (!editing) {
+                                        editing = true
+                                        onLainnyaOpenChange(true)
+                                    }
+                                    draggingLainnya = true
+                                    lainnyaDragX = 0f
+                                },
+                                onDragEnd = {
+                                    save()
+                                    draggingLainnya = false
+                                    lainnyaDragX = 0f
+                                },
+                                onDragCancel = {
+                                    save()
+                                    draggingLainnya = false
+                                    lainnyaDragX = 0f
+                                },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    lainnyaDragX += dragAmount.x
+                                    val step = 44.dp.toPx()
+                                    while (lainnyaDragX > step / 2f &&
+                                        lainnyaPos < barCount
+                                    ) {
+                                        lainnyaPos += 1
+                                        lainnyaDragX -= step
+                                        save()
+                                    }
+                                    while (lainnyaDragX < -step / 2f &&
+                                        lainnyaPos > 0
+                                    ) {
+                                        lainnyaPos -= 1
+                                        lainnyaDragX += step
+                                        save()
+                                    }
+                                },
+                            )
+                        }
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .then(if (lainnyaActive) Modifier.background(p.ok) else Modifier)
+                        .clickable {
+                            if (editing) {
+                                editing = false
+                                save()
+                                onLainnyaOpenChange(false)
+                            } else {
+                                onLainnyaOpenChange(!lainnyaOpen)
+                            }
+                        }
+                        .padding(horizontal = if (lainnyaActive) 16.dp else 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_dz_menu),
+                            contentDescription = "Lainnya",
+                            tint = when {
+                                lainnyaActive -> p.btnInk
+                                lainnyaOpen || editing -> p.btn
+                                else -> p.inkSoft
+                            },
+                            modifier = Modifier.size(22.dp),
+                        )
+                        if (lainnyaActive) {
+                            Text(
+                                text = "Lainnya",
+                                fontFamily = NeueEinstellung,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp, color = p.btnInk,
+                                maxLines = 1, softWrap = false,
+                            )
+                        }
+                    }
+                }
+              }
+              if (slot < barCount) {
+                val tab = barTabs[slot]
                 key(tab) {
                     val active = isActive(tab) && !editing
                     Box(
@@ -1235,53 +1350,7 @@ private fun BottomDrawerBar(
                         }
                     }
                 }
-            }
-            // Lainnya selalu di ujung kanan bar.
-            val lainnyaActive = selectedInTray && !editing
-            Box(
-                modifier = Modifier
-                    .height(48.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .then(if (lainnyaActive) Modifier.background(p.ok) else Modifier)
-                    .clickable {
-                        if (editing) {
-                            editing = false
-                            save()
-                            onLainnyaOpenChange(false)
-                        } else {
-                            onLainnyaOpenChange(!lainnyaOpen)
-                        }
-                    }
-                    .padding(horizontal = if (lainnyaActive) 16.dp else 14.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                ) {
-                    // v0.3.82 (Bos): ikon Lainnya pakai hamburger,
-                    // menggantikan titik tiga — burger pindah dari
-                    // kiri atas ke sini di mode Bawah.
-                    Icon(
-                        painter = painterResource(R.drawable.ic_dz_menu),
-                        contentDescription = "Lainnya",
-                        tint = when {
-                            lainnyaActive -> p.btnInk
-                            lainnyaOpen || editing -> p.btn
-                            else -> p.inkSoft
-                        },
-                        modifier = Modifier.size(22.dp),
-                    )
-                    if (lainnyaActive) {
-                        Text(
-                            text = "Lainnya",
-                            fontFamily = NeueEinstellung,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp, color = p.btnInk,
-                            maxLines = 1, softWrap = false,
-                        )
-                    }
-                }
+              }
             }
         }
     }
