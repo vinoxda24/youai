@@ -1562,43 +1562,83 @@ private fun PengaturanPage(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // Youai: fitur glass (Material/Glass Lab/Wallpaper) dihapus full.
-        // --- Tema (sebaris) ---
-        GlassCard(shape = RoundedCornerShape(ElixirSpec.CardRadius)) {
-            Row(
+        // --- Tema + Tes Bubble sebaris kanan-kiri (Bos v0.3.82) ---
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+        GlassCard(
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(ElixirSpec.CardRadius),
+        ) {
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 15.dp),
-                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = "Tema",
                     fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
                     fontSize = 15.2.sp, color = p.ink, maxLines = 1,
                 )
-                Spacer(modifier = Modifier.weight(1f))
-                Text(
-                    text = if (lab.darkMode) "Hitam" else "Putih",
-                    fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.6.sp, color = p.ink, maxLines = 1,
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                PillSwitch(
-                    checked = lab.darkMode,
-                    enabled = !lab.followSystem,
-                    onCheckedChange = { GlassLabState.update(context, lab.copy(darkMode = it)) },
-                )
-                Spacer(modifier = Modifier.width(14.dp))
-                Text(
-                    text = "Sistem",
-                    fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.6.sp, color = p.ink, maxLines = 1,
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                PillSwitch(
-                    checked = lab.followSystem,
-                    onCheckedChange = { GlassLabState.update(context, lab.copy(followSystem = it)) },
-                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = if (lab.darkMode) "Hitam" else "Putih",
+                        fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.6.sp, color = p.ink, maxLines = 1,
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    PillSwitch(
+                        checked = lab.darkMode,
+                        enabled = !lab.followSystem,
+                        onCheckedChange = { GlassLabState.update(context, lab.copy(darkMode = it)) },
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "Sistem",
+                        fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.6.sp, color = p.ink, maxLines = 1,
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    PillSwitch(
+                        checked = lab.followSystem,
+                        onCheckedChange = { GlassLabState.update(context, lab.copy(followSystem = it)) },
+                    )
+                }
             }
+        }
+        // --- Bubble Chat / Tes Bubble (Bos v0.1.33) ---
+        GlassCard(
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(ElixirSpec.CardRadius),
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp)) {
+                Text(
+                    text = "Bubble Chat",
+                    fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.2.sp, color = p.ink,
+                )
+                Text(
+                    text = com.you.ai.MuseNotificationHelper.bubbleStatus(context),
+                    fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft,
+                )
+                // v0.1.52 (Bos): tombol izin di Pengaturan dihapus —
+                // izin bubble/baterai/autostart keluar pas pertama
+                // kali instal/buka saja. Tes Bubble tetap.
+                Text(
+                    text = "Ukuran panel: seret tepi atas/bawah panel chat",
+                    fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                WideButton(text = "Tes Bubble", primary = false, withBg = true, onClick = {
+                    com.you.ai.MuseNotificationHelper.showTestBubble(context)
+                })
+            }
+        }
         }
         // --- Drawer Samping/Bawah (Bos v0.3.81) ---
         GlassCard(shape = RoundedCornerShape(ElixirSpec.CardRadius)) {
@@ -1702,32 +1742,6 @@ private fun PengaturanPage(
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 WideButton(text = "Buka Proxy per Akun", primary = false, withBg = true, onClick = { showProxyPanel = true })
-            }
-        }
-        // --- Bubble Chat (Bos v0.1.33) ---
-        GlassCard(shape = RoundedCornerShape(ElixirSpec.CardRadius)) {
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp)) {
-                Text(
-                    text = "Bubble Chat",
-                    fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.2.sp, color = p.ink,
-                )
-                Text(
-                    text = com.you.ai.MuseNotificationHelper.bubbleStatus(context),
-                    fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft,
-                )
-                // v0.1.52 (Bos): tombol izin di Pengaturan dihapus —
-                // izin bubble/baterai/autostart keluar pas pertama
-                // kali instal/buka saja. Tes Bubble tetap.
-                Text(
-                    text = "Ukuran panel: seret tepi atas/bawah panel chat",
-                    fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                WideButton(text = "Tes Bubble", primary = false, withBg = true, onClick = {
-                    com.you.ai.MuseNotificationHelper.showTestBubble(context)
-                })
             }
         }
         // --- Backup & Restore (Bos v0.1.91, v0.3.82 dipindah paling bawah): online Drive + offline file ---
