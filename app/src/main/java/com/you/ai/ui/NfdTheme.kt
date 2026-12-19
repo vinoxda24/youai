@@ -74,6 +74,24 @@ fun buzzLongPress(context: android.content.Context) {
     } catch (_: Exception) {}
 }
 
+/** v0.3.88 (Bos): geter lembut sekali pas mulai drag bottom
+ *  bar, jangan beruntun cepet. Throttle 1,2 detik, durasi
+ *  pendek, amplitudo rendah. */
+private var lastBuzzSoftAt = 0L
+fun buzzSoft(context: android.content.Context) {
+    val now = android.os.SystemClock.uptimeMillis()
+    if (now - lastBuzzSoftAt < 1200) return
+    lastBuzzSoftAt = now
+    try {
+        val v = if (android.os.Build.VERSION.SDK_INT >= 31) {
+            (context.getSystemService(android.content.Context.VIBRATOR_MANAGER_SERVICE) as android.os.VibratorManager).defaultVibrator
+        } else {
+            @Suppress("DEPRECATION") context.getSystemService(android.content.Context.VIBRATOR_SERVICE) as android.os.Vibrator
+        }
+        v.vibrate(android.os.VibrationEffect.createOneShot(18, 60))
+    } catch (_: Exception) {}
+}
+
 
 // ======================================================================
 // TEMA — Kaca Elegan (file desain Baru 6).

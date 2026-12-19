@@ -929,12 +929,16 @@ private fun BottomDrawerBar(
     fun isActive(tab: NfdTab): Boolean =
         tab == selectedTab || (tab == NfdTab.AKTIVITAS && selectedTab == NfdTab.OBROLAN)
 
-    // Goyang mode edit.
+    // v0.3.88 (Bos): goyang mode edit lembut pelan, jangan
+    // goyang dangdut — amplitudo kecil, tempo santai.
     val wiggle = androidx.compose.animation.core.rememberInfiniteTransition(label = "wiggle")
     val wiggleDeg by wiggle.animateFloat(
-        initialValue = -2f, targetValue = 2f,
+        initialValue = -0.8f, targetValue = 0.8f,
         animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-            animation = androidx.compose.animation.core.tween(110),
+            animation = androidx.compose.animation.core.tween(
+                650,
+                easing = androidx.compose.animation.core.FastOutSlowInEasing,
+            ),
             repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
         ),
         label = "wiggleDeg",
@@ -1031,7 +1035,7 @@ private fun BottomDrawerBar(
         .pointerInput(tab) {
             detectDragGesturesAfterLongPress(
                 onDragStart = {
-                    buzzLongPress(context)
+                    buzzSoft(context)
                     if (!editing) {
                         editing = true
                         onLainnyaOpenChange(true)
@@ -1261,7 +1265,7 @@ private fun BottomDrawerBar(
                         .pointerInput(Unit) {
                             detectDragGesturesAfterLongPress(
                                 onDragStart = {
-                                    buzzLongPress(context)
+                                    buzzSoft(context)
                                     if (!editing) {
                                         editing = true
                                         onLainnyaOpenChange(true)
