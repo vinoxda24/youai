@@ -1630,28 +1630,6 @@ private fun PengaturanPage(
                 )
             }
         }
-        // --- Backup & Restore (Bos v0.1.91): online Drive + offline file ---
-        GlassCard(shape = RoundedCornerShape(ElixirSpec.CardRadius)) {
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp)) {
-                Text(
-                    text = "Backup & Restore",
-                    fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.2.sp, color = p.ink,
-                )
-                Text(
-                    text = "Semua akun + sesi login. Drive: pilih akun Google dulu sebelum backup. Offline: file lokal, otomatis mingguan ke Download/YouAi.",
-                    fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft,
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                WideButton(text = "Backup ke Google Drive", primary = true, onClick = onDriveBackup)
-                Spacer(modifier = Modifier.height(8.dp))
-                WideButton(text = "Restore dari Google Drive", primary = false, withBg = true, onClick = onDriveRestore)
-                Spacer(modifier = Modifier.height(8.dp))
-                WideButton(text = "Backup offline (file)", primary = false, withBg = true, onClick = onExportBackup)
-                Spacer(modifier = Modifier.height(8.dp))
-                WideButton(text = "Restore dari file", primary = false, withBg = true, onClick = onImportBackup)
-            }
-        }
         // --- Server Muse Talk ---
         GlassCard(shape = RoundedCornerShape(ElixirSpec.CardRadius)) {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp)) {
@@ -1750,6 +1728,28 @@ private fun PengaturanPage(
                 WideButton(text = "Tes Bubble", primary = false, withBg = true, onClick = {
                     com.you.ai.MuseNotificationHelper.showTestBubble(context)
                 })
+            }
+        }
+        // --- Backup & Restore (Bos v0.1.91, v0.3.82 dipindah paling bawah): online Drive + offline file ---
+        GlassCard(shape = RoundedCornerShape(ElixirSpec.CardRadius)) {
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp)) {
+                Text(
+                    text = "Backup & Restore",
+                    fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.2.sp, color = p.ink,
+                )
+                Text(
+                    text = "Semua akun + sesi login. Drive: pilih akun Google dulu sebelum backup. Offline: file lokal, otomatis mingguan ke Download/YouAi.",
+                    fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                WideButton(text = "Backup ke Google Drive", primary = true, onClick = onDriveBackup)
+                Spacer(modifier = Modifier.height(8.dp))
+                WideButton(text = "Restore dari Google Drive", primary = false, withBg = true, onClick = onDriveRestore)
+                Spacer(modifier = Modifier.height(8.dp))
+                WideButton(text = "Backup offline (file)", primary = false, withBg = true, onClick = onExportBackup)
+                Spacer(modifier = Modifier.height(8.dp))
+                WideButton(text = "Restore dari file", primary = false, withBg = true, onClick = onImportBackup)
             }
         }
         Spacer(modifier = Modifier.height(28.dp))
