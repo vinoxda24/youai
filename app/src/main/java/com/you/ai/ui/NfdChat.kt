@@ -2285,11 +2285,10 @@ fun NfdGroupChat(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    // v0.4.36 (Bos via NFD): bar pil Tugas/Note/MVP
-                    // masuk bar header dengan BG opak seperti BG
-                    // utama — pil sejajar di bar ini, tidak lagi
-                    // melayang overlay teks chat di belakangnya.
-                    .background(p.bgEnd)
+                    // v0.4.39 (Bos): bar tengah transparan —
+                    // hanya pil Tugas/Note/MVP yang dikasih BG
+                    // utama opak + tint, biar pilnya kelihatan
+                    // dan tengahnya tembus.
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -2406,8 +2405,9 @@ fun NfdGroupChat(
                 }
                 // v0.4.17 (Bos): pil MVP pojok kanan header,
                 // teksnya "MVP" saja biar tidak ketimpa chat —
-                // emas ber-border, ketuk = list MVP hari ini
-                // + progress bar kontribusi.
+                // ketuk = list MVP hari ini + progress bar
+                // kontribusi. v0.4.39 (Bos): border pil MVP
+                // dibuang, border chat MVP tetap.
                 if (mvpTop != null || mvpTitleLabel != null) {
                     Spacer(modifier = Modifier.weight(1f))
                     Box(
@@ -2420,10 +2420,6 @@ fun NfdGroupChat(
                             .background(p.bgEnd, RoundedCornerShape(999.dp))
                             .background(
                                 Color(0xFFF59E0B).copy(alpha = 0.35f), // v0.4.18 BG pil MVP
-                                RoundedCornerShape(999.dp),
-                            )
-                            .border(
-                                1.dp, Color(0xFFF59E0B),
                                 RoundedCornerShape(999.dp),
                             )
                             .clickable {
