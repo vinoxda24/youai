@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -66,6 +67,25 @@ import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.hazeChild
 import com.you.ai.BridgeQuote
 import androidx.compose.foundation.layout.Arrangement
+
+
+// v0.4.4 (Bos: "@tag dibuat, (@) sembunyikan dan nama textnya
+// warna dynamic"): tag @nama tampil tanpa "@", nama saja tebal
+// warna aksen dynamic tema (p.btn). Email tidak kena (huruf di
+// depan @), tanda baca akhir kalimat tidak ikut nama.
+fun mentionAnnotated(text: String, color: Color): AnnotatedString =
+    buildAnnotatedString {
+        val regex = Regex("(?<![A-Za-z0-9_.-])@([A-Za-z0-9_](?:[A-Za-z0-9_.-]*[A-Za-z0-9_])?)")
+        var last = 0
+        regex.findAll(text).forEach { match ->
+            append(text.substring(last, match.range.first))
+            withStyle(SpanStyle(color = color, fontWeight = FontWeight.Bold)) {
+                append(match.groupValues[1])
+            }
+            last = match.range.last + 1
+        }
+        append(text.substring(last))
+    }
 
 // ---- Komponen kecil persis file desain Baru 6 ----
 
@@ -594,7 +614,7 @@ fun MessageBubble(
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = quoteText,
+                            text = mentionAnnotated(quoteText, p.btn),
                             fontFamily = NeueEinstellung, fontSize = 12.sp,
                             color = if (me) meText.copy(alpha = 0.92f) else p.inkSoft,
                             maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -610,23 +630,9 @@ fun MessageBubble(
             if (displayText.isNotBlank()) {
                 val bubbleText: @Composable () -> Unit = {
                     Text(
-                // v0.2.6: tag @all ditandai tebal berwarna di
-                // bubble — kelihatan sebagai tag semua anggota.
-                text = buildAnnotatedString {
-                    val regex = Regex("(?i)(?<![A-Za-z0-9_.-])@all(?![A-Za-z0-9_.-])")
-                    var last = 0
-                    regex.findAll(displayText).forEach { match ->
-                        append(displayText.substring(last, match.range.first))
-                        withStyle(
-                            SpanStyle(
-                                color = if (me) meText else p.gold2,
-                                fontWeight = FontWeight.Bold,
-                            ),
-                        ) { append(match.value) }
-                        last = match.range.last + 1
-                    }
-                    append(displayText.substring(last))
-                },
+                // v0.4.4 (Bos): semua @tag (@bos/@all/@nama)
+                // tampil tanpa "@", nama tebal warna dynamic.
+                text = mentionAnnotated(displayText, p.btn),
                 fontFamily = NeueEinstellung,
                 fontWeight = if (me) FontWeight.SemiBold else FontWeight.Normal,
                 fontSize = 14.4.sp,

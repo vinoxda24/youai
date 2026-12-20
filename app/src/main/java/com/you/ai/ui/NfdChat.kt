@@ -1772,12 +1772,14 @@ fun NfdGroupChat(
                         fontSize = 11.sp, color = p.gold,
                     )
                     Text(
-                        text = pinnedMsg.text.ifBlank {
+                        // v0.4.4 (Bos): @tag di pin sama — "@"
+                        // sembunyi, nama warna dynamic.
+                        text = mentionAnnotated(pinnedMsg.text.ifBlank {
                             if (pinnedMsg.attachmentName.isNotBlank())
                                 (if (pinnedMsg.attachmentMime.startsWith("video/")) "🎬 " else "📎 ") + pinnedMsg.attachmentName
                             else "(lampiran)"
                         } + if (pinnedMsg.text.isNotBlank() && pinnedMsg.attachmentName.isNotBlank())
-                            " • 📎 " + pinnedMsg.attachmentName else "",
+                            " • 📎 " + pinnedMsg.attachmentName else "", p.btn),
                         fontFamily = NeueEinstellung, fontSize = 12.sp, color = p.ink,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
