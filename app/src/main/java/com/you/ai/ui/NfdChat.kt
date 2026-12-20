@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -36,6 +37,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.material3.Icon
 import androidx.compose.ui.res.painterResource
 import com.you.ai.R
@@ -740,11 +742,16 @@ fun NfdGroupChat(
     // Tugas BG/transparan) HANYA berlaku mode header/
     // drawer di bawah. Mode samping jangan diubah,
     // tetap persis v0.3.91.
-    val drawerBawah = remember {
-        context.getSharedPreferences(
-            "elixir_drawer", android.content.Context.MODE_PRIVATE,
-        ).getString("drawer_mode", "samping") == "bawah"
-    }
+    // v0.3.94 (Bos): mode bawah dibaca LANGSUNG dari pref
+    // drawer_mode tiap recompose, tanpa cache remember —
+    // bukti mode yg aktif di kode, tidak stale sesudah
+    // ganti setting Drawer Samping/Bawah.
+    val drawerBawah = context.getSharedPreferences(
+        "elixir_drawer", android.content.Context.MODE_PRIVATE,
+    ).getString("drawer_mode", "samping") == "bawah"
+    // Tinggi header atas terukur, buat spacer isi chat di
+    // mode bawah (bar Tugas melayang transparan di bawahnya).
+    var headerTopPx by remember { mutableStateOf(180) }
     val clipboard = LocalClipboardManager.current
     val listState = rememberLazyListState()
     val lastReadAtOpen = remember(group.id) { context.getSharedPreferences("elixir_group_read", android.content.Context.MODE_PRIVATE).getLong("last_read_" + group.id, 0L) }
@@ -1265,12 +1272,15 @@ fun NfdGroupChat(
     // v0.4.17: sub-composable hasil pecahan NfdGroupChat
     // (method raksasa lewat batas JIT 16952 instruksi).
     @Composable
-    fun androidx.compose.foundation.layout.ColumnScope.GroupHeaderSection() {
+    fun androidx.compose.foundation.layout.ColumnScope.GroupHeaderSection(part: Int = 0) {
         // Header kaca — SATU BARIS ala Muse Multi (v0.1.8):
         // kembali + PP grup + Nama + Rincian (tepat tengah vertikal)
         // + ikon cari + gerigi. Toggle Tanya Jawab pindah ke panel
         // kontrol (dibuka lewat gerigi), bukan di header lagi.
         // Satu layar NfdGroupChat ini dipakai semua grup.
+        // part: 0=semua (samping), 1=header atas saja,
+        // 2=bar Tugas saja (mode bawah, melayang transparan).
+        if (part != 2) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1416,6 +1426,8 @@ fun NfdGroupChat(
         }
         }
         }
+        }
+        if (part != 1) {
         // v0.3.71 (Bos): tombol Tugas pindah gantiin chip
         // anggota yang dibuang — baris di bawah header.
         val hasAnyTask =
@@ -1454,7 +1466,11 @@ fun NfdGroupChat(
                         // tetap transparan seperti v0.3.91.
                         .background(
                             if (drawerBawah) {
-                                lab.scaledGlassAlpha(p.glassSoft)
+                                // v0.3.94 (Bos): BG pil tipis
+                                // ungu transparan, kelihatan di
+                                // atas chat yg scroll di belakang
+                                // bar Tugas yg transparan beneran.
+                                headerTaskColor.copy(alpha = 0.18f)
                             } else {
                                 Color.Transparent
                             },
@@ -1606,6 +1622,7 @@ fun NfdGroupChat(
                     modifier = Modifier.weight(1f),
                 )
             }
+        }
         }
     }
     // v0.4.17: sub-composable hasil pecahan NfdGroupChat
@@ -1913,7 +1930,7 @@ fun NfdGroupChat(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = if (drawerBawah) 16.dp else 132.dp, bottom = 20.dp),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = if (drawerBawah) { if (roadmapTasks.any { it.status != "selesai" }) 52.dp else 16.dp } else 132.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(11.dp),
         ) {
             itemsIndexed(shownMessages, key = { _, it -> it.id }) { idx, msg ->
@@ -3336,20 +3353,59 @@ fun NfdGroupChat(
             detailOpen || editMsg != null
         val overlayBlurDp = if (overlayOpen) lab.materialBlur() ?: 0f else 0f
         if (drawerBawah) {
-            // v0.3.92 (Bos): HANYA mode bawah — batas header
-            // dibalikin segaris tandanya, header di atas,
-            // chat di bawah batas, tidak ketimpa teks.
-            Column(
+            // v0.3.94 (Bos): HANYA mode bawah — header atas
+            // tetap strip solid segaris tandanya (bgEnd,
+            // chat tidak ketimpa di situ), area bar Tugas
+            // di bawahnya TRANSPARAN beneran melayang di
+            // atas chat: chat scroll kelihatan di belakang
+            // pil Tugas, pilnya saja yg dikasih BG tipis.
+            // Dulu Column berurutan, bar Tugas makan baris
+            // sendiri di atas latar solid, jadi kelihatan
+            // header bawah belum transparan.
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .then(if (overlayBlurDp > 0f) Modifier.blur(overlayBlurDp.dp) else Modifier)
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
             ) {
-                GroupHeaderSection()
-                GroupRoadmapSection()
-                GroupControlsSection()
-                GroupBodySection()
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .navigationBarsPadding()
+                ) {
+                    Spacer(
+                        modifier = Modifier.height(
+                            with(density) {
+                                (WindowInsets.statusBars
+                                    .getTop(density) +
+                                    headerTopPx).toDp()
+                            }
+                        )
+                    )
+                    GroupBodySection()
+                }
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(p.bgEnd)
+                            .onSizeChanged {
+                                if (it.height > 0 &&
+                                    it.height != headerTopPx
+                                ) headerTopPx = it.height
+                            }
+                    ) {
+                        GroupHeaderSection(1)
+                    }
+                    // Bar Tugas: tanpa background sama sekali.
+                    GroupHeaderSection(2)
+                    GroupRoadmapSection()
+                    GroupControlsSection()
+                }
             }
         } else {
             // Mode samping: tidak diubah, persis v0.3.91 —
