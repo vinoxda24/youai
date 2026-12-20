@@ -1695,7 +1695,7 @@ fun NfdGroupChat(
                             .height(32.dp)
                             .clip(RoundedCornerShape(999.dp))
                             .background(
-                                Color(0xFFF59E0B).copy(alpha = 0.35f) // v0.4.18 BG pil MVP,
+                                Color(0xFFF59E0B).copy(alpha = 0.35f), // v0.4.18 BG pil MVP
                                 RoundedCornerShape(999.dp),
                             )
                             .border(
