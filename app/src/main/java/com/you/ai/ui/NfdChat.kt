@@ -3822,6 +3822,11 @@ fun AccountMenuDialog(
     onReset: () -> Unit,
     onDelete: () -> Unit,
     onAdd: () -> Unit = {},
+    // v0.3.94 (Bos): profil per kartu akun tab Akun.
+    sleeping: Boolean = false,
+    onSleepWake: () -> Unit = {},
+    onLogout: () -> Unit = {},
+    onTimezone: () -> Unit = {},
 ) {
     val p = NfdColors
     GlassDialog(
@@ -3835,14 +3840,14 @@ fun AccountMenuDialog(
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 // v0.4.7 (Bos): menu long-press akun 3 baris kecil
                 // (2+2+1): Buka/Edit, Hapus/Tambah, Reset sesi.
-                listOf("Buka" to onOpen, "Edit" to onRename, "Hapus" to onDelete, "Tambah" to onAdd, "Reset sesi" to onReset)
+                listOf("Buka" to onOpen, "Edit" to onRename, if (sleeping) "Bangunkan" to onSleepWake else "Tidurkan" to onSleepWake, "Zona waktu" to onTimezone, "Logout" to onLogout, "Reset sesi" to onReset, "Hapus" to onDelete, "Tambah" to onAdd)
                     .chunked(2).forEach { rowItems ->
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             rowItems.forEach { (label, action) ->
                                 Text(
                                     text = label,
                                     fontFamily = NeueEinstellung, fontSize = 13.5.sp,
-                                    color = if (label == "Hapus") p.bad else p.ink,
+                                    color = if (label == "Hapus" || label == "Logout") p.bad else p.ink,
                                     modifier = Modifier
                                         .weight(1f)
                                         .clickable(onClick = action)

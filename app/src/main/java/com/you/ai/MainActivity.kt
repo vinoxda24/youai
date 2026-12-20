@@ -723,6 +723,9 @@ class MainActivity : ComponentActivity() {
                                 onRenameAccount = { target, newLabel -> renameAccount(target, newLabel) },
                                 onDeleteAccount = { target -> deleteAccount(target) },
                                 onResetAccount = { target -> resetAccountSession(target) },
+                                onSleepAccount = { target -> sleepAccount(target) },
+                                onWakeAccount = { target -> wakeAccount(target) },
+                                onLogoutAccount = { target -> logoutAccount(target) },
                                 onAgentsChanged = { updated ->
                                     agents = updated
                                     AgentStore.save(this@MainActivity, updated)
@@ -2630,7 +2633,7 @@ class MainActivity : ComponentActivity() {
             val memberIds = groups.flatMap { it.memberIds }.distinct()
             val orderedIds = (memberIds + accounts.map { it.id }).distinct()
             val warmable = orderedIds.mapNotNull { id -> accounts.firstOrNull { it.id == id } }
-                .filter { webViewManager.peekWebView(it.id) == null }
+                .filter { webViewManager.peekWebView(it.id) == null && !ProfileExtras.isSleeping(this@MainActivity, it.id) }
                 .take(3)
             if (warmable.isEmpty()) return@launch
             RelayLog.add("ROTASI", "pemanasan sesi saat aplikasi dibuka: ${warmable.size} akun")
@@ -2892,6 +2895,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openAccount(account: MuseAccount) {
+        // v0.3.94 (Bos): buka akun = profil bangun.
+        ProfileExtras.setSleeping(this, account.id, false)
         ProxyManager.applyForAccount(this, account.id)
         if (activeAccountId != null && activeAccountId != account.id) {
             flushActiveSessionDuration()
@@ -2916,6 +2921,7 @@ class MainActivity : ComponentActivity() {
         accountRepository.recordDailyOpen()
         dailyActivity = accountRepository.loadRecentDailyActivity()
         sessionStartElapsedMs = SystemClock.elapsedRealtime()
+        UnreadWidget.update(this, accounts)
         activeAccountId = account.id
     }
 
@@ -3005,7 +3011,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun resetAccountSession(account: MuseAccount) {
+    private fun resetAccountSession(account: MuseAccount, labelText: String = "Sesi direset") {
         if (activeAccountId == account.id) {
             flushActiveSessionDuration()
             activeAccountId = null
@@ -3016,7 +3022,7 @@ class MainActivity : ComponentActivity() {
             if (item.id == account.id) {
                 item.copy(
                     status = AccountStatus.NEW,
-                    lastOpenedText = "Sesi direset",
+                    lastOpenedText = labelText,
                     usageQuota = null
                 )
             } else {
@@ -3026,6 +3032,34 @@ class MainActivity : ComponentActivity() {
         accounts = updated
         accountRepository.saveAccounts(updated)
         refreshTelemetry(probeNetwork = false, checkCookies = true)
+    }
+
+    // v0.3.94 (Bos): profil tidur — WebView dimatikan,
+    // sesi/cookie tetap tersimpan di profil isolasinya,
+    // pemanasan latar melewati profil tidur.
+    private fun sleepAccount(account: MuseAccount) {
+        ProfileExtras.setSleeping(this, account.id, true)
+        webViewManager.flushAllCookies()
+        webViewManager.destroyWebView(account.id, clearCache = false)
+        if (activeAccountId == account.id) {
+            flushActiveSessionDuration()
+            activeAccountId = null
+        }
+        warmAccountIds = webViewManager.warmAccountIds
+        Toast.makeText(this, "${account.label} tidur", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun wakeAccount(account: MuseAccount) {
+        ProfileExtras.setSleeping(this, account.id, false)
+        openAccount(account)
+    }
+
+    // Logout per profil: cookie + storage profil itu saja
+    // dihapus, profil lain tidak tersentuh.
+    private fun logoutAccount(account: MuseAccount) {
+        ProfileExtras.setSleeping(this, account.id, false)
+        resetAccountSession(account, labelText = "Logout")
+        Toast.makeText(this, "${account.label} logout", Toast.LENGTH_SHORT).show()
     }
 
     private fun handleUsageCaptured(
@@ -3409,6 +3443,9 @@ class MainActivity : ComponentActivity() {
         if (changed == target) return
         val updated = accounts.map { if (it.id == accountId) changed else it }
         accounts = updated
+        if (changed.unreadCount != target.unreadCount) {
+            UnreadWidget.update(this, updated)
+        }
         scheduleSaveAccounts()
     }
 

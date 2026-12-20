@@ -92,6 +92,7 @@ import com.you.ai.BridgeQuote
 import com.you.ai.R
 import com.you.ai.ProfilePhotoStore
 import com.you.ai.ProxyManager
+import com.you.ai.ProfileExtras
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -172,6 +173,10 @@ class NfdActions(
     // chat pribadi akun terpilih (broadcastPrivate MainActivity).
     val onBroadcastPrivate: (List<String>, String) -> Unit = { _, _ -> },
     val onSetWebViewPower: (Boolean) -> Unit = {},
+    // v0.3.94 (Bos): profil tidur/bangun + logout per profil.
+    val onSleepAccount: (MuseAccount) -> Unit = {},
+    val onWakeAccount: (MuseAccount) -> Unit = {},
+    val onLogoutAccount: (MuseAccount) -> Unit = {},
 )
 
 // ======================================================================
@@ -364,6 +369,9 @@ fun NfdHome(
                             onRenameAccount = actions.onRenameAccount,
                             onDeleteAccount = actions.onDeleteAccount,
                             onResetAccount = actions.onResetAccount,
+                            onSleepAccount = actions.onSleepAccount,
+                            onWakeAccount = actions.onWakeAccount,
+                            onLogoutAccount = actions.onLogoutAccount,
                             onChangeAccountPhoto = actions.onChangeAccountPhoto,
                             onExportBackup = actions.onExportBackup,
                             onImportBackup = actions.onImportBackup,
@@ -2794,6 +2802,9 @@ private fun AkunPage(
     onRenameAccount: (MuseAccount, String) -> Unit,
     onDeleteAccount: (MuseAccount) -> Unit,
     onResetAccount: (MuseAccount) -> Unit,
+    onSleepAccount: (MuseAccount) -> Unit = {},
+    onWakeAccount: (MuseAccount) -> Unit = {},
+    onLogoutAccount: (MuseAccount) -> Unit = {},
     onChangeAccountPhoto: (MuseAccount) -> Unit = {},
     onExportBackup: () -> Unit = {},
     onImportBackup: () -> Unit = {},
@@ -2808,6 +2819,8 @@ private fun AkunPage(
     var showProxy by remember { mutableStateOf(false) }
     var menuAccount by remember { mutableStateOf<MuseAccount?>(null) }
     var renameTarget by remember { mutableStateOf<MuseAccount?>(null) }
+    var tzTarget by remember { mutableStateOf<MuseAccount?>(null) }
+    var profileTick by remember { mutableStateOf(0) }
     // v0.3.1 (Bos: daftar akun Chat "dibikin tampilan kek agen"):
     // kontrol tampilan grid sama persis Agen, ikon saja 1-4.
     var gridCols by remember { mutableStateOf(2) }
@@ -2920,6 +2933,7 @@ private fun AkunPage(
                                 }
                                 StatusPill(status)
                             }
+                            ProfileBadges(account, profileTick)
                         } else {
                         Column(modifier = Modifier.padding(
                             horizontal = if (gridCols >= 4) 8.dp else 12.dp,
@@ -2972,6 +2986,7 @@ private fun AkunPage(
                             ) {
                                 StatusPill(status)
                             }
+                            ProfileBadges(account, profileTick)
                             Spacer(modifier = Modifier.height(9.dp))
                             QuotaRow(label = if (gridCols >= 3) "W" else "Weekly",
                                 percent = account.usageQuota?.weeklyUsedPercent,
@@ -3039,6 +3054,22 @@ private fun AkunPage(
             onReset = { onResetAccount(account); menuAccount = null },
             onDelete = { onDeleteAccount(account); menuAccount = null },
             onAdd = { showAdd = true; menuAccount = null },
+            sleeping = ProfileExtras.isSleeping(context, account.id),
+            onSleepWake = {
+                if (ProfileExtras.isSleeping(context, account.id)) {
+                    onWakeAccount(account)
+                } else {
+                    onSleepAccount(account)
+                }
+                profileTick++
+                menuAccount = null
+            },
+            onLogout = {
+                onLogoutAccount(account)
+                profileTick++
+                menuAccount = null
+            },
+            onTimezone = { tzTarget = account; menuAccount = null },
         )
     }
     renameTarget?.let { account ->
@@ -3050,6 +3081,80 @@ private fun AkunPage(
     }
     if (showProxy) {
         ProxyDialog(onDismiss = { showProxy = false })
+    }
+    tzTarget?.let { account ->
+        GlassDialog(
+            onDismiss = { tzTarget = null },
+            title = "Zona waktu ${account.label}",
+            confirmButton = {
+                NfdButton(text = "Tutup", onClick = { tzTarget = null })
+            },
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                ProfileExtras.TIMEZONES.forEach { tz ->
+                    val on = ProfileExtras.timezone(context, account.id) == tz
+                    Text(
+                        text = (if (on) "\u25cf " else "\u25cb ") + tz,
+                        fontFamily = NeueEinstellung, fontSize = 14.sp,
+                        color = if (on) p.gold else p.ink,
+                        modifier = Modifier.fillMaxWidth()
+                            .clickable {
+                                ProfileExtras.setTimezone(context, account.id, tz)
+                                profileTick++
+                                tzTarget = null
+                            }
+                            .padding(vertical = 6.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** v0.3.94 (Bos): badge per kartu akun — isolasi profil,
+ *  tidur, zona waktu + jam profil, unread. */
+@Composable
+private fun ProfileBadges(account: MuseAccount, tick: Int) {
+    val p = NfdColors
+    val context = LocalContext.current
+    val isolated = remember {
+        androidx.webkit.WebViewFeature.isFeatureSupported(
+            androidx.webkit.WebViewFeature.MULTI_PROFILE,
+        )
+    }
+    val sleeping = remember(tick, account.id) {
+        ProfileExtras.isSleeping(context, account.id)
+    }
+    val tz = remember(tick, account.id) {
+        ProfileExtras.timezone(context, account.id)
+    }
+    val clock = remember(tick, account.id) {
+        ProfileExtras.clockText(context, account.id)
+    }
+    Spacer(modifier = Modifier.height(6.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        listOfNotNull(
+            if (isolated) "Isolasi" else "Bersama",
+            if (sleeping) "Tidur" else null,
+            "$tz $clock",
+            if (account.unreadCount > 0) "${account.unreadCount} unread" else null,
+        ).forEach { label ->
+            Box(
+                modifier = Modifier.clip(RoundedCornerShape(999.dp))
+                    .background(p.glassSoft, RoundedCornerShape(999.dp))
+                    .padding(horizontal = 8.dp, vertical = 3.dp),
+            ) {
+                Text(
+                    text = label,
+                    fontFamily = NeueEinstellung, fontSize = 10.5.sp,
+                    color = p.inkSoft, maxLines = 1,
+                )
+            }
+        }
     }
 }
 
