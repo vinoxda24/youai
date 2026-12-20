@@ -1823,7 +1823,7 @@ fun NfdGroupChat(
                                             )
                                         }
                                     }
-
+                                }
             }
         }
 
