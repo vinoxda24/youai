@@ -1891,7 +1891,17 @@ fun NfdGroupChat(
         // penyeimbang v0.3.22 tidak cukup). Ikon kiri/kanan
         // tetap di Row di bawah overlay dan tetap bisa
         // diketuk: overlay judul tidak punya clickable.
-        Box(modifier = Modifier.fillMaxWidth()) {
+        // v0.4.28 (Bos): header chat dikasih background pil —
+        // kapsul kaca full lebar header, ikon/judul di dalamnya
+        // tetap, tengah judul tetap tengah layar.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(999.dp))
+                .nfdGlass(RoundedCornerShape(999.dp), p.glass)
+                .border(1.dp, p.edgeSoft, RoundedCornerShape(999.dp))
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+        ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
