@@ -1456,10 +1456,8 @@ fun NfdGroupChat(
                         // (tidak kelap-kelip).
                         .height(32.dp)
                         .clip(RoundedCornerShape(999.dp))
-                        .border(
-                            1.dp, headerTaskColor,
-                            RoundedCornerShape(999.dp),
-                        )
+                        // v0.4.0 (Bos): border navy pil Tugas
+                        // dihapus, BG pil tipis tetap.
                         // v0.3.92 (Bos): mode bawah saja —
                         // bar Tugas transparan, pil Tugasnya
                         // doang yang dikasih BG. Mode samping
