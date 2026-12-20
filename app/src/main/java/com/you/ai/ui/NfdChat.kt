@@ -2198,11 +2198,11 @@ fun NfdGroupChat(
                         modifier = Modifier
                             .height(32.dp)
                             .clip(RoundedCornerShape(999.dp))
-                            // v0.4.29 (Bos CF818): BG pil Tes
+                            // v0.4.34 (Bos): BG pil Note seperti pil lainnya
                             // opak seperti BG utama + tint hijau.
                             .background(p.bgEnd, RoundedCornerShape(999.dp))
                             .background(
-                                Color(0xFF22C55E).copy(alpha = 0.30f),
+                                Color(0xFF22C55E).copy(alpha = 0.35f),
                                 RoundedCornerShape(999.dp),
                             )
                             .clickable {
