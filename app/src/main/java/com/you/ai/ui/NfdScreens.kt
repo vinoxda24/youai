@@ -227,6 +227,11 @@ fun NfdHome(
     var drawerBawah by remember {
         mutableStateOf(drawerModePrefs.getString("drawer_mode", "samping") == "bawah")
     }
+    // v0.3.97 (Bos): tampilan tab bottom bar — Ikon (default,
+    // pil aktif ikon di tengah saja) / Nama / Ikon+Nama.
+    var tabStyle by remember {
+        mutableStateOf(drawerModePrefs.getString("bottom_tab_style", "ikon") ?: "ikon")
+    }
     var lainnyaOpen by remember { mutableStateOf(false) }
     var chatSearchOpen by remember { mutableStateOf(false) }
     var chatQuery by remember { mutableStateOf("") }
@@ -466,6 +471,13 @@ fun NfdHome(
                             searchQuery = "",
                         )
                         NfdTab.PENGATURAN -> PengaturanPage(
+                            tabStyle = tabStyle,
+                            onTabStyleChange = { style ->
+                                tabStyle = style
+                                drawerModePrefs.edit()
+                                    .putString("bottom_tab_style", style)
+                                    .apply()
+                            },
                             drawerBawah = drawerBawah,
                             onDrawerBawahChange = { bawah ->
                                 drawerBawah = bawah
@@ -488,6 +500,7 @@ fun NfdHome(
             }
             if (drawerBawah) {
                 BottomDrawerBar(
+                    tabStyle = tabStyle,
                     selectedTab = selectedTab,
                     onSelect = { tab ->
                         onTabSelected(tab)
@@ -889,6 +902,7 @@ private fun ElixirDrawer(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BottomDrawerBar(
+    tabStyle: String = "ikon",
     selectedTab: NfdTab,
     onSelect: (NfdTab) -> Unit,
     lainnyaOpen: Boolean,
@@ -1350,23 +1364,30 @@ private fun BottomDrawerBar(
                             .padding(horizontal = 14.dp),
                         contentAlignment = Alignment.Center,
                       ) {
+                        // v0.3.97 (Bos): tampilan tab dari
+                        // Pengaturan. Default Ikon: pil aktif
+                        // ikon saja persis di tengah slot.
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
-                            Icon(
-                                painter = painterResource(tab.icon),
-                                contentDescription = tab.label,
-                                tint = if (active) p.btnInk else p.inkSoft,
-                                modifier = Modifier.size(22.dp),
-                            )
-                            if (active) {
+                            if (tabStyle != "nama") {
+                                Icon(
+                                    painter = painterResource(tab.icon),
+                                    contentDescription = tab.label,
+                                    tint = if (active) p.btnInk else p.inkSoft,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                            if (tabStyle == "nama" || tabStyle == "ikon_nama") {
                                 Text(
                                     text = tab.label,
                                     fontFamily = NeueEinstellung,
                                     fontWeight = FontWeight.SemiBold,
-                                    fontSize = 14.sp, color = p.btnInk,
+                                    fontSize = if (tabStyle == "nama") 13.5.sp else 12.sp,
+                                    color = if (active) p.btnInk else p.inkSoft,
                                     maxLines = 1, softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
@@ -1598,6 +1619,8 @@ private fun ElixirTopBar(
 
 @Composable
 private fun PengaturanPage(
+    tabStyle: String = "ikon",
+    onTabStyleChange: (String) -> Unit = {},
     drawerBawah: Boolean = false,
     onDrawerBawahChange: (Boolean) -> Unit = {},
     accounts: List<MuseAccount> = emptyList(),
@@ -1744,6 +1767,32 @@ private fun PengaturanPage(
                         selected = drawerBawah,
                         modifier = Modifier.weight(1f),
                         onClick = { onDrawerBawahChange(true) },
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Tampilan tab",
+                    fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.6.sp, color = p.ink, maxLines = 1,
+                )
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    SettingRadioRow(
+                        label = "Ikon",
+                        selected = tabStyle == "ikon",
+                        modifier = Modifier.weight(1f),
+                        onClick = { onTabStyleChange("ikon") },
+                    )
+                    SettingRadioRow(
+                        label = "Nama",
+                        selected = tabStyle == "nama",
+                        modifier = Modifier.weight(1f),
+                        onClick = { onTabStyleChange("nama") },
+                    )
+                    SettingRadioRow(
+                        label = "Ikon+Nama",
+                        selected = tabStyle == "ikon_nama",
+                        modifier = Modifier.weight(1f),
+                        onClick = { onTabStyleChange("ikon_nama") },
                     )
                 }
                 Text(
