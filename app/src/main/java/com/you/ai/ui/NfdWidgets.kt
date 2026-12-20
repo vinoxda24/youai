@@ -568,12 +568,14 @@ fun MessageBubble(
                 Text(
                     text = from.uppercase(),
                     fontFamily = NeueEinstellung,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Bold,
                     fontSize = 10.sp,
-                    // v0.2.6: label pengirim di bubble sendiri ikut
-                    // btnInk (inkSoft abu di atas aksen pekat pudar).
-                    color = if (me) meText.copy(alpha = 0.90f)
-                        else fromColor ?: p.inkSoft,
+                    // v0.4.6 (Bos screenshot: nama VINOXDA200/
+                    // MEGAWATI/PRABOWO coklat gelap susah dibaca):
+                    // nama pengirim warna dynamic terang kontras
+                    // (aksen dynamic tema p.btn), bukan warna agen
+                    // gelap/coklat lagi.
+                    color = p.btn,
                     letterSpacing = 0.14.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
