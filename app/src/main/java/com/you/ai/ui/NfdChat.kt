@@ -2147,7 +2147,12 @@ fun NfdGroupChat(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                    // v0.4.36 (Bos via NFD): bar pil Tugas/Note/MVP
+                    // masuk bar header dengan BG opak seperti BG
+                    // utama — pil sejajar di bar ini, tidak lagi
+                    // melayang overlay teks chat di belakangnya.
+                    .background(p.bgEnd)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
 
