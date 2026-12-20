@@ -258,8 +258,7 @@ fun ObrolanPage(
                                 modifier = Modifier
                                     .size(32.dp)
                                     .clip(CircleShape)
-                                    .background(color)
-                                    .border(1.dp, Color.White.copy(alpha = 0.55f), CircleShape),
+                                    .background(color),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
@@ -1603,8 +1602,7 @@ fun NfdGroupChat(
                                         .graphicsLayer { alpha = lampPulse.value }
                                         .clip(CircleShape)
                                         .background(taskStatusColor(status))
-                                        .border(1.dp, p.inkSoft, CircleShape),
-                                )
+                                        )
                             }
                         }
                         if (activeText.isNotBlank()) {
@@ -2612,8 +2610,7 @@ fun NfdGroupChat(
                                                         }
                                                         .clip(CircleShape)
                                                         .background(taskStatusColor(lamp))
-                                                        .border(1.dp, p.inkSoft, CircleShape),
-                                                )
+                                                                        )
                                             }
                                             Text(
                                                 text = if (mine.isEmpty()) "—"
@@ -2692,8 +2689,7 @@ fun NfdGroupChat(
                                                     }
                                                     .clip(CircleShape)
                                                     .background(taskColor)
-                                                    .border(1.dp, p.inkSoft, CircleShape),
-                                            )
+                                                                )
                                         }
                                         Column(modifier = Modifier.weight(1f)) {
                                             // v0.3.60 (V200): judul

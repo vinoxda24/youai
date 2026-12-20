@@ -12,7 +12,6 @@ import android.os.Build
 import android.widget.ImageView
 import android.net.Uri
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -212,7 +211,8 @@ fun AccountAvatar(
             .size(size)
             .shadow(shadowElevation, shape, clip = false)
             .clip(shape)
-            .then(if (showRing) Modifier.border(2.dp, ringColor, shape) else Modifier.border(1.dp, NfdColors.edgeSoft, shape))
+            // v0.4.5 (Bos: "hapus semua border PP anggota di
+            // chat"): PP tanpa border/ring sama sekali.
             .then(
                 if (onClick != null || onLongClick != null) Modifier.combinedClickable(
                     onClick = { onClick?.invoke() },
