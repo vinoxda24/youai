@@ -794,23 +794,91 @@ private fun decodeSampled(bytes: ByteArray, maxPx: Int = 640): android.graphics.
 
 
 // v0.4.2 (Bos): video tampil thumbnail + putar di app.
-// Thumbnail diambil MediaMetadataRetriever (klien minta
-// Range ke server bila server mendukung; server Worker
-// tidak ada di repo ini, jadi HEAD/Range server tidak
-// bisa diubah dari sini).
+// v0.4.40 (Bos via NFD, video 63513.mp4 cuma teks di penerima):
+// relay Worker balas HEAD 404 (401 tanpa auth) dan mengabaikan
+// Range (GET selalu 200 full, tanpa Accept-Ranges), jadi
+// MediaMetadataRetriever/VideoView streaming langsung gagal
+// preview/putar di HP penerima walau GET unduh tembus. Fix sisi
+// app: unduh video sekali via GET+auth ke cache lokal, lalu
+// thumbnail + putar dari file lokal (tidak perlu HEAD/Range).
 private fun cfAuthHeaders(context: android.content.Context, uri: String): Map<String, String> {
     val prefs = context.getSharedPreferences("elixir_server", android.content.Context.MODE_PRIVATE)
-    val cfUrl = (prefs.getString("cf_url", "") ?: "").trimEnd('/')
-    val token = prefs.getString("cf_token", "") ?: ""
-    return if (token.isNotBlank() && cfUrl.isNotBlank() && uri.startsWith(cfUrl))
-        mapOf("Authorization" to "Bearer $token") else emptyMap()
+    val cfUrl = (prefs.getString("cf_url", "") ?: "").trim().trimEnd('/')
+    val token = (prefs.getString("cf_token", "") ?: "").trim()
+    if (token.isBlank()) return emptyMap()
+    val host = runCatching { URL(uri).host }.getOrNull() ?: return emptyMap()
+    val cfHost = runCatching { URL(cfUrl).host }.getOrNull()
+    // Token hanya ke host relay yang dikonfigurasi / relay Bos,
+    // jangan bocor ke URL lampiran sembarang dari anggota.
+    val trusted = host == cfHost || host == "elixir-relay.vinoxda-24.workers.dev"
+    return if (trusted) mapOf("Authorization" to "Bearer $token") else emptyMap()
+}
+
+private val videoDownloadLock = Any()
+
+private fun cachedVideoFile(
+    context: android.content.Context,
+    att: MessageAttachment,
+): java.io.File? {
+    if (!att.uri.startsWith("http")) return null
+    val ext = att.uri.substringBefore('?').substringAfterLast('.', "mp4")
+        .lowercase().takeIf { it in setOf("mp4", "mov", "mkv", "webm", "3gp") } ?: "mp4"
+    val dir = java.io.File(context.cacheDir, "video_attachments").apply { mkdirs() }
+    val file = java.io.File(dir, att.uri.hashCode().toUInt().toString(16) + "." + ext)
+    synchronized(videoDownloadLock) {
+        if (file.isFile && file.length() > 0L &&
+            (att.size <= 0L || file.length() == att.size)
+        ) return file
+        val part = java.io.File(dir, file.name + ".part")
+        return try {
+            val conn = URL(att.uri).openConnection() as HttpURLConnection
+            conn.requestMethod = "GET"
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 120_000
+            conn.instanceFollowRedirects = true
+            cfAuthHeaders(context, att.uri).forEach { (k, v) -> conn.setRequestProperty(k, v) }
+            conn.setRequestProperty("User-Agent", "YouAi Android")
+            if (conn.responseCode !in 200..299) {
+                conn.disconnect(); return null
+            }
+            var total = 0L
+            conn.inputStream.use { input ->
+                part.outputStream().use { output ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        total += n
+                        if (total > 64L * 1024 * 1024) error("video terlalu besar")
+                        output.write(buf, 0, n)
+                    }
+                }
+            }
+            conn.disconnect()
+            if (total <= 0L || (att.size > 0L && total != att.size)) {
+                part.delete(); return null
+            }
+            if (file.exists()) file.delete()
+            if (part.renameTo(file)) file else { part.delete(); null }
+        } catch (_: Throwable) {
+            runCatching { part.delete() }; null
+        }
+    }
 }
 
 private fun videoThumbnail(context: android.content.Context, att: MessageAttachment): android.graphics.Bitmap? {
+    // Jangan auto-unduh video gede cuma buat thumbnail di riwayat;
+    // yang gede diunduh pas diketuk untuk diputar.
+    if (att.uri.startsWith("http") && att.size > 25L * 1024 * 1024) return null
+    val local = cachedVideoFile(context, att)
     val retriever = android.media.MediaMetadataRetriever()
     return try {
-        if (att.uri.startsWith("http")) retriever.setDataSource(att.uri, cfAuthHeaders(context, att.uri))
-        else retriever.setDataSource(context, Uri.parse(att.uri))
+        when {
+            local != null -> retriever.setDataSource(local.absolutePath)
+            att.uri.startsWith("http") ->
+                retriever.setDataSource(att.uri, cfAuthHeaders(context, att.uri))
+            else -> retriever.setDataSource(context, Uri.parse(att.uri))
+        }
         retriever.getFrameAtTime(1_000_000L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
             ?: retriever.frameAtTime
     } catch (_: Throwable) { null } finally { runCatching { retriever.release() } }
@@ -885,6 +953,9 @@ private fun BubbleAttachments(attachments: List<MessageAttachment>, me: Boolean)
                                         conn.connectTimeout = 10000
                                         conn.readTimeout = 15000
                                         conn.instanceFollowRedirects = true
+                                        cfAuthHeaders(context, url).forEach { (k, v) ->
+                                            conn.setRequestProperty(k, v)
+                                        }
                                         conn.inputStream.use { it.readBytes() }
                                     } else {
                                         context.contentResolver.openInputStream(Uri.parse(att.uri))
@@ -945,21 +1016,44 @@ private fun BubbleAttachments(attachments: List<MessageAttachment>, me: Boolean)
                 contentAlignment = Alignment.Center,
             ) {
                 if (playingUri == att.uri) {
-                    AndroidView(
-                        factory = { ctx ->
-                            android.widget.VideoView(ctx).apply {
-                                val mc = android.widget.MediaController(ctx)
-                                mc.setAnchorView(this)
-                                setMediaController(mc)
-                                if (att.uri.startsWith("http"))
-                                    setVideoURI(Uri.parse(att.uri), cfAuthHeaders(ctx, att.uri))
-                                else setVideoURI(Uri.parse(att.uri))
-                                setOnPreparedListener { it.start() }
-                                setOnCompletionListener { playingUri = null }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth().height(150.dp),
-                    )
+                    // v0.4.40: putar dari cache lokal hasil GET;
+                    // streaming langsung kena HEAD/Range relay.
+                    var localFile by remember(att.uri) { mutableStateOf<java.io.File?>(null) }
+                    var downloadDone by remember(att.uri) { mutableStateOf(false) }
+                    LaunchedEffect(att.uri) {
+                        localFile = withContext(Dispatchers.IO) { cachedVideoFile(context, att) }
+                        downloadDone = true
+                    }
+                    // Gagal unduh: tetap coba streaming langsung.
+                    val ready = !att.uri.startsWith("http") || localFile != null || downloadDone
+                    if (!ready) {
+                        Text(
+                            text = "Memuat video…",
+                            fontFamily = NeueEinstellung, fontSize = 12.sp,
+                            color = Color.White,
+                        )
+                    } else {
+                        AndroidView(
+                            factory = { ctx ->
+                                android.widget.VideoView(ctx).apply {
+                                    val mc = android.widget.MediaController(ctx)
+                                    mc.setAnchorView(this)
+                                    setMediaController(mc)
+                                    val local = localFile
+                                    when {
+                                        local != null -> setVideoPath(local.absolutePath)
+                                        att.uri.startsWith("http") ->
+                                            setVideoURI(Uri.parse(att.uri), cfAuthHeaders(ctx, att.uri))
+                                        else -> setVideoURI(Uri.parse(att.uri))
+                                    }
+                                    setOnPreparedListener { it.start() }
+                                    setOnCompletionListener { playingUri = null }
+                                    setOnErrorListener { _, _, _ -> playingUri = null; true }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().height(150.dp),
+                        )
+                    }
                 } else {
                     if (thumb != null) {
                         Image(
