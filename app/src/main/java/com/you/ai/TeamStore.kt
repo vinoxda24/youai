@@ -23,7 +23,7 @@ import kotlinx.coroutines.sync.withLock
 // SharedPreferences muse_multi_team (ikut backup).
 data class DivisionRoom(val id: String, val name: String, val groupName: String)
 data class PollOption(val text: String, val votes: Int, val voters: List<String> = emptyList())
-data class PinnedMessage(val id: String, val messageId: String, val label: String, val text: String)
+data class PinnedMessage(val id: String, val messageId: String, val label: String, val text: String, val attachmentName: String = "", val attachmentMime: String = "", val attachmentUri: String = "")
 data class TeamPoll(val id: String, val groupId: String, val question: String, val options: List<PollOption>)
 data class ApprovalItem(val id: String, val groupId: String, val text: String, val status: String)
 data class ContentItem(val id: String, val title: String, val status: String)
@@ -522,17 +522,23 @@ object TeamStore {
             if (!local && gn.isNotBlank() && gn != groupName) continue
             if (!local && gn.isBlank() && o.optString("groupId").isNotBlank()) continue
             found = PinnedMessage(o.optString("id"), o.optString("messageId"),
-                o.optString("label"), o.optString("text"))
+                o.optString("label"), o.optString("text"),
+                o.optString("attachmentName"), o.optString("attachmentMime"),
+                o.optString("attachmentUri"))
         }
         return found
     }
 
     fun pinMessage(context: Context, groupId: String, groupName: String,
-                   messageId: String, label: String, text: String): String {
+                   messageId: String, label: String, text: String,
+                   attachmentName: String = "", attachmentMime: String = "",
+                   attachmentUri: String = ""): String {
         val item = JSONObject().put("id", "pin_" + groupName.lowercase().replace(Regex("[^a-z0-9]+"), "_"))
             .put("groupId", groupId).put("groupName", groupName)
             .put("messageId", messageId).put("label", label)
             .put("text", text.take(300))
+            .put("attachmentName", attachmentName).put("attachmentMime", attachmentMime)
+            .put("attachmentUri", attachmentUri)
         val arr = loadArray(context, "pins")
         val out = JSONArray()
         for (i in 0 until arr.length()) {

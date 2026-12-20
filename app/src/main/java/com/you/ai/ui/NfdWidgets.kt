@@ -32,6 +32,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -761,6 +765,41 @@ private fun decodeSampled(bytes: ByteArray, maxPx: Int = 640): android.graphics.
     )
 }
 
+
+// v0.4.2 (Bos): video tampil thumbnail + putar di app.
+// Thumbnail diambil MediaMetadataRetriever (klien minta
+// Range ke server bila server mendukung; server Worker
+// tidak ada di repo ini, jadi HEAD/Range server tidak
+// bisa diubah dari sini).
+private fun cfAuthHeaders(context: android.content.Context, uri: String): Map<String, String> {
+    val prefs = context.getSharedPreferences("elixir_server", android.content.Context.MODE_PRIVATE)
+    val cfUrl = (prefs.getString("cf_url", "") ?: "").trimEnd('/')
+    val token = prefs.getString("cf_token", "") ?: ""
+    return if (token.isNotBlank() && cfUrl.isNotBlank() && uri.startsWith(cfUrl))
+        mapOf("Authorization" to "Bearer $token") else emptyMap()
+}
+
+private fun videoThumbnail(context: android.content.Context, att: MessageAttachment): android.graphics.Bitmap? {
+    val retriever = android.media.MediaMetadataRetriever()
+    return try {
+        if (att.uri.startsWith("http")) retriever.setDataSource(att.uri, cfAuthHeaders(context, att.uri))
+        else retriever.setDataSource(context, Uri.parse(att.uri))
+        retriever.getFrameAtTime(1_000_000L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            ?: retriever.frameAtTime
+    } catch (_: Throwable) { null } finally { runCatching { retriever.release() } }
+}
+
+private fun isVideoAttachment(att: MessageAttachment): Boolean =
+    (att.mime ?: "").startsWith("video/") ||
+        att.uri.substringBefore('?').lowercase().let { u ->
+            u.endsWith(".mp4") || u.endsWith(".mov") || u.endsWith(".mkv") ||
+                u.endsWith(".webm") || u.endsWith(".3gp")
+        } ||
+        (att.name ?: "").lowercase().let { n ->
+            n.endsWith(".mp4") || n.endsWith(".mov") || n.endsWith(".mkv") ||
+                n.endsWith(".webm") || n.endsWith(".3gp")
+        }
+
 @Composable
 private fun BubbleAttachments(attachments: List<MessageAttachment>, me: Boolean) {
     val p = NfdColors
@@ -802,7 +841,9 @@ private fun BubbleAttachments(attachments: List<MessageAttachment>, me: Boolean)
                     u.endsWith(".webp") || u.endsWith(".gif")
             } || it.uri.contains("drive.google.com")
     }
-    val files = attachments - images.toSet()
+    val videos = attachments.filter { isVideoAttachment(it) }
+    val files = attachments - images.toSet() - videos.toSet()
+    var playingUri by remember { mutableStateOf<String?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         images.chunked(2).forEach { rowImages ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -854,6 +895,59 @@ private fun BubbleAttachments(attachments: List<MessageAttachment>, me: Boolean)
                                 modifier = Modifier.padding(8.dp),
                             )
                         }
+                    }
+                }
+            }
+        }
+
+        videos.forEach { att ->
+            val thumb by produceState<android.graphics.Bitmap?>(bubbleImageCache.get("vid:" + att.uri), att.uri) {
+                if (value == null) value = withContext(Dispatchers.IO) {
+                    videoThumbnail(context, att)?.also { bubbleImageCache.put("vid:" + att.uri, it) }
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .width(220.dp).height(150.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(lab.scaledGlassAlpha(p.glassSoft))
+                    .clickable { playingUri = if (playingUri == att.uri) null else att.uri },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (playingUri == att.uri) {
+                    AndroidView(
+                        factory = { ctx ->
+                            android.widget.VideoView(ctx).apply {
+                                val mc = android.widget.MediaController(ctx)
+                                mc.setAnchorView(this)
+                                setMediaController(mc)
+                                if (att.uri.startsWith("http"))
+                                    setVideoURI(Uri.parse(att.uri), cfAuthHeaders(ctx, att.uri))
+                                else setVideoURI(Uri.parse(att.uri))
+                                setOnPreparedListener { it.start() }
+                                setOnCompletionListener { playingUri = null }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().height(150.dp),
+                    )
+                } else {
+                    if (thumb != null) {
+                        Image(
+                            bitmap = thumb!!.asImageBitmap(),
+                            contentDescription = att.name ?: "Video",
+                            modifier = Modifier.fillMaxWidth().height(150.dp),
+                            contentScale = ContentScale.Crop,
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(text = "▶", fontSize = 34.sp, color = Color.White)
+                        Text(
+                            text = att.name ?: "Video",
+                            fontFamily = NeueEinstellung, fontSize = 11.sp,
+                            color = Color.White, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                        )
                     }
                 }
             }

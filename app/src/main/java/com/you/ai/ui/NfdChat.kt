@@ -1754,7 +1754,12 @@ fun NfdGroupChat(
                         fontSize = 11.sp, color = p.gold,
                     )
                     Text(
-                        text = pinnedMsg.text,
+                        text = pinnedMsg.text.ifBlank {
+                            if (pinnedMsg.attachmentName.isNotBlank())
+                                (if (pinnedMsg.attachmentMime.startsWith("video/")) "🎬 " else "📎 ") + pinnedMsg.attachmentName
+                            else "(lampiran)"
+                        } + if (pinnedMsg.text.isNotBlank() && pinnedMsg.attachmentName.isNotBlank())
+                            " • 📎 " + pinnedMsg.attachmentName else "",
                         fontFamily = NeueEinstellung, fontSize = 12.sp, color = p.ink,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
@@ -3099,9 +3104,12 @@ fun NfdGroupChat(
                                 item(painterResource(R.drawable.ic_dz_thumbtack), "Pin") {
                                     onSendMarkerText(TeamStore.pinMessage(
                                         context, group.id, group.name, msg.id, msg.senderLabel,
-                                        BridgeQuote.displayText(msg.text)))
+                                        BridgeQuote.displayText(msg.text),
+                                        msg.effectiveAttachments().firstOrNull()?.name ?: "",
+                                        msg.effectiveAttachments().firstOrNull()?.mime ?: "",
+                                        msg.effectiveAttachments().firstOrNull()?.uri ?: ""))
                                     onSendMarkerText(
-                                        "📌 Pesan dipin oleh Bos: ${displayMemberLabel(msg.senderLabel)}: ${BridgeQuote.displayText(msg.text).take(200)}")
+                                        "📌 Pesan dipin oleh Bos: ${displayMemberLabel(msg.senderLabel)}: " + (BridgeQuote.displayText(msg.text).take(200).ifBlank { msg.effectiveAttachments().firstOrNull()?.let { (if ((it.mime ?: "").startsWith("video/")) "🎬 " else "📎 ") + (it.name ?: "Lampiran") } ?: "" }))
                                     pinTick++
                                     Toast.makeText(context, "Pesan dipin", Toast.LENGTH_SHORT).show()
                                     msgMenu = null
@@ -3128,9 +3136,12 @@ fun NfdGroupChat(
                                 item(painterResource(R.drawable.ic_dz_thumbtack), "Pin") {
                                     onSendMarkerText(TeamStore.pinMessage(
                                         context, group.id, group.name, msg.id, msg.senderLabel,
-                                        BridgeQuote.displayText(msg.text)))
+                                        BridgeQuote.displayText(msg.text),
+                                        msg.effectiveAttachments().firstOrNull()?.name ?: "",
+                                        msg.effectiveAttachments().firstOrNull()?.mime ?: "",
+                                        msg.effectiveAttachments().firstOrNull()?.uri ?: ""))
                                     onSendMarkerText(
-                                        "📌 Pesan dipin oleh Bos: ${displayMemberLabel(msg.senderLabel)}: ${BridgeQuote.displayText(msg.text).take(200)}")
+                                        "📌 Pesan dipin oleh Bos: ${displayMemberLabel(msg.senderLabel)}: " + (BridgeQuote.displayText(msg.text).take(200).ifBlank { msg.effectiveAttachments().firstOrNull()?.let { (if ((it.mime ?: "").startsWith("video/")) "🎬 " else "📎 ") + (it.name ?: "Lampiran") } ?: "" }))
                                     pinTick++
                                     Toast.makeText(context, "Pesan dipin", Toast.LENGTH_SHORT).show()
                                     msgMenu = null
