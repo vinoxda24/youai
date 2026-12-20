@@ -130,16 +130,8 @@ object MuseNotificationHelper {
                 )
             }
             canvas.restore()
-            // Ring border 2dp dari 30dp seperti avatar chat.
-            val stroke = size * 2f / 30f
-            canvas.drawCircle(
-                size / 2f, size / 2f, size / 2f - stroke / 2f,
-                Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    style = Paint.Style.STROKE
-                    strokeWidth = stroke
-                    color = ringArgb
-                }
-            )
+            // v0.4.0 (Bos): border navy/teal lingkaran ikon
+            // notif dihapus.
             bitmap
         }
 
@@ -646,7 +638,7 @@ object MuseNotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val cleanText = BridgeQuote.displayText(text)
-        val notification = NotificationCompat.Builder(context, CHANNEL_MENTIONS)
+        val notification = NotificationCompat.Builder(context, CHANNEL_GROUP_BUBBLE)
             .setSmallIcon(R.drawable.ic_stat_elixir)
             .setContentTitle("$sender men-tag kamu • $groupName")
             .setContentText(cleanText)
@@ -660,8 +652,11 @@ object MuseNotificationHelper {
             .setContentIntent(pending)
             .build()
         runCatching {
+            // v0.4.0 (Bos: notif dobel/telat): ID stabil per
+            // grup, mention baru mengganti yang lama, bukan
+            // menumpuk duplikat dari jalur poll/realtime/FCM.
             NotificationManagerCompat.from(context)
-                .notify(("mention_$localMessageId").hashCode(), notification)
+                .notify(("mention_$groupId").hashCode(), notification)
         }
     }
 
