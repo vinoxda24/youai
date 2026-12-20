@@ -882,6 +882,8 @@ private fun BubbleAttachments(attachments: List<MessageAttachment>, me: Boolean)
                             .height(if (images.size == 1) 126.dp else 96.dp)
                             .clip(RoundedCornerShape(16.dp))
                             .background(lab.scaledGlassAlpha(p.glassSoft))
+                            // v0.4.7 (Bos): lampiran border dynamic tipis.
+                            .border(1.dp, p.btn, RoundedCornerShape(16.dp))
                             .clickable { open(att) },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -919,6 +921,7 @@ private fun BubbleAttachments(attachments: List<MessageAttachment>, me: Boolean)
                     .width(220.dp).height(150.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(lab.scaledGlassAlpha(p.glassSoft))
+                    .border(1.dp, p.btn, RoundedCornerShape(16.dp))
                     .clickable { playingUri = if (playingUri == att.uri) null else att.uri },
                 contentAlignment = Alignment.Center,
             ) {
@@ -979,6 +982,7 @@ private fun BubbleAttachments(attachments: List<MessageAttachment>, me: Boolean)
                 modifier = Modifier
                     .clip(RoundedCornerShape(16.dp))
                     .background(lab.scaledGlassAlpha(p.glassSoft))
+                    .border(1.dp, p.btn, RoundedCornerShape(16.dp))
                     .clickable { open(att) }
                     .padding(horizontal = 10.dp, vertical = 7.dp),
             ) {
