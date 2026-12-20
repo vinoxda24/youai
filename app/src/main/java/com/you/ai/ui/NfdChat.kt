@@ -1271,11 +1271,11 @@ fun NfdGroupChat(
                 .thenBy { it.first.lowercase() }
         )
     }
-    // v0.4.10+v0.4.14 (Bos): MVP dapet titel emas selama
+    // v0.4.10+v0.4.16 (Bos): MVP dapet titel emas selama
     // seminggu — pemegang MVP hari ini disimpan per proyek
-    // (grup) 7 hari. Koreksi Bos: border CHAT-nya yang
-    // berubah emas seminggu, bukan list MVP. Panel MVP di
-    // header (v0.4.12).
+    // (grup) 7 hari. Koreksi Bos 20.25: border emas di list
+    // MVP panel/header, BUKAN di chat. Panel MVP di header
+    // (v0.4.12).
     val mvpPrefs = remember {
         context.getSharedPreferences(
             "elixir_mvp_title", android.content.Context.MODE_PRIVATE,
@@ -1729,9 +1729,11 @@ fun NfdGroupChat(
                                 }
                                 todayContributions.forEachIndexed { index, (label, count) ->
                                     val isMvp = index == 0 && count > 0
-                                    // v0.4.14 (Bos): list MVP tanpa
-                                    // border emas — emasnya di
-                                    // border chat pemegang titel.
+                                    // v0.4.16 (Bos): border emas di
+                                    // list MVP ini saja — MVP hari
+                                    // ini / pemegang titel seminggu.
+                                    val goldBorder = isMvp ||
+                                        isMvpTitle(label)
                                     val barColor = if (isMvp) {
                                         Color(0xFFF59E0B)
                                     } else {
@@ -1740,7 +1742,19 @@ fun NfdGroupChat(
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                        modifier = Modifier.fillMaxWidth(),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .then(
+                                                if (goldBorder) Modifier
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .border(
+                                                        1.dp,
+                                                        Color(0xFFF59E0B),
+                                                        RoundedCornerShape(10.dp),
+                                                    )
+                                                    .padding(4.dp)
+                                                else Modifier
+                                            ),
                                     ) {
                                         Text(
                                             text = "${index + 1}",
@@ -1812,6 +1826,13 @@ fun NfdGroupChat(
                                                 fontWeight = FontWeight.SemiBold,
                                                 fontSize = 10.sp,
                                                 color = barColor,
+                                            )
+                                            if (!isMvp && goldBorder) Text(
+                                                "Titel MVP",
+                                                fontFamily = NeueEinstellung,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 10.sp,
+                                                color = Color(0xFFF59E0B),
                                             )
                                         }
                                     }
@@ -2343,7 +2364,6 @@ fun NfdGroupChat(
                             reaction = reactions[msg.id],
                             attachments = msg.effectiveAttachments(),
                             textSelectable = textSelectMsgId == msg.id,
-                            mvpTitle = isMvpTitle(msg.senderLabel),
                             queued = msg.id in queuedIds,
                             failed = me && outboxEntries.any { e ->
                                 (e.text.isNotBlank() && e.text == msg.text) ||
@@ -2421,7 +2441,6 @@ fun NfdGroupChat(
                             } else {
                                 null
                             },
-                            mvpTitle = isMvpTitle(msg.senderLabel),
                             onQuoteClick = {
                                 // v0.1.8: kutipan diklik HARUS lompat ke
                                 // pesan asal; kalau tidak ketemu, beri
