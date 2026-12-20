@@ -2275,7 +2275,15 @@ fun NfdGroupChat(
             // pesan terakhir tidak ketutup, tapi chat tetap
             // scroll kelihatan di belakang area composer
             // yang transparan.
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = if (drawerBawah) { if (roadmapTasks.any { it.status != "selesai" }) 52.dp else 16.dp } else 132.dp, bottom = 104.dp),
+            // v0.4.20 (Bos): pin rapi di bawah header Tugas/MVP —
+            // chat mulai di bawah pin, tidak ketimpa/nggantung.
+            contentPadding = PaddingValues(
+                start = 18.dp, end = 18.dp,
+                top = (if (drawerBawah) {
+                    if (roadmapTasks.any { it.status != "selesai" }) 52.dp else 16.dp
+                } else 132.dp) + if (pinnedMsg != null) 64.dp else 0.dp,
+                bottom = 104.dp,
+            ),
             verticalArrangement = Arrangement.spacedBy(11.dp),
         ) {
             itemsIndexed(shownMessages, key = { _, it -> it.id }) { idx, msg ->
