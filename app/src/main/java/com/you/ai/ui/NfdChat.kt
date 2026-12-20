@@ -396,7 +396,6 @@ internal fun parseChecklistItems(
 internal fun ChecklistTesPanel(
     items: List<ChecklistItem>,
     pulseAlpha: Float,
-    onClose: () -> Unit,
     onPass: (ChecklistItem) -> Unit,
 ) {
     val p = NfdColors
@@ -437,22 +436,8 @@ internal fun ChecklistTesPanel(
                     color = p.inkSoft,
                 )
             }
-            Box(
-                modifier = Modifier
-                    .size(26.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(p.glassSoft, RoundedCornerShape(999.dp))
-                    .clickable { onClose() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    "✕",
-                    fontFamily = NeueEinstellung,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 12.sp,
-                    color = p.ink,
-                )
-            }
+            // v0.4.30 (Bos): tombol ✕ panel Tes dibuang —
+            // nutup cukup ketuk pil Tes lagi.
         }
         if (items.isEmpty()) {
             Text(
@@ -2319,26 +2304,9 @@ fun NfdGroupChat(
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f),
                                     )
-                                    // v0.4.18 (Bos): tombol tutup panel MVP.
-                                    Box(
-                                        modifier = Modifier
-                                            .size(22.dp)
-                                            .clip(RoundedCornerShape(999.dp))
-                                            .background(
-                                                p.glassSoft,
-                                                RoundedCornerShape(999.dp),
-                                            )
-                                            .clickable { showMvpPanel = false },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            "✕",
-                                            fontFamily = NeueEinstellung,
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontSize = 12.sp,
-                                            color = p.ink,
-                                        )
-                                    }
+                                    // v0.4.30 (Bos): tombol ✕ panel
+                                    // MVP dibuang — nutup cukup
+                                    // ketuk pil MVP lagi.
                                 }
                                 // v0.4.25 (Bos): teks "tugas selesai"
                                 // di atas kolom angka (14 dst).
@@ -2464,7 +2432,6 @@ fun NfdGroupChat(
             ChecklistTesPanel(
                 items = checklistRemaining,
                 pulseAlpha = lampPulse.value,
-                onClose = { showChecklistPanel = false },
                 onPass = { item -> markChecklistPassed(item) },
             )
         }
@@ -3402,16 +3369,9 @@ fun NfdGroupChat(
                                 fontSize = 16.sp,
                                 color = p.ink,
                             )
-                            Text(
-                                "Tutup",
-                                fontFamily = NeueEinstellung,
-                                fontSize = 13.sp,
-                                color = p.btn,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .clickable { showTaskDialog = false }
-                                    .padding(horizontal = 8.dp, vertical = 3.dp),
-                            )
+                            // v0.4.30 (Bos): tombol Tutup panel
+                            // Tugas dibuang — nutup cukup ketuk
+                            // pil Tugas lagi.
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Column(
