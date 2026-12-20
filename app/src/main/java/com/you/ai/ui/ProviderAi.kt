@@ -42,15 +42,33 @@ object ProviderAiStore {
         val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("providers", null)
         if (raw.isNullOrBlank()) return presets()
         return runCatching {
-            val arr = JSONArray(raw); MutableList(arr.length()) { i ->
+            val arr = JSONArray(raw)
+            var needsMigration = false
+            val list = MutableList(arr.length()) { i ->
                 val o = arr.getJSONObject(i)
-                AiProvider(o.optLong("id", i.toLong()), o.optString("name"), o.optString("baseUrl"), decryptKey(o.optString("apiKey")), o.optString("model"))
+                val storedKey = o.optString("apiKey")
+                // Key plain lama (sebelum enkripsi) wajib termigrasi saat load,
+                // bukan menunggu save berikutnya.
+                if (storedKey.isNotBlank() && !storedKey.startsWith("enc:")) needsMigration = true
+                var baseUrl = o.optString("baseUrl").trim()
+                // Base URL http lama dinaikkan ke https saat load; yang bukan
+                // http/https tetap ditolak httpJson dan form Simpan.
+                if (baseUrl.startsWith("http://", ignoreCase = true)) {
+                    baseUrl = "https://" + baseUrl.substring(7); needsMigration = true
+                }
+                AiProvider(o.optLong("id", i.toLong()), o.optString("name"), baseUrl, decryptKey(storedKey), o.optString("model"))
             }
+            // Tulis ulang langsung (commit sinkron di save) supaya key plain
+            // lama terhapus dari SharedPreferences dan base URL tersimpan https.
+            if (needsMigration) save(context, list)
+            list
         }.getOrElse { presets() }
     }
     fun save(context: Context, list: List<AiProvider>) {
         val arr = JSONArray(); list.forEach { arr.put(JSONObject().put("id", it.id).put("name", it.name).put("baseUrl", it.baseUrl).put("apiKey", encryptKey(it.apiKey)).put("model", it.model)) }
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("providers", arr.toString()).apply()
+        // commit() sinkron: migrasi key plain tidak boleh tertinggal di disk
+        // kalau proses mati sebelum apply() sempat menulis.
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("providers", arr.toString()).commit()
     }
     private fun secretKey(): SecretKey {
         val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -82,6 +100,11 @@ object ProviderAiStore {
         AiProvider(3, "Bansos", "https://bansos.gratis/v1", "", "glm-5.4"),
     )
 }
+
+// Teks error dari server/exception tidak boleh memuat key (kalau server
+// menggemakan header), jadi key disensor sebelum ditampilkan.
+private fun safeText(provider: AiProvider, text: String): String =
+    if (provider.apiKey.isBlank()) text else text.replace(provider.apiKey.trim(), "***")
 
 private fun httpJson(provider: AiProvider, path: String, body: JSONObject?): Pair<Int, String> {
     val base = provider.baseUrl.trim().trimEnd('/')
@@ -127,14 +150,14 @@ fun ProviderAiSection() {
                     Text("Model: " + provider.model + if (provider.apiKey.isBlank()) "  Key kosong" else "  Key terisi", fontFamily = NeueEinstellung, fontSize = 12.sp, color = p.inkSoft)
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         Text("Edit", color = p.gold2, fontSize = 13.sp, modifier = Modifier.clickable { editing = provider.copy() }.padding(2.dp))
-                        Text("Hapus", color = p.gold2, fontSize = 13.sp, modifier = Modifier.clickable { persist(providers.filter { it.id != provider.id }) }.padding(2.dp))
+                        Text("Hapus", color = p.gold2, fontSize = 13.sp, modifier = Modifier.clickable { if (editing?.id == provider.id) editing = null; persist(providers.filter { it.id != provider.id }) }.padding(2.dp))
                         Text("Tes Koneksi", color = p.gold2, fontSize = 13.sp, modifier = Modifier.clickable {
                             if (!busy) { busy = true; status = "Tes koneksi " + provider.name + "..."
                                 scope.launch { status = withContext(Dispatchers.IO) { runCatching {
                                     val (code, text) = httpJson(provider, "/models", null)
                                     if (code in 200..299) "Koneksi " + provider.name + " OK, " + JSONObject(text).optJSONArray("data")?.length() + " model"
-                                    else "Koneksi " + provider.name + " gagal HTTP " + code + ": " + text.take(180)
-                                }.getOrElse { "Koneksi " + provider.name + " gagal: " + it.message } }; busy = false }
+                                    else "Koneksi " + provider.name + " gagal HTTP " + code + ": " + safeText(provider, text).take(180)
+                                }.getOrElse { "Koneksi " + provider.name + " gagal: " + safeText(provider, it.message ?: "") } }; busy = false }
                             }
                         }.padding(2.dp))
                         Text("Chat Tes", color = p.gold2, fontSize = 13.sp, modifier = Modifier.clickable {
@@ -145,8 +168,8 @@ fun ProviderAiSection() {
                                         .put("max_tokens", 50)
                                     val (code, text) = httpJson(provider, "/chat/completions", body)
                                     if (code in 200..299) JSONObject(text).getJSONArray("choices").getJSONObject(0).getJSONObject("message").optString("content")
-                                    else "Chat " + provider.name + " gagal HTTP " + code + ": " + text.take(220)
-                                }.getOrElse { "Chat " + provider.name + " gagal: " + it.message } }; busy = false }
+                                    else "Chat " + provider.name + " gagal HTTP " + code + ": " + safeText(provider, text).take(220)
+                                }.getOrElse { "Chat " + provider.name + " gagal: " + safeText(provider, it.message ?: "") } }; busy = false }
                             }
                         }.padding(2.dp))
                     }
