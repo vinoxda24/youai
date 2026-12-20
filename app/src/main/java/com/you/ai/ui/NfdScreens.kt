@@ -3775,7 +3775,22 @@ fun GroupCard(
         ) {
             // v0.3.72 (Bos): tab GRUP dock 4x4, kartu cuma
             // PP anggota, nama grup, jumlah anggota.
-            MemberAvatarStack(members = members, compact = gridCols >= 3)
+            // v0.4.29 (Bos CF819): PP grup tampil juga di
+            // grid, sama dengan daftar 1 kolom/header —
+            // dulu grid selalu tumpukan PP anggota, foto
+            // grup tidak pernah kelihatan di sini.
+            if (groupPhotoUri != null) {
+                AccountAvatar(
+                    account = null,
+                    label = group.name,
+                    size = 40.dp,
+                    ringColor = p.gold2,
+                    photoKey = "grup-${group.id}",
+                    showRing = false,
+                )
+            } else {
+                MemberAvatarStack(members = members, compact = gridCols >= 3)
+            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                 if (group.pinned) Icon(painterResource(R.drawable.ic_dz_thumbtack), contentDescription = "Disematkan", tint = p.gold,
                     modifier = Modifier.size(12.dp).padding(end = 2.dp))
@@ -3891,7 +3906,7 @@ private fun logoRobotTint(): Color {
 }
 
 @Composable
-private fun DefaultGroupLogo(size: androidx.compose.ui.unit.Dp) {
+internal fun DefaultGroupLogo(size: androidx.compose.ui.unit.Dp) {
     val p = NfdColors
     Box(
         modifier = Modifier

@@ -1172,11 +1172,15 @@ class MainActivity : ComponentActivity() {
      *  ProfilePhotoStore kunci "grup-<id>" (avatar baca dari sana). */
     private fun setGroupPhoto(group: LocalGroup, uriString: String) {
         val savedUri = runCatching {
-            val dir = java.io.File(filesDir, "avatars").apply { mkdirs() }
+            // v0.4.29 (Bos CF819): foto grup disimpan di folder
+            // sendiri, bukan avatars — folder avatars di-prune
+            // berkala dan PP grup dulu ikut terhapus dari sana.
+            val dir = java.io.File(filesDir, "group_photos").apply { mkdirs() }
             val out = java.io.File(dir, "group_${group.id}_${System.currentTimeMillis()}.img")
             contentResolver.openInputStream(android.net.Uri.parse(uriString))?.use { input ->
                 out.outputStream().use { input.copyTo(it) }
             } ?: return
+            check(out.length() > 0L) { "foto grup kosong" }
             android.net.Uri.fromFile(out).toString()
         }.getOrNull() ?: return
         ProfilePhotoStore.set(this, "grup-${group.id}", savedUri)

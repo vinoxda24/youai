@@ -1998,11 +1998,27 @@ fun NfdGroupChat(
                     com.you.ai.ProfilePhotoStore.get(context, "grup-${group.id}")
                         ?: com.you.ai.ProfilePhotoStore.get(context, group.name)
                 }
+                // v0.4.29 (Bos CF819): PP grup di header selalu
+                // tampil konsisten — foto grup valid tampil
+                // fotonya, belum ada/berkas basi tampil logo
+                // grup (bukan inisial "YO"). Ketuk PP = ganti
+                // foto grup, sama seperti menu kartu grup.
                 if (headerPhoto != null && !group.name.equals("ELIXIR", ignoreCase = true)) {
                     AccountAvatar(account = null, label = group.name, size = 26.dp,
                         ringColor = p.edgeSoft, showRing = false,
+                        uriOverride = headerPhoto,
+                        onClick = { onChangeGroupPhoto(group) },
                         photoKey = if (com.you.ai.ProfilePhotoStore.get(context, "grup-${group.id}") != null)
                             "grup-${group.id}" else null)
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clickable { onChangeGroupPhoto(group) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        DefaultGroupLogo(size = 26.dp)
+                    }
                 }
                 Text(
                     modifier = Modifier.clickable { detailOpen = true },
@@ -2134,6 +2150,12 @@ fun NfdGroupChat(
                         // tetap transparan seperti v0.3.91.
                         // v0.4.18 (Bos): pil Tugas dikasih BG,
                         // pilnya saja (bar tetap transparan).
+                        // v0.4.29 (Bos CF818): background pil
+                        // seperti BG utama (p.bgEnd opak) di
+                        // bawah tint, biar kelihatan dan teks
+                        // chat di belakang tidak tembus ke pil;
+                        // tengah bar tetap transparan.
+                        .background(p.bgEnd, RoundedCornerShape(999.dp))
                         .background(
                             headerTaskColor.copy(alpha = 0.35f),
                             RoundedCornerShape(999.dp),
@@ -2177,6 +2199,9 @@ fun NfdGroupChat(
                         modifier = Modifier
                             .height(32.dp)
                             .clip(RoundedCornerShape(999.dp))
+                            // v0.4.29 (Bos CF818): BG pil Tes
+                            // opak seperti BG utama + tint hijau.
+                            .background(p.bgEnd, RoundedCornerShape(999.dp))
                             .background(
                                 Color(0xFF22C55E).copy(alpha = 0.30f),
                                 RoundedCornerShape(999.dp),
@@ -2220,6 +2245,10 @@ fun NfdGroupChat(
                         modifier = Modifier
                             .height(32.dp)
                             .clip(RoundedCornerShape(999.dp))
+                            // v0.4.29 (Bos CF818): BG pil MVP
+                            // opak seperti BG utama + tint emas,
+                            // tengah bar tetap transparan.
+                            .background(p.bgEnd, RoundedCornerShape(999.dp))
                             .background(
                                 Color(0xFFF59E0B).copy(alpha = 0.35f), // v0.4.18 BG pil MVP
                                 RoundedCornerShape(999.dp),
@@ -4191,7 +4220,37 @@ fun NfdGroupChat(
         if (detailOpen) {
             GlassDialog(onDismiss = { detailOpen = false }, title = group.name, confirmButton = { NfdButton(text = "Tutup", solid = true, onClick = { detailOpen = false }) }, dismissButton = {}) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(text = "$memberCount anggota · ${when (group.transportMode) { "cloudflare" -> "Cloudflare"; else -> "Supabase" }}", fontFamily = NeueEinstellung, fontSize = 13.sp, color = p.inkSoft)
+                    // v0.4.29 (Bos CF819): detail grup tampil PP
+                    // grup yang sama dengan header/daftar grup;
+                    // ketuk PP = ganti foto grup.
+                    val detailPhotoRevision = com.you.ai.ProfilePhotoStore.revision
+                    val detailPhoto = remember(detailPhotoRevision, group.name, group.id) {
+                        com.you.ai.ProfilePhotoStore.get(context, "grup-${group.id}")
+                            ?: com.you.ai.ProfilePhotoStore.get(context, group.name)
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (detailPhoto != null && !group.name.equals("ELIXIR", ignoreCase = true)) {
+                            AccountAvatar(account = null, label = group.name, size = 44.dp,
+                                ringColor = p.edgeSoft, showRing = false,
+                                uriOverride = detailPhoto,
+                                onClick = { onChangeGroupPhoto(group) },
+                                photoKey = if (com.you.ai.ProfilePhotoStore.get(context, "grup-${group.id}") != null)
+                                    "grup-${group.id}" else null)
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clickable { onChangeGroupPhoto(group) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                DefaultGroupLogo(size = 44.dp)
+                            }
+                        }
+                        Text(text = "$memberCount anggota · ${when (group.transportMode) { "cloudflare" -> "Cloudflare"; else -> "Supabase" }}", fontFamily = NeueEinstellung, fontSize = 13.sp, color = p.inkSoft)
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) { memberLabels.chunked(5).forEach { col -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) { col.forEach { label -> Text(text = "• $label", fontFamily = NeueEinstellung, fontSize = 14.sp, color = p.ink) } } } }
                 }
             }

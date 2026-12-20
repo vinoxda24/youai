@@ -84,6 +84,20 @@ object ProfilePhotoStore {
             val obj = JSONObject(raw)
             readKeys(name).firstNotNullOfOrNull { key ->
                 obj.optString(key).takeIf { it.isNotBlank() }
+                    // v0.4.29 (Bos CF819): URI file lokal yang
+                    // berkasnya sudah hilang (ke-prune/dihapus)
+                    // jangan dianggap ada foto — dulu header
+                    // grup tampil inisial "YO" selamanya karena
+                    // URI basi ini. Anggap tidak ada foto,
+                    // fallback logo/tumpukan yang tampil.
+                    ?.takeIf { uri ->
+                        if (!uri.startsWith("file://")) true
+                        else runCatching {
+                            val path = Uri.parse(uri).path
+                            path != null && File(path).exists() &&
+                                File(path).length() > 0L
+                        }.getOrDefault(false)
+                    }
             }
         }.getOrNull()
     }
@@ -353,7 +367,7 @@ object ProfilePhotoStore {
                     }
                 )
             }
-            pruneAvatars(dir)
+            pruneAvatars(context, dir)
             RelayLog.add("FOTO", "foto profil $senderName diganti dari marker Bridge")
         }
         if (result.isSuccess) {
@@ -463,13 +477,34 @@ object ProfilePhotoStore {
         return true
     }
 
-    /** Pangkas direktori avatars: maks 40 file, buang yang >30 hari. */
-    private fun pruneAvatars(dir: File) {
+    /**
+     * Pangkas direktori avatars: maks 40 file, buang yang >30 hari.
+     * v0.4.29 (Bos CF819): JANGAN hapus berkas yang masih dirujuk
+     * photos_json (PP grup/anggota aktif) dan jangan sentuh
+     * group_* — dulu PP grup ikut ke-prune saat PP anggota ramai
+     * berganti, URI-nya basi dan header grup jadi inisial.
+     */
+    private fun pruneAvatars(context: Context, dir: File) {
         runCatching {
-            val files = dir.listFiles()?.filter { it.isFile } ?: return
+            val referenced = runCatching {
+                val raw = context.applicationContext
+                    .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .getString(KEY, null) ?: return@runCatching emptySet<String>()
+                val obj = JSONObject(raw)
+                obj.keys().asSequence().mapNotNull { key ->
+                    obj.optString(key).takeIf { it.startsWith("file://") }
+                        ?.let { Uri.parse(it).path }
+                }.toSet()
+            }.getOrDefault(emptySet())
+            fun deletable(file: File): Boolean =
+                !file.name.startsWith("group_") &&
+                    file.absolutePath !in referenced
+            val files = dir.listFiles()
+                ?.filter { it.isFile && deletable(it) } ?: return
             val cutoff = System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000
             files.filter { it.lastModified() < cutoff }.forEach { it.delete() }
-            val remaining = dir.listFiles()?.filter { it.isFile }
+            val remaining = dir.listFiles()
+                ?.filter { it.isFile && deletable(it) }
                 ?.sortedBy { it.lastModified() } ?: return
             if (remaining.size > 40) {
                 remaining.take(remaining.size - 40).forEach { it.delete() }
