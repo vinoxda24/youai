@@ -24,6 +24,14 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 data class AiProvider(val id: Long, var name: String, var baseUrl: String, var apiKey: String, var model: String)
 
@@ -36,13 +44,37 @@ object ProviderAiStore {
         return runCatching {
             val arr = JSONArray(raw); MutableList(arr.length()) { i ->
                 val o = arr.getJSONObject(i)
-                AiProvider(o.optLong("id", i.toLong()), o.optString("name"), o.optString("baseUrl"), o.optString("apiKey"), o.optString("model"))
+                AiProvider(o.optLong("id", i.toLong()), o.optString("name"), o.optString("baseUrl"), decryptKey(o.optString("apiKey")), o.optString("model"))
             }
         }.getOrElse { presets() }
     }
     fun save(context: Context, list: List<AiProvider>) {
-        val arr = JSONArray(); list.forEach { arr.put(JSONObject().put("id", it.id).put("name", it.name).put("baseUrl", it.baseUrl).put("apiKey", it.apiKey).put("model", it.model)) }
+        val arr = JSONArray(); list.forEach { arr.put(JSONObject().put("id", it.id).put("name", it.name).put("baseUrl", it.baseUrl).put("apiKey", encryptKey(it.apiKey)).put("model", it.model)) }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("providers", arr.toString()).apply()
+    }
+    private fun secretKey(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getEntry("youai_provider_ai", null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
+        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
+            init(KeyGenParameterSpec.Builder("youai_provider_ai", KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
+        }.generateKey()
+    }
+    private fun encryptKey(plain: String): String {
+        if (plain.isBlank()) return ""
+        return runCatching {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, secretKey()) }
+            "enc:" + Base64.encodeToString(cipher.iv + cipher.doFinal(plain.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP)
+        }.getOrDefault("")
+    }
+    private fun decryptKey(stored: String): String {
+        if (!stored.startsWith("enc:")) return stored
+        return runCatching {
+            val bytes = Base64.decode(stored.removePrefix("enc:"), Base64.NO_WRAP)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, bytes.copyOfRange(0, 12)))
+            String(cipher.doFinal(bytes.copyOfRange(12, bytes.size)), Charsets.UTF_8)
+        }.getOrDefault("")
     }
     private fun presets() = mutableListOf(
         AiProvider(1, "Fosta", "https://codex.fosta.app/v1", "", "gpt-6-luna"),
@@ -53,6 +85,7 @@ object ProviderAiStore {
 
 private fun httpJson(provider: AiProvider, path: String, body: JSONObject?): Pair<Int, String> {
     val base = provider.baseUrl.trim().trimEnd('/')
+    require(base.startsWith("https://", ignoreCase = true)) { "Base URL wajib https" }
     val conn = URL(base + path).openConnection() as HttpURLConnection
     conn.connectTimeout = 15000; conn.readTimeout = 120000
     conn.setRequestProperty("User-Agent", "Mozilla/5.0")
@@ -86,7 +119,7 @@ fun ProviderAiSection() {
                 Text("Tambah", fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = p.gold2,
                     modifier = Modifier.clickable { editing = AiProvider(System.currentTimeMillis(), "", "https://", "", "") }.padding(4.dp))
             }
-            Text("Key disimpan lokal, tidak ikut backup.", fontFamily = NeueEinstellung, fontSize = 12.sp, color = p.inkSoft)
+            Text("Key terenkripsi Keystore, lokal, tidak ikut backup. Base URL wajib https.", fontFamily = NeueEinstellung, fontSize = 12.sp, color = p.inkSoft)
             providers.forEach { provider ->
                 Column(Modifier.fillMaxWidth().background(p.field, RoundedCornerShape(12.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(provider.name.ifBlank { "Tanpa nama" }, fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = p.ink)
@@ -132,6 +165,7 @@ fun ProviderAiSection() {
                     ProviderField("Model", model) { model = it }
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         Text("Simpan", color = p.gold2, fontWeight = FontWeight.SemiBold, modifier = Modifier.clickable {
+                            if (!baseUrl.trim().startsWith("https://", ignoreCase = true)) { status = "Base URL wajib https"; return@clickable }
                             val saved = AiProvider(draft.id, name.trim(), baseUrl.trim(), apiKey.trim(), model.trim())
                             persist(if (providers.any { it.id == saved.id }) providers.map { if (it.id == saved.id) saved else it } else providers + saved)
                             editing = null
