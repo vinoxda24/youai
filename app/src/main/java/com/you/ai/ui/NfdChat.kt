@@ -1773,6 +1773,21 @@ fun NfdGroupChat(
                                                 else Modifier
                                             ),
                                     ) {
+                                        // v0.4.19 (Bos): titik kelap-kelip,
+                                        // tanpa progress bar.
+                                        Box(
+                                            modifier = Modifier
+                                                .size(7.dp)
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .background(
+                                                    barColor.copy(
+                                                        alpha = if (count > 0) {
+                                                            lampPulse.value
+                                                        } else 0.25f,
+                                                    ),
+                                                    RoundedCornerShape(999.dp),
+                                                ),
+                                        )
                                         Text(
                                             text = "${index + 1}",
                                             fontFamily = NeueEinstellung,
@@ -1810,47 +1825,13 @@ fun NfdGroupChat(
                                                     modifier = Modifier.weight(1f),
                                                 )
                                                 Text(
-                                                    text = "$count/$totalContribution",
+                                                    text = "$count", // v0.4.19 angka tugas saja, otomatis berubah
                                                     fontFamily = NeueEinstellung,
                                                     fontSize = 11.sp,
                                                     color = p.inkSoft,
                                                     maxLines = 1,
                                                 )
                                             }
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(4.dp)
-                                                    .clip(RoundedCornerShape(999.dp))
-                                                    .background(
-                                                        lab.scaledGlassAlpha(p.glassSoft)
-                                                    ),
-                                            ) {
-                                                if (count > 0) Box(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth(
-                                                            count.toFloat() /
-                                                                maxContribution.toFloat()
-                                                        )
-                                                        .height(4.dp)
-                                                        .clip(RoundedCornerShape(999.dp))
-                                                        .background(barColor),
-                                                )
-                                            }
-                                            if (isMvp) Text(
-                                                "MVP hari ini",
-                                                fontFamily = NeueEinstellung,
-                                                fontWeight = FontWeight.SemiBold,
-                                                fontSize = 10.sp,
-                                                color = barColor,
-                                            )
-                                            if (!isMvp && goldBorder) Text(
-                                                "Titel MVP",
-                                                fontFamily = NeueEinstellung,
-                                                fontWeight = FontWeight.SemiBold,
-                                                fontSize = 10.sp,
-                                                color = Color(0xFFF59E0B),
-                                            )
                                         }
                                     }
                                 }
