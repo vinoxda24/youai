@@ -13,6 +13,8 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Handler
@@ -47,7 +49,8 @@ object MuseNotificationHelper {
     // peek lagi walau kode minta HIGH. BubbleMetadata sudah
     // dibuang sejak v0.3.86, jadi ganti channel tidak lagi
     // memutus pilihan bubble seperti kasus v4 dulu.
-    private const val CHANNEL_GROUP_BUBBLE = "muse_group_headsup_v5"
+    private const val CHANNEL_GROUP_BUBBLE = "muse_group_headsup_v6"
+    private const val CHANNEL_GROUP_BUBBLE_OLD3 = "muse_group_headsup_v5"
     private const val CHANNEL_GROUP_BUBBLE_OLD = "muse_group_bubble_v4"
     private const val CHANNEL_GROUP_BUBBLE_OLD2 = "muse_group_bubble_v3"
     private const val CHANNEL_APPROVALS = "muse_approvals"
@@ -175,11 +178,28 @@ object MuseNotificationHelper {
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
             description = "Pesan grup, muncul sebagai heads-up"
+            // v0.4.0 (Bos: heads-up tetap ngga jalan di v0.3.99):
+            // channel v5 dibuat tanpa bunyi/getar eksplisit —
+            // di HP Bos (Tecno) notifikasi HIGH tanpa bunyi/getar
+            // tidak di-peek sistem. v6 pasang keduanya dari awal.
+            setSound(
+                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION),
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+            )
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0, 180, 80, 180)
+            enableLights(true)
+            lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
+            setShowBadge(true)
         }
         // Hapus channel lama v3/v4 + notifikasi nyangkutnya;
         // heads-up pindah ke channel v5 importance tinggi.
         runCatching { manager.deleteNotificationChannel(CHANNEL_GROUP_BUBBLE_OLD) }
         runCatching { manager.deleteNotificationChannel(CHANNEL_GROUP_BUBBLE_OLD2) }
+        runCatching { manager.deleteNotificationChannel(CHANNEL_GROUP_BUBBLE_OLD3) }
         manager.createNotificationChannel(groupBubbleChannel)
         manager.createNotificationChannel(msgChannel)
         manager.createNotificationChannel(approvalChannel)
@@ -435,6 +455,14 @@ object MuseNotificationHelper {
                 )
             )
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setDefaults(
+                if (quiet) 0 else NotificationCompat.DEFAULT_SOUND or
+                    NotificationCompat.DEFAULT_VIBRATE
+            )
+            .setVibrate(if (quiet) null else longArrayOf(0, 180, 80, 180))
+            .setTicker(
+                if (quiet) null else history.lastOrNull()?.let { "${it.sender}: ${it.text}" }
+            )
             .setPriority(
                 if (quiet) NotificationCompat.PRIORITY_DEFAULT
                 else NotificationCompat.PRIORITY_HIGH
@@ -462,7 +490,10 @@ object MuseNotificationHelper {
             // Bos: bubble kadang 2 numpuk. Satu bubble saja:
             // batalkan notifikasi bubble grup lain yang masih
             // aktif (termasuk sisa versi lama) sebelum posting.
-            val notifId = ("relay_$groupId").hashCode()
+            // v0.4.0: ID BARU tiap posting. Cancel lalu notify
+            // ID yang sama persis ditelan/coalesce sistem di HP
+            // Bos, jadi heads-up tidak peek walau channel HIGH.
+            val notifId = (System.currentTimeMillis() and 0x3fffffff).toInt()
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE)
                 as? NotificationManager
             nm?.activeNotifications?.forEach { active ->
@@ -480,7 +511,6 @@ object MuseNotificationHelper {
             // ID yang sama tidak peek lagi di banyak HP —
             // batalkan yang lama dulu biar posting ini dianggap
             // baru dan heads-up muncul lagi tiap pesan.
-            if (!quiet) runCatching { nm?.cancel(notifId) }
             NotificationManagerCompat.from(context)
                 .notify(notifId, notification)
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE)
@@ -499,6 +529,20 @@ object MuseNotificationHelper {
         }.onFailure {
             RelayLog.add("BUBBLE", "posting gagal grup=$groupName: ${it.message}")
         }
+    }
+
+    /** v0.4.0: diagnosis heads-up buat kartu Pengaturan. */
+    fun headsUpStatus(context: Context): String {
+        ensureChannels(context)
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE)
+            as? NotificationManager ?: return "Status heads-up tidak terbaca"
+        val channel = manager.getNotificationChannel(CHANNEL_GROUP_BUBBLE)
+        val dnd = manager.currentInterruptionFilter
+        return "Notif ${if (manager.areNotificationsEnabled()) "ON" else "OFF"} · " +
+            "channel importance ${channel?.importance ?: "-"} (4=tinggi) · " +
+            "bunyi ${if (channel?.sound != null) "ada" else "tidak ada"} · " +
+            "getar ${if (channel?.shouldVibrate() == true) "ON" else "OFF"} · " +
+            "DND filter $dnd (1=semua lolos)"
     }
 
     /** v0.1.33 (Bos): status izin bubble buat kartu Pengaturan. */
@@ -608,6 +652,8 @@ object MuseNotificationHelper {
             .setContentText(cleanText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(cleanText))
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setDefaults(NotificationCompat.DEFAULT_SOUND or NotificationCompat.DEFAULT_VIBRATE)
+            .setVibrate(longArrayOf(0, 180, 80, 180))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
@@ -642,6 +688,7 @@ object MuseNotificationHelper {
                     n.channelId == CHANNEL_GROUP_BUBBLE ||
                         n.channelId == CHANNEL_GROUP_BUBBLE_OLD ||
                         n.channelId == CHANNEL_GROUP_BUBBLE_OLD2 ||
+                        n.channelId == CHANNEL_GROUP_BUBBLE_OLD3 ||
                         (Build.VERSION.SDK_INT >= 29 &&
                             (n.shortcutId?.startsWith("youai_group") == true)) ||
                         (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
@@ -654,9 +701,8 @@ object MuseNotificationHelper {
     /** Hapus notifikasi obrolan grup saat rotasi/otomatis berakhir. */
     fun cancelRelayNotification(context: Context, groupId: String) {
         relayHistories.remove(groupId)
-        runCatching {
-            NotificationManagerCompat.from(context).cancel(("relay_$groupId").hashCode())
-        }
+        // v0.4.0: ID posting unik, jadi bersihkan channel-nya.
+        cancelAllBubbleNotifications(context)
     }
 
     fun showApprovalAlert(
