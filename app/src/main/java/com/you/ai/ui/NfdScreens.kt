@@ -910,21 +910,8 @@ private fun BottomDrawerBar(
     var barCount by remember {
         mutableStateOf(prefs.getInt("bottom_count", 3).coerceIn(2, 4))
     }
-    // v0.3.92 (Bos): burger dihapus, Grup jadi jangkar menu
-    // naik — Grup wajib selalu di bar, tidak boleh di tray.
-    LaunchedEffect(Unit) {
-        val gi = order.indexOf(NfdTab.GRUP)
-        if (gi >= barCount) {
-            val newOrder = order.toMutableList()
-            val lastBar = newOrder[barCount - 1]
-            newOrder[barCount - 1] = NfdTab.GRUP
-            newOrder[gi] = lastBar
-            order = newOrder
-            prefs.edit()
-                .putString("bottom_order", newOrder.joinToString(",") { it.name })
-                .apply()
-        }
-    }
+    // v0.3.93 (Bos): semua tab bebas dipindah, Grup tidak
+    // lagi dikunci di bar dan menu tidak ngikut Grup.
     // v0.3.83 (Bos): hamburger Lainnya ikut bisa dipindah
     // urutannya di bar, tidak terkunci pojok kanan.
     // Posisi 0..barCount di antara ikon bar.
@@ -980,10 +967,10 @@ private fun BottomDrawerBar(
             val rowH = with(density) { 46.dp.toPx() }
             val vertThreshold = with(density) { 24.dp.toPx() }
             when {
-                // v0.3.92 (Bos): Grup digeser naik = menu
-                // Agen/Tools/Akun/Pengaturan naik bertahap
-                // dari posisi Grup, Grup tetap di bar.
-                inBar && tab == NfdTab.GRUP && dragY < -vertThreshold -> {
+                // v0.3.93 (Bos): tab pojok kiri digeser naik =
+                // menu L di pojok kiri naik bertahap, siapa pun
+                // tabnya; tab pojok kiri tetap di bar.
+                inBar && cur == 0 && dragY < -vertThreshold -> {
                     onLainnyaOpenChange(true)
                     dragY = 0f
                 }
@@ -1108,7 +1095,6 @@ private fun BottomDrawerBar(
             menuShown = false
         }
     }
-    val grupSlot = barTabs.indexOf(NfdTab.GRUP).coerceAtLeast(0)
     // v0.3.85 (Bos): BG bottom bar + kotak Lainnya sama
     // persis BG utama app (p.bgEnd), jangan beda tingkat.
     val barBg = p.bgEnd
@@ -1139,15 +1125,10 @@ private fun BottomDrawerBar(
             exit = fadeOut(tween(120)),
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(
-                    start = run {
-                        val screenW = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
-                        val slotW = screenW / barCount.coerceAtLeast(1)
-                        (grupSlot * slotW + slotW / 2 - 95)
-                            .coerceIn(12, (screenW - 202).coerceAtLeast(12)).dp
-                    },
-                    bottom = 82.dp,
-                ),
+                // v0.3.93 (Bos): menu tetap di pojok kiri bentuk
+                // L di atas bar, siapa pun tab di bawahnya,
+                // tidak ngikut posisi Grup/tab mana pun.
+                .padding(start = 12.dp, bottom = 82.dp),
         ) {
             Column(
                 modifier = Modifier
@@ -1228,12 +1209,15 @@ private fun BottomDrawerBar(
                         }
                     }
                 }
-                // v0.3.92 (Bos): isi menu = Grup (halaman Grup
-                // tetap bisa dibuka dari sini, ketuk tab Grup
-                // membuka menu ini) + tray Agen/Tools/Akun/
-                // Pengaturan. Mode edit: tray saja buat drag.
+                // v0.3.93 (Bos): isi menu pojok kiri =
+                // Grup/Tools/Akun/Pengaturan (+ tab tray lain
+                // mis. Agen/Chat bila sedang di tray, biar
+                // tetap bisa dibuka). Mode edit: tray saja.
                 val menuTabs = if (editing) trayTabs
-                    else listOf(NfdTab.GRUP) + trayTabs
+                    else (listOf(
+                        NfdTab.GRUP, NfdTab.AKTIVITAS,
+                        NfdTab.AKUN, NfdTab.PENGATURAN,
+                    ) + trayTabs).distinct()
                 menuTabs.forEachIndexed { menuIndex, tab ->
                     key(tab) {
                       AnimatedVisibility(
@@ -1249,14 +1233,10 @@ private fun BottomDrawerBar(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .then(
-                                    if (tab == NfdTab.GRUP && !editing) Modifier
-                                    else Modifier.draggableMenu(tab)
-                                )
-                                .clip(RoundedCornerShape(12.dp))
-                                .then(
-                                    if (active && !editing) Modifier.background(p.ok)
+                                    if (editing) Modifier.draggableMenu(tab)
                                     else Modifier
                                 )
+                                .clip(RoundedCornerShape(12.dp))
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = null,
@@ -1269,7 +1249,7 @@ private fun BottomDrawerBar(
                             Icon(
                                 painter = painterResource(tab.icon),
                                 contentDescription = tab.label,
-                                tint = if (active && !editing) p.btnInk else p.btn,
+                                tint = p.btn,
                                 modifier = Modifier.size(20.dp),
                             )
                             Text(
@@ -1277,7 +1257,7 @@ private fun BottomDrawerBar(
                                 fontFamily = NeueEinstellung,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 14.sp,
-                                color = if (active && !editing) p.btnInk else p.ink,
+                                color = p.ink,
                                 maxLines = 1, softWrap = false,
                             )
                         }
@@ -1311,17 +1291,19 @@ private fun BottomDrawerBar(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // v0.3.92 (Bos): burger dihapus. Bottom maks 4
-            // slot presisi weight sama. Tab Grup bisa
-            // dipindah slot (tekan lama geser kiri/kanan),
-            // ketuk/dinaikkan membuka menu bertahap di atas
-            // posisinya; ikon Grup tidak berubah posisi,
-            // bottom tetap kelihatan.
-            barTabs.forEach { tab ->
+            // v0.3.93 (Bos): bottom maks 4 slot presisi.
+            // Semua tab bebas dipindah (tekan lama geser).
+            // Menu L hanya keluar dari pojok kiri: ketuk tab
+            // pojok kiri yang sedang aktif (pil satu-satunya)
+            // = menu naik bertahap di pojok kiri, ketuk lagi
+            // = tutup. Tab pojok kiri yang belum aktif
+            // diketuk = pindah ke halamannya dulu.
+            barTabs.forEachIndexed { slotIndex, tab ->
                 key(tab) {
+                    // Pil aktif SATU saja: hanya tab halaman
+                    // yang sedang dibuka, menu kebuka tidak
+                    // bikin pil kedua.
                     val active = isActive(tab) && !editing
-                    val grupMenuOpen = tab == NfdTab.GRUP &&
-                        (lainnyaOpen || editing)
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -1333,10 +1315,12 @@ private fun BottomDrawerBar(
                                 indication = null,
                                 enabled = !editing,
                             ) {
-                                if (tab == NfdTab.GRUP) {
-                                    onLainnyaOpenChange(!lainnyaOpen)
-                                } else {
-                                    onSelect(tab)
+                                when {
+                                    slotIndex == 0 && lainnyaOpen ->
+                                        onLainnyaOpenChange(false)
+                                    slotIndex == 0 && isActive(tab) ->
+                                        onLainnyaOpenChange(true)
+                                    else -> onSelect(tab)
                                 }
                             },
                         contentAlignment = Alignment.Center,
@@ -1351,7 +1335,7 @@ private fun BottomDrawerBar(
                             .height(48.dp)
                             .clip(RoundedCornerShape(999.dp))
                             .then(
-                                if (active || grupMenuOpen) {
+                                if (active) {
                                     Modifier.background(p.ok)
                                 } else Modifier
                             )
@@ -1365,10 +1349,10 @@ private fun BottomDrawerBar(
                             Icon(
                                 painter = painterResource(tab.icon),
                                 contentDescription = tab.label,
-                                tint = if (active || grupMenuOpen) p.btnInk else p.inkSoft,
+                                tint = if (active) p.btnInk else p.inkSoft,
                                 modifier = Modifier.size(22.dp),
                             )
-                            if (active || grupMenuOpen) {
+                            if (active) {
                                 Text(
                                     text = tab.label,
                                     fontFamily = NeueEinstellung,
@@ -1755,7 +1739,7 @@ private fun PengaturanPage(
                     )
                 }
                 Text(
-                    text = "Mode Bawah: menu di bar bawah maks 4 slot, ketuk Grup buat menu Agen/Tools/Akun/Pengaturan, tekan lama ikon buat atur letaknya.",
+                    text = "Mode Bawah: bar bawah maks 4 slot, ketuk tab pojok kiri yang aktif buat menu Grup/Tools/Akun/Pengaturan di pojok kiri, tekan lama ikon buat atur letaknya.",
                     fontFamily = NeueEinstellung, fontSize = 12.16.sp, color = p.inkSoft,
                 )
             }
