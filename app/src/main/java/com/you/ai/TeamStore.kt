@@ -901,6 +901,74 @@ object UpdateChecker {
     }
 
 
+    // v0.4.26 (Bos): APK hasil unduh (otomatis maupun klik) harus
+    // kelihatan di folder Download publik, bukan cuma cache internal
+    // app (cacheDir/updates) yang tidak bisa dibuka Bos dari file
+    // manager. Cache tetap dipakai buat installer; salinannya
+    // diterbitkan ke Download lewat MediaStore (API 29+, tanpa izin
+    // storage). Nama+ukuran sama = sudah ada, tidak didobel.
+    private fun publishToDownloads(context: Context, file: File, name: String): Boolean {
+        if (file.length() <= 0) return false
+        return runCatching {
+            if (Build.VERSION.SDK_INT >= 29) {
+                val downloads = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI
+                val rel = android.os.Environment.DIRECTORY_DOWNLOADS
+                var alreadyThere = false
+                context.contentResolver.query(
+                    downloads,
+                    arrayOf(
+                        android.provider.MediaStore.Downloads._ID,
+                        android.provider.MediaStore.Downloads.SIZE,
+                    ),
+                    "${android.provider.MediaStore.Downloads.DISPLAY_NAME}=? AND " +
+                        "${android.provider.MediaStore.Downloads.RELATIVE_PATH}=?",
+                    arrayOf(name, "$rel/"), null,
+                )?.use { c ->
+                    while (c.moveToNext()) {
+                        if (c.getLong(1) == file.length()) alreadyThere = true
+                    }
+                }
+                if (alreadyThere) return@runCatching true
+                val uri = context.contentResolver.insert(
+                    downloads,
+                    android.content.ContentValues().apply {
+                        put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name)
+                        put(
+                            android.provider.MediaStore.Downloads.MIME_TYPE,
+                            "application/vnd.android.package-archive",
+                        )
+                        put(android.provider.MediaStore.Downloads.RELATIVE_PATH, rel)
+                        put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
+                    },
+                ) ?: return@runCatching false
+                try {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        file.inputStream().use { it.copyTo(out) }
+                    } ?: error("stream Download null")
+                    context.contentResolver.update(
+                        uri,
+                        android.content.ContentValues().apply {
+                            put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
+                        },
+                        null, null,
+                    )
+                } catch (t: Throwable) {
+                    runCatching { context.contentResolver.delete(uri, null, null) }
+                    throw t
+                }
+                true
+            } else {
+                @Suppress("DEPRECATION")
+                val dir = android.os.Environment.getExternalStoragePublicDirectory(
+                    android.os.Environment.DIRECTORY_DOWNLOADS,
+                ).apply { mkdirs() }
+                val dest = File(dir, name)
+                if (dest.length() != file.length()) file.copyTo(dest, overwrite = true)
+                dest.length() == file.length()
+            }
+        }.getOrDefault(false)
+    }
+
     // v1.9.131: unduh APK langsung di app lalu buka installer Android.
     fun downloadAndInstall(
         context: Context, apkUrl: String, apkName: String,
@@ -928,7 +996,13 @@ object UpdateChecker {
                     .replace(Regex("[^A-Za-z0-9._-]"), "_")
                 val outFile = File(dir, safeName)
                 // v0.3.99: sudah terunduh otomatis -> klik langsung instal.
+                // v0.4.26: cache lama (sebelum perbaikan ini) juga
+                // diterbitkan ke Download biar Bos bisa nemuin filenya.
                 if (outFile.length() > 0) {
+                    if (!publishToDownloads(appContext, outFile, safeName) && installAfter) {
+                        android.os.Handler(android.os.Looper.getMainLooper())
+                            .post { onProgress("Gagal simpan ke Download, instal dari cache app") }
+                    }
                     if (installAfter) {
                         val uri = FileProvider.getUriForFile(
                             appContext, BuildConfig.APPLICATION_ID + ".fileprovider", outFile)
@@ -950,8 +1024,11 @@ object UpdateChecker {
                 ) conn.setRequestProperty("Authorization", "Bearer ${cf.token}")
                 check(conn.responseCode in 200..299) { "HTTP ${conn.responseCode}" }
                 val total = conn.contentLengthLong
+                // v0.4.26: unduh ke .part dulu, file setengah jalan
+                // tidak boleh dianggap selesai / masuk Download.
+                val partFile = File(dir, "$safeName.part")
                 conn.inputStream.use { input ->
-                    outFile.outputStream().use { out ->
+                    partFile.outputStream().use { out ->
                         val buf = ByteArray(64 * 1024); var done = 0L; var lastPct = -1
                         while (true) {
                             val n = input.read(buf); if (n < 0) break
@@ -959,15 +1036,23 @@ object UpdateChecker {
                             val pct = if (total > 0) (done * 100 / total).toInt() else -1
                             if (pct != lastPct) {
                                 lastPct = pct
-                                val text = if (pct >= 0) "Mengunduh update... $pct%"
-                                    else "Mengunduh update... ${done / 1024} KB"
+                                val text = if (pct >= 0) "Mengunduh ke Download... $pct%"
+                                    else "Mengunduh ke Download... ${done / 1024} KB"
                                 android.os.Handler(android.os.Looper.getMainLooper())
                                     .post { onProgress(text) }
                             }
                         }
                     }
                 }
-                require(outFile.length() > 0) { "file kosong" }
+                require(partFile.length() > 0) { "file kosong" }
+                if (total > 0) require(partFile.length() == total) { "unduhan terpotong" }
+                outFile.delete()
+                check(partFile.renameTo(outFile)) { "gagal menyimpan hasil unduhan" }
+                // v0.4.26 (Bos): salinan publik di folder Download.
+                if (!publishToDownloads(appContext, outFile, safeName) && installAfter) {
+                    android.os.Handler(android.os.Looper.getMainLooper())
+                        .post { onProgress("Gagal simpan ke Download, instal dari cache app") }
+                }
                 if (installAfter) {
                     val uri = FileProvider.getUriForFile(
                         appContext, BuildConfig.APPLICATION_ID + ".fileprovider", outFile)

@@ -1785,7 +1785,7 @@ private fun PengaturanPage(
                 }
                 SettingSwitchRow(
                     label = "Download otomatis lampiran/APK",
-                    sub = "ON: APK terunduh sendiri, klik langsung instal. OFF: unduh pas diklik.",
+                    sub = "ON: APK terunduh sendiri ke folder Download, klik langsung instal. OFF: unduh pas diklik, tetap masuk Download.",
                     checked = autoDownload,
                     onChange = { on ->
                         autoDownload = on
