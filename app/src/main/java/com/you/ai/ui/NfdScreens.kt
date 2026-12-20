@@ -1745,11 +1745,6 @@ private fun PengaturanPage(
                 WideButton(text = "Tes Heads-up (5 dtk, keluar app dulu)", primary = false, withBg = true, onClick = {
                     com.you.ai.MuseNotificationHelper.showTestBubble(context)
                 })
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = com.you.ai.MuseNotificationHelper.headsUpStatus(context),
-                    fontFamily = NeueEinstellung, fontSize = 12.sp, color = p.ink,
-                )
             }
         }
         }
