@@ -1567,7 +1567,6 @@ fun NfdGroupChat(
         // walau lagi tidak ada tugas berjalan.
         val mvpTop = todayContributions.firstOrNull()
             ?.takeIf { it.second > 0 }
-        val mvpTotal = todayContributions.sumOf { it.second }
         if (hasAnyTask || mvpTop != null || mvpTitleLabel != null) {
             Row(
                 modifier = Modifier
@@ -1639,11 +1638,12 @@ fun NfdGroupChat(
                     )
                 }
                 }
-                // v0.4.12 (Bos): pil MVP di header sebelah
-                // Tugas — emas ber-border, ketuk = list MVP
-                // hari ini + progress bar kontribusi.
+                // v0.4.17 (Bos): pil MVP pojok kanan header,
+                // teksnya "MVP" saja biar tidak ketimpa chat —
+                // emas ber-border, ketuk = list MVP hari ini
+                // + progress bar kontribusi.
                 if (mvpTop != null || mvpTitleLabel != null) {
-                    if (hasAnyTask) Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.weight(1f))
                     Box(
                         modifier = Modifier
                             .height(32.dp)
@@ -1671,11 +1671,7 @@ fun NfdGroupChat(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = "MVP " +
-                                (mvpTop?.first ?: mvpTitleLabel ?: "") +
-                                if (mvpTop != null) {
-                                    " ${mvpTop.second}/$mvpTotal"
-                                } else "",
+                            text = "MVP",
                             fontFamily = NeueEinstellung,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 11.sp,
