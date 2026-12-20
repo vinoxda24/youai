@@ -1598,16 +1598,10 @@ fun NfdGroupChat(
                         // bar Tugas transparan, pil Tugasnya
                         // doang yang dikasih BG. Mode samping
                         // tetap transparan seperti v0.3.91.
+                        // v0.4.18 (Bos): pil Tugas dikasih BG,
+                        // pilnya saja (bar tetap transparan).
                         .background(
-                            if (drawerBawah) {
-                                // v0.3.94 (Bos): BG pil tipis
-                                // ungu transparan, kelihatan di
-                                // atas chat yg scroll di belakang
-                                // bar Tugas yg transparan beneran.
-                                headerTaskColor.copy(alpha = 0.18f)
-                            } else {
-                                Color.Transparent
-                            },
+                            headerTaskColor.copy(alpha = 0.35f),
                             RoundedCornerShape(999.dp),
                         )
                         .clickable {
@@ -1649,7 +1643,7 @@ fun NfdGroupChat(
                             .height(32.dp)
                             .clip(RoundedCornerShape(999.dp))
                             .background(
-                                Color(0xFFF59E0B).copy(alpha = 0.18f),
+                                Color(0xFFF59E0B).copy(alpha = 0.35f) // v0.4.18 BG pil MVP,
                                 RoundedCornerShape(999.dp),
                             )
                             .border(
@@ -1689,29 +1683,56 @@ fun NfdGroupChat(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp)
-                    .nfdGlass(RoundedCornerShape(16.dp), p.glass)
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                    .padding(horizontal = 10.dp, vertical = 3.dp)
+                    .nfdGlass(RoundedCornerShape(14.dp), p.glass)
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
             ) {
                                 // v0.4.9 (Bos): titel MVP jelas
                                 // per proyek (grup ini), angka
                                 // kontribusi format x/total tugas.
-                                Text(
-                                    "MVP hari ini",
-                                    fontFamily = NeueEinstellung,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 13.sp,
-                                    color = p.ink,
-                                )
                                 val totalContribution =
                                     todayContributions.sumOf { it.second }
-                                Text(
-                                    "per proyek · $totalContribution tugas",
-                                    fontFamily = NeueEinstellung,
-                                    fontSize = 11.sp,
-                                    color = p.inkSoft,
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            "MVP hari ini",
+                                            fontFamily = NeueEinstellung,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 12.sp,
+                                            color = p.ink,
+                                        )
+                                        Text(
+                                            "per proyek · $totalContribution tugas",
+                                            fontFamily = NeueEinstellung,
+                                            fontSize = 10.sp,
+                                            color = p.inkSoft,
+                                        )
+                                    }
+                                    // v0.4.18 (Bos): tombol tutup panel MVP.
+                                    Box(
+                                        modifier = Modifier
+                                            .size(26.dp)
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(
+                                                p.glassSoft,
+                                                RoundedCornerShape(999.dp),
+                                            )
+                                            .clickable { showMvpPanel = false },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            "✕",
+                                            fontFamily = NeueEinstellung,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 12.sp,
+                                            color = p.ink,
+                                        )
+                                    }
+                                }
                                 val maxContribution = todayContributions
                                     .maxOfOrNull { it.second }
                                     ?.coerceAtLeast(1) ?: 1
@@ -1765,7 +1786,7 @@ fun NfdGroupChat(
                                                 accounts, label, agents, memberAliases,
                                             ),
                                             label = label,
-                                            size = 22.dp,
+                                            size = 18.dp,
                                             ringColor = p.edgeSoft,
                                             showRing = false,
                                         )
@@ -1799,7 +1820,7 @@ fun NfdGroupChat(
                                             Box(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .height(5.dp)
+                                                    .height(4.dp)
                                                     .clip(RoundedCornerShape(999.dp))
                                                     .background(
                                                         lab.scaledGlassAlpha(p.glassSoft)
@@ -1811,7 +1832,7 @@ fun NfdGroupChat(
                                                             count.toFloat() /
                                                                 maxContribution.toFloat()
                                                         )
-                                                        .height(5.dp)
+                                                        .height(4.dp)
                                                         .clip(RoundedCornerShape(999.dp))
                                                         .background(barColor),
                                                 )
@@ -2214,7 +2235,7 @@ fun NfdGroupChat(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(5.dp)
+                                            .height(4.dp)
                                             .clip(RoundedCornerShape(999.dp))
                                             .background(lab.scaledGlassAlpha(p.glassSoft)),
                                     ) {
@@ -2222,7 +2243,7 @@ fun NfdGroupChat(
                                             Box(
                                                 modifier = Modifier
                                                     .fillMaxWidth(fraction)
-                                                    .height(5.dp)
+                                                    .height(4.dp)
                                                     .clip(RoundedCornerShape(999.dp))
                                                     .background(if (lab.dynamicTheme) p.ok else p.gold),
                                             )
@@ -4515,7 +4536,7 @@ private fun StatCard(num: String, numSmall: String, label: String, modifier: Mod
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(5.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = label,
                 fontFamily = NeueEinstellung, fontSize = 13.sp, color = p.inkSoft,
