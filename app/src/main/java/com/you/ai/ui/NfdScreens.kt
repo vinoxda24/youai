@@ -1716,7 +1716,7 @@ private fun PengaturanPage(
                 // v0.3.83 (Bos): rincian Bubble Chat dihapus biar
                 // presisi — cukup judul + tombol Tes Bubble.
                 Spacer(modifier = Modifier.height(10.dp))
-                WideButton(text = "Tes Heads-up", primary = false, withBg = true, onClick = {
+                WideButton(text = "Tes Heads-up (5 dtk, keluar app dulu)", primary = false, withBg = true, onClick = {
                     com.you.ai.MuseNotificationHelper.showTestBubble(context)
                 })
             }

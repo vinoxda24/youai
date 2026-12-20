@@ -15,6 +15,8 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
@@ -38,8 +40,16 @@ object MuseNotificationHelper {
     // turunan parent+shortcut. Channel v4 baru di v0.3.75
     // memutus pilihan bubble Bos, jadi notifikasi bisa masuk
     // tapi bubble ditolak sistem. v4 dibersihkan di bawah.
-    private const val CHANNEL_GROUP_BUBBLE = "muse_group_bubble_v3"
+    // v0.3.96 (Bos: heads-up modar): channel BARU v5.
+    // Channel yang sudah terbuat di HP tidak bisa dinaikkan
+    // importance-nya oleh app — kalau v3 pernah turun
+    // (diutak-atik sistem/user), heads-up tidak akan pernah
+    // peek lagi walau kode minta HIGH. BubbleMetadata sudah
+    // dibuang sejak v0.3.86, jadi ganti channel tidak lagi
+    // memutus pilihan bubble seperti kasus v4 dulu.
+    private const val CHANNEL_GROUP_BUBBLE = "muse_group_headsup_v5"
     private const val CHANNEL_GROUP_BUBBLE_OLD = "muse_group_bubble_v4"
+    private const val CHANNEL_GROUP_BUBBLE_OLD2 = "muse_group_bubble_v3"
     private const val CHANNEL_APPROVALS = "muse_approvals"
     private const val CHANNEL_MENTIONS = "muse_mentions"
     private const val MAX_RELAY_HISTORY = 7
@@ -164,14 +174,12 @@ object MuseNotificationHelper {
             "Chat Grup You Ai",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "Pesan grup dengan bubble chat melayang"
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                setAllowBubbles(true)
-            }
+            description = "Pesan grup, muncul sebagai heads-up"
         }
-        // Hapus channel v4 v0.3.75 + notifikasi nyangkutnya;
-        // jalur bubble resmi kembali ke v3 yang sudah dipilih.
+        // Hapus channel lama v3/v4 + notifikasi nyangkutnya;
+        // heads-up pindah ke channel v5 importance tinggi.
         runCatching { manager.deleteNotificationChannel(CHANNEL_GROUP_BUBBLE_OLD) }
+        runCatching { manager.deleteNotificationChannel(CHANNEL_GROUP_BUBBLE_OLD2) }
         manager.createNotificationChannel(groupBubbleChannel)
         manager.createNotificationChannel(msgChannel)
         manager.createNotificationChannel(approvalChannel)
@@ -468,6 +476,11 @@ object MuseNotificationHelper {
                     nm.cancel(active.id)
                 }
             }
+            // v0.3.96 (Bos: heads-up modar): update notifikasi
+            // ID yang sama tidak peek lagi di banyak HP —
+            // batalkan yang lama dulu biar posting ini dianggap
+            // baru dan heads-up muncul lagi tiap pesan.
+            if (!quiet) runCatching { nm?.cancel(notifId) }
             NotificationManagerCompat.from(context)
                 .notify(notifId, notification)
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE)
@@ -526,16 +539,25 @@ object MuseNotificationHelper {
                 groups.firstOrNull { it.id == latest?.groupId }
             }.getOrNull()
             ?: groups.firstOrNull()
-        showGroupMessages(
-            context = context,
-            groupId = group?.id ?: "tes-bubble",
-            groupName = group?.name ?: "Tes Heads-up",
-            messages = listOf("NFD" to "Tes heads-up You Ai — ketuk langsung masuk chat tujuan Bos"),
-            showStopAction = false,
-            force = true
-            // v0.3.58 (Bos): tidak ada auto-expand panel bubble
-            // lagi, termasuk tes — cuma heads-up + bubble.
-        )
+        // v0.3.96 (Bos: heads-up modar): sistem menahan peek
+        // heads-up selagi app sendiri di foreground, jadi tes
+        // dari Pengaturan selalu kelihatan mati. Tunda 5 detik
+        // biar Bos sempat keluar app, baru heads-up muncul.
+        val appContext = context.applicationContext
+        val groupId = group?.id ?: "tes-bubble"
+        val groupName = group?.name ?: "Tes Heads-up"
+        Handler(Looper.getMainLooper()).postDelayed({
+            showGroupMessages(
+                context = appContext,
+                groupId = groupId,
+                groupName = groupName,
+                messages = listOf("NFD" to "Tes heads-up You Ai — ketuk langsung masuk chat tujuan Bos"),
+                showStopAction = false,
+                force = true
+                // v0.3.58 (Bos): tidak ada auto-expand panel bubble
+                // lagi, termasuk tes — cuma heads-up + bubble.
+            )
+        }, 5_000L)
     }
 
     /** v1.9.166: @bos/@all (case-insensitive) di teks pesan. */
@@ -619,6 +641,7 @@ object MuseNotificationHelper {
                     val n = it.notification
                     n.channelId == CHANNEL_GROUP_BUBBLE ||
                         n.channelId == CHANNEL_GROUP_BUBBLE_OLD ||
+                        n.channelId == CHANNEL_GROUP_BUBBLE_OLD2 ||
                         (Build.VERSION.SDK_INT >= 29 &&
                             (n.shortcutId?.startsWith("youai_group") == true)) ||
                         (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
