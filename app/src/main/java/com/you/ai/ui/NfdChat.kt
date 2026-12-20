@@ -1930,7 +1930,12 @@ fun NfdGroupChat(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = if (drawerBawah) { if (roadmapTasks.any { it.status != "selesai" }) 52.dp else 16.dp } else 132.dp, bottom = 20.dp),
+            // v0.3.95 (Bos): bottom padding sebesar composer
+            // melayang (48dp + padding 16x2 + napas) supaya
+            // pesan terakhir tidak ketutup, tapi chat tetap
+            // scroll kelihatan di belakang area composer
+            // yang transparan.
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = if (drawerBawah) { if (roadmapTasks.any { it.status != "selesai" }) 52.dp else 16.dp } else 132.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(11.dp),
         ) {
             itemsIndexed(shownMessages, key = { _, it -> it.id }) { idx, msg ->
@@ -2409,8 +2414,20 @@ fun NfdGroupChat(
                 .clipToBounds()
                 .graphicsLayer { translationY = -imeBottomPx.toFloat() },
         ) {
+            // v0.3.95 (Bos): BG bawah composer transparan
+            // beneran — daftar chat full sampai bawah dan
+            // scroll kelihatan di belakang composer, composer
+            // melayang di atasnya tanpa latar solid. Yang
+            // tetap ber-BG cuma pil input, tombol + bulat
+            // kiri, dan tombol kirim bulat kanan.
             Column(modifier = Modifier.fillMaxSize()) {
                 GroupMessagesListSection()
+            }
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth(),
+            ) {
                 GroupComposerSection()
             }
         }
