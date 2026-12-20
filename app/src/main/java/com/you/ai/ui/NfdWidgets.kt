@@ -449,6 +449,9 @@ fun MessageBubble(
     /** v0.4.42: petakan nama mentah kutipan ke nama tampil
      *  akun orang yang sama (vinoxda_9 -> vinoxda9). */
     displayName: (String) -> String = { it },
+    /** v0.4.10 (Bos): pemegang titel MVP seminggu — badge
+     *  "MVP" emas ber-border di samping nama pengirim. */
+    mvpTitle: Boolean = false,
 ) {
     val p = NfdColors
     val lab = LocalGlassLab.current
@@ -565,6 +568,12 @@ fun MessageBubble(
             // sendiri tanpa label + tanpa spacer bekasnya, jadi
             // tingginya rapat mengikuti isi (padding 14/10 tetap).
             if (from != null && !me) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement =
+                        androidx.compose.foundation.layout.Arrangement
+                            .spacedBy(6.dp),
+                ) {
                 Text(
                     text = from.uppercase(),
                     fontFamily = NeueEinstellung,
@@ -580,6 +589,22 @@ fun MessageBubble(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (mvpTitle) Text(
+                    text = "MVP",
+                    fontFamily = NeueEinstellung,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.sp,
+                    color = Color(0xFFF59E0B),
+                    maxLines = 1,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .border(
+                            1.dp, Color(0xFFF59E0B),
+                            RoundedCornerShape(999.dp),
+                        )
+                        .padding(horizontal = 6.dp, vertical = 1.dp),
+                )
+                }
                 Spacer(modifier = Modifier.height(4.dp))
             }
             if (quoteLabel != null && quoteText != null) {

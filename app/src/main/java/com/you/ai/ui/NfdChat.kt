@@ -1269,6 +1269,44 @@ fun NfdGroupChat(
                 .thenBy { it.first.lowercase() }
         )
     }
+    // v0.4.10 (Bos): MVP dapet titel emas di border selama
+    // seminggu — pemegang MVP hari ini disimpan per proyek
+    // (grup) 7 hari, tampil badge emas ber-border di nama
+    // chat + ring PP emas, walau besok kontribusinya reset.
+    val mvpPrefs = remember {
+        context.getSharedPreferences(
+            "elixir_mvp_title", android.content.Context.MODE_PRIVATE,
+        )
+    }
+    var mvpTitleLabel by remember(group.id) {
+        mutableStateOf(
+            mvpPrefs.getString("label_" + group.id, null)?.takeIf {
+                mvpPrefs.getLong("expiry_" + group.id, 0L) >
+                    System.currentTimeMillis()
+            }
+        )
+    }
+    LaunchedEffect(todayContributions) {
+        val top = todayContributions.firstOrNull()
+            ?.takeIf { it.second > 0 }?.first
+        if (top != null &&
+            canonicalMemberKey(top) !=
+                canonicalMemberKey(mvpTitleLabel ?: "")
+        ) {
+            mvpPrefs.edit()
+                .putString("label_" + group.id, top)
+                .putLong(
+                    "expiry_" + group.id,
+                    System.currentTimeMillis() + 7L * 24 * 60 * 60 * 1000,
+                )
+                .apply()
+            mvpTitleLabel = top
+        }
+    }
+    fun isMvpTitle(rawLabel: String): Boolean =
+        mvpTitleLabel != null &&
+            canonicalMemberKey(displayMemberLabel(rawLabel)) ==
+                canonicalMemberKey(mvpTitleLabel!!)
     fun taskStatusColor(status: String): Color = when (status) {
         "selesai" -> Color(0xFF22C55E)
         "stuk" -> Color(0xFFEF4444)
@@ -2148,9 +2186,13 @@ fun NfdGroupChat(
                             account = accountForMemberLabel(accounts, msg.senderLabel, agents, memberAliases),
                             label = displayMemberLabel(msg.senderLabel),
                             size = 32.dp,
-                            ringColor = senderColor ?: p.gold2,
+                            ringColor = if (isMvpTitle(msg.senderLabel)) {
+                                Color(0xFFF59E0B)
+                            } else {
+                                senderColor ?: p.gold2
+                            },
                             onClick = { profileLabel = msg.senderLabel },
-                            showRing = false,
+                            showRing = isMvpTitle(msg.senderLabel),
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Box(modifier = Modifier.weight(1f, fill = false)) {
@@ -2186,6 +2228,7 @@ fun NfdGroupChat(
                             // kuning selama tugas anggota ini
                             // berjalan; status lain tanpa border
                             // khusus supaya tidak mengganggu.
+                            mvpTitle = isMvpTitle(msg.senderLabel),
                             taskPulseColor = if (msg.senderLabel in runningTaskLabels) {
                                 Color(0xFFA78BFA)
                             } else {
@@ -2882,7 +2925,19 @@ fun NfdGroupChat(
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                        modifier = Modifier.fillMaxWidth(),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .then(
+                                                if (isMvp) Modifier
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .border(
+                                                        1.dp,
+                                                        Color(0xFFF59E0B),
+                                                        RoundedCornerShape(10.dp),
+                                                    )
+                                                    .padding(4.dp)
+                                                else Modifier
+                                            ),
                                     ) {
                                         Text(
                                             text = "${index + 1}",
