@@ -5,6 +5,139 @@ import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
 
+// v0.4.27 (Bos): semua file publik YouAi rapi di satu folder
+// Download/YouAi — APK hasil unduh + backup. Diterbitkan lewat
+// MediaStore (API 29+, tanpa izin storage). Uri file yang pernah
+// diterbitkan disimpan, jadi update berikutnya menimpa file yang
+// sama, bukan bikin duplikat "(1)", "(2)" tiap kali. File lama
+// milik Bos tidak dihapus/diutak-atik.
+object PublicDownloads {
+    private const val PREFS = "youai_public_downloads"
+    private const val REL = "Download/YouAi"
+
+    private fun rowSize(context: Context, uri: Uri): Long? = runCatching {
+        context.contentResolver.query(
+            uri,
+            arrayOf(android.provider.MediaStore.Downloads.SIZE),
+            null, null, null,
+        )?.use { c -> if (c.moveToFirst()) c.getLong(0) else null }
+    }.getOrNull()
+
+    private fun writeTo(context: Context, uri: Uri, file: java.io.File): Boolean =
+        runCatching {
+            context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
+                file.inputStream().use { it.copyTo(out) }
+            } ?: return false
+            true
+        }.getOrDefault(false)
+
+    fun exists(context: Context, name: String): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < 29) {
+            @Suppress("DEPRECATION")
+            val dir = android.os.Environment.getExternalStoragePublicDirectory(
+                android.os.Environment.DIRECTORY_DOWNLOADS,
+            )
+            return java.io.File(java.io.File(dir, "YouAi"), name).length() > 0
+        }
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        prefs.getString(name, null)?.let { stored ->
+            if ((rowSize(context, Uri.parse(stored)) ?: 0L) > 0L) return true
+        }
+        return runCatching {
+            context.contentResolver.query(
+                android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                arrayOf(android.provider.MediaStore.Downloads._ID),
+                "${android.provider.MediaStore.Downloads.DISPLAY_NAME}=? AND " +
+                    "${android.provider.MediaStore.Downloads.RELATIVE_PATH}=?",
+                arrayOf(name, "$REL/"), null,
+            )?.use { it.moveToFirst() } ?: false
+        }.getOrDefault(false)
+    }
+
+    fun publish(
+        context: Context,
+        file: java.io.File,
+        name: String,
+        mime: String,
+        overwrite: Boolean,
+    ): Boolean {
+        if (file.length() <= 0) return false
+        return runCatching {
+            if (android.os.Build.VERSION.SDK_INT < 29) {
+                @Suppress("DEPRECATION")
+                val dir = java.io.File(
+                    android.os.Environment.getExternalStoragePublicDirectory(
+                        android.os.Environment.DIRECTORY_DOWNLOADS,
+                    ),
+                    "YouAi",
+                ).apply { mkdirs() }
+                val dest = java.io.File(dir, name)
+                if (overwrite || dest.length() != file.length()) {
+                    file.copyTo(dest, overwrite = true)
+                }
+                return@runCatching dest.length() == file.length()
+            }
+            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val downloads = android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI
+            // Kandidat file yang sama: uri tersimpan + baris MediaStore
+            // bernama persis di Download/YouAi.
+            val candidates = mutableListOf<Uri>()
+            prefs.getString(name, null)?.let { candidates += Uri.parse(it) }
+            runCatching {
+                context.contentResolver.query(
+                    downloads,
+                    arrayOf(android.provider.MediaStore.Downloads._ID),
+                    "${android.provider.MediaStore.Downloads.DISPLAY_NAME}=? AND " +
+                        "${android.provider.MediaStore.Downloads.RELATIVE_PATH}=?",
+                    arrayOf(name, "$REL/"), null,
+                )?.use { c ->
+                    while (c.moveToNext()) {
+                        val uri = Uri.withAppendedPath(downloads, c.getLong(0).toString())
+                        if (uri !in candidates) candidates += uri
+                    }
+                }
+            }
+            for (uri in candidates) {
+                val size = rowSize(context, uri) ?: continue
+                if (!overwrite && size == file.length()) {
+                    prefs.edit().putString(name, uri.toString()).apply()
+                    return@runCatching true
+                }
+                // File lama yang bukan milik app bisa gagal ditimpa;
+                // coba kandidat berikutnya, terakhir insert baru.
+                if (overwrite && writeTo(context, uri, file)) {
+                    prefs.edit().putString(name, uri.toString()).apply()
+                    return@runCatching true
+                }
+            }
+            val uri = context.contentResolver.insert(
+                downloads,
+                android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name)
+                    put(android.provider.MediaStore.Downloads.MIME_TYPE, mime)
+                    put(android.provider.MediaStore.Downloads.RELATIVE_PATH, REL)
+                    put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
+                },
+            ) ?: return@runCatching false
+            try {
+                if (!writeTo(context, uri, file)) error("stream Download/YouAi null")
+                context.contentResolver.update(
+                    uri,
+                    android.content.ContentValues().apply {
+                        put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
+                    },
+                    null, null,
+                )
+            } catch (t: Throwable) {
+                runCatching { context.contentResolver.delete(uri, null, null) }
+                throw t
+            }
+            prefs.edit().putString(name, uri.toString()).apply()
+            true
+        }.getOrDefault(false)
+    }
+}
+
 object BackupManager {
     private val PREF_FILES = listOf(
         "muse_multi_accounts",
@@ -108,48 +241,32 @@ object BackupManager {
         true
     }.getOrDefault(false)
 
+    // v0.4.27 (Bos): backup file langsung ke Download/YouAi saja,
+    // tanpa pemilih lokasi. Nama tetap, ditimpa tiap backup baru,
+    // tidak bikin duplikat.
+    fun exportToDownloads(context: Context, name: String = "youai-backup.json"): Boolean {
+        val tmp = java.io.File(context.filesDir, name)
+        if (!exportTo(context, Uri.fromFile(tmp))) return false
+        return PublicDownloads.publish(context, tmp, name, "application/json", overwrite = true)
+    }
+
     // v0.1.91 (Bos): backup offline otomatis mingguan ke
-    // Download/YouAi/youai-backup-auto.json (pola EmAil), plus
-    // salinan filesDir. Dipanggil saat app dibuka bila sudah >7 hari.
+    // Download/YouAi. v0.4.27: nama baru youai-backup-otomatis.json
+    // (file lama youai-backup-auto.json + duplikatnya di HP Bos
+    // tidak bisa ditimpa app dan bikin backup baru tidak masuk),
+    // file hilang = langsung dibuat lagi walau belum seminggu, dan
+    // timestamp hanya maju kalau file benar-benar terbit.
     fun autoBackupIfDue(context: Context): Boolean {
         val prefs = context.getSharedPreferences("youai_backup", Context.MODE_PRIVATE)
         val last = prefs.getLong("last_auto_ms", 0L)
-        if (last != 0L && System.currentTimeMillis() - last < 7L * 24 * 3600_000L) return false
-        val tmp = java.io.File(context.filesDir, "youai-backup-auto.json")
-        val ok = runCatching {
-            // export lewat Uri file lokal dulu
-            exportTo(context, Uri.fromFile(tmp))
-        }.getOrDefault(false)
-        if (!ok) return false
-        if (android.os.Build.VERSION.SDK_INT >= 29) {
-            runCatching {
-                val rel = android.os.Environment.DIRECTORY_DOWNLOADS + "/YouAi"
-                val name = "youai-backup-auto.json"
-                val existing = context.contentResolver.query(
-                    android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                    arrayOf(android.provider.MediaStore.Downloads._ID),
-                    "${android.provider.MediaStore.Downloads.DISPLAY_NAME}=? AND " +
-                        "${android.provider.MediaStore.Downloads.RELATIVE_PATH}=?",
-                    arrayOf(name, "$rel/"), null
-                )?.use { c -> if (c.moveToFirst()) c.getLong(0) else null }
-                val uri = if (existing != null) Uri.withAppendedPath(
-                    android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, existing.toString())
-                else context.contentResolver.insert(
-                    android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                    android.content.ContentValues().apply {
-                        put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name)
-                        put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/json")
-                        put(android.provider.MediaStore.Downloads.RELATIVE_PATH, rel)
-                    })
-                uri?.let { u ->
-                    context.contentResolver.openOutputStream(u, "wt")?.use { out ->
-                        tmp.inputStream().use { it.copyTo(out) }
-                    }
-                }
-            }
-        }
-        prefs.edit().putLong("last_auto_ms", System.currentTimeMillis()).apply()
-        return true
+        val name = "youai-backup-otomatis.json"
+        val due = last == 0L ||
+            System.currentTimeMillis() - last >= 7L * 24 * 3600_000L ||
+            !PublicDownloads.exists(context, name)
+        if (!due) return false
+        val ok = exportToDownloads(context, name)
+        if (ok) prefs.edit().putLong("last_auto_ms", System.currentTimeMillis()).apply()
+        return ok
     }
 
     /** Backup sebagai teks JSON (buat upload Drive). */

@@ -742,7 +742,7 @@ class MainActivity : ComponentActivity() {
                                 onStartAutoMode = { target -> startAutoMode(target) },
                                 onStopAutoMode = { stopAutoMode() },
                                 onEditGroupMessage = { target, message, text -> editGroupMessage(target, message, text) },
-                                onExportBackup = { backupLauncher.launch("youai-backup.json") },
+                                onExportBackup = { exportBackupToDownloads() },
                                 onImportBackup = { restoreLauncher.launch(arrayOf("*/*")) },
                                 onDriveBackup = { startDriveBackup() },
                                 onDriveRestore = { startDriveRestore() },
@@ -1218,20 +1218,21 @@ class MainActivity : ComponentActivity() {
     // Backup & restore (PRIORITAS v0.1.0 — format sama dengan Muse Multi:
     // JSON {"app":"muse-multi","backupVersion":1,"prefs":{...}}, jadi
     // backup Muse Multi bisa dipulihkan di NFD dan sebaliknya).
-    private val backupLauncher = registerForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json")
-    ) { uri ->
-        if (uri != null) {
-            // v0.4.5: di IO thread — backup besar (sesi WebView)
-            // dulu membekukan/membunuh app di main thread.
-            lifecycleScope.launch {
-                val ok = withContext(Dispatchers.IO) { BackupManager.exportTo(this@MainActivity, uri) }
-                Toast.makeText(
-                    this@MainActivity,
-                    if (ok) "Backup tersimpan" else "Backup gagal",
-                    Toast.LENGTH_LONG
-                ).show()
+    // v0.4.27 (Bos): Backup File langsung ke Download/YouAi saja,
+    // tanpa pemilih lokasi — dulu lewat pemilih, file sering tidak
+    // masuk folder itu. Di IO thread: backup besar (sesi WebView)
+    // dulu membekukan/membunuh app di main thread (v0.4.5).
+    private fun exportBackupToDownloads() {
+        lifecycleScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                BackupManager.exportToDownloads(this@MainActivity)
             }
+            Toast.makeText(
+                this@MainActivity,
+                if (ok) "Backup tersimpan: Download/YouAi/youai-backup.json"
+                else "Backup gagal",
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 

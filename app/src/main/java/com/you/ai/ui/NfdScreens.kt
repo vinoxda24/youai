@@ -1785,7 +1785,7 @@ private fun PengaturanPage(
                 }
                 SettingSwitchRow(
                     label = "Download otomatis lampiran/APK",
-                    sub = "ON: APK terunduh sendiri ke folder Download, klik langsung instal. OFF: unduh pas diklik, tetap masuk Download.",
+                    sub = "ON: APK terunduh sendiri ke folder Download/YouAi, klik langsung instal. OFF: unduh pas diklik, tetap masuk Download/YouAi.",
                     checked = autoDownload,
                     onChange = { on ->
                         autoDownload = on
@@ -1883,7 +1883,7 @@ private fun PengaturanPage(
                     fontSize = 15.2.sp, color = p.ink,
                 )
                 Text(
-                    text = "Semua akun + sesi login. Drive: pilih akun Google dulu sebelum backup. Offline: file lokal, otomatis mingguan ke Download/YouAi.",
+                    text = "Semua akun + sesi login. Drive: pilih akun Google dulu sebelum backup. Offline: Backup File langsung ke Download/YouAi, otomatis mingguan ke folder yang sama.",
                     fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft,
                 )
                 Spacer(modifier = Modifier.height(10.dp))
