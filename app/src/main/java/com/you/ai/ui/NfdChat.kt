@@ -2843,15 +2843,20 @@ fun NfdGroupChat(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
+                                // v0.4.9 (Bos): titel MVP jelas
+                                // per proyek (grup ini), angka
+                                // kontribusi format x/total tugas.
                                 Text(
-                                    "MVP",
+                                    "MVP hari ini",
                                     fontFamily = NeueEinstellung,
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 13.sp,
                                     color = p.ink,
                                 )
+                                val totalContribution =
+                                    todayContributions.sumOf { it.second }
                                 Text(
-                                    "kontribusi hari ini",
+                                    "per proyek · $totalContribution tugas",
                                     fontFamily = NeueEinstellung,
                                     fontSize = 11.sp,
                                     color = p.inkSoft,
@@ -2916,7 +2921,7 @@ fun NfdGroupChat(
                                                     modifier = Modifier.weight(1f),
                                                 )
                                                 Text(
-                                                    text = "$count",
+                                                    text = "$count/$totalContribution",
                                                     fontFamily = NeueEinstellung,
                                                     fontSize = 11.sp,
                                                     color = p.inkSoft,
