@@ -171,10 +171,11 @@ internal fun checklistStatus(raw: String): String {
         "belum" in t -> "belum"
         "tidak lolos" in t || "gagal" in t -> "gagal"
         "stuk" in t || "stuck" in t -> "stuk"
+        "pending" in t || "verdict" in t || "belum dites" in t ||
+            "menunggu tes" in t || "tes hp" in t -> "tes"
         "lolos" in t || "terverifikasi" in t || "verified" in t ||
             "selesai" in t || "beres" in t || "pass" in t -> "lolos"
-        "tes" in t || "uji" in t || "verdict" in t ||
-            "pending" in t || "menunggu" in t -> "tes"
+        "tes" in t || "uji" in t || "menunggu" in t -> "tes"
         else -> "berjalan"
     }
 }
@@ -224,12 +225,30 @@ internal fun parseChecklistItems(
             message.text.lines().forEach { rawLine ->
                 val line = rawLine.trim()
                 val lower = line.lowercase()
-                val body = line.substringAfter(']', "").trim()
+                val tagIdx = listOf(
+                    "[roadmap]", "[jadwal]", "[progres]", "[kerja]",
+                    "[kontribusi]", "[tes]", "[checklist]",
+                ).map { lower.indexOf(it) }.filter { it >= 0 }.minOrNull()
+                val tagged = if (tagIdx != null) line.substring(tagIdx) else line
+                val taggedLower = tagged.lowercase()
+                val body = tagged.substringAfter(']', "").trim()
+                if (tagIdx == null) {
+                    val pendingHit = listOf(
+                        "pending:", "pending ", "verdict hp",
+                        "belum dites", "menunggu tes", "tes hp bos",
+                    ).any { it in lower }
+                    if (pendingHit) {
+                        val title = line.substringBefore(':')
+                            .substringBefore('.').take(90)
+                        put(groupName, title, sender, "tes", line, message.epochMs)
+                    }
+                    return@forEach
+                }
                 if (body.isBlank()) return@forEach
                 val parts = body.split('|').map { it.trim() }
                 when {
-                    lower.startsWith("[roadmap]") ||
-                        lower.startsWith("[jadwal]") -> {
+                    taggedLower.startsWith("[roadmap]") ||
+                        taggedLower.startsWith("[jadwal]") -> {
                         val no = parts.firstOrNull()
                             ?.filter { it.isDigit() }?.toIntOrNull()
                         val title = parts.getOrNull(1) ?: ""
@@ -246,7 +265,7 @@ internal fun parseChecklistItems(
                             message.epochMs,
                         )
                     }
-                    lower.startsWith("[progres]") -> {
+                    taggedLower.startsWith("[progres]") -> {
                         val noIdx = parts.indexOfFirst { part ->
                             part.filter { it.isDigit() }.isNotEmpty() &&
                                 part.all {
@@ -281,7 +300,7 @@ internal fun parseChecklistItems(
                             )
                         }
                     }
-                    lower.startsWith("[kerja]") -> {
+                    taggedLower.startsWith("[kerja]") -> {
                         if (parts.size >= 2) {
                             put(
                                 groupName,
@@ -292,7 +311,7 @@ internal fun parseChecklistItems(
                                 message.epochMs,
                             )
                         } else {
-                            val pendingIdx = lower.indexOf("pending:")
+                            val pendingIdx = taggedLower.indexOf("pending:")
                             val colonIdx = body.indexOf(':')
                             val title = if (colonIdx in 3..80) {
                                 body.substring(0, colonIdx)
@@ -325,7 +344,7 @@ internal fun parseChecklistItems(
                             }
                         }
                     }
-                    lower.startsWith("[kontribusi]") -> {
+                    taggedLower.startsWith("[kontribusi]") -> {
                         // Format Bos/megawati: nama | proyek |
                         // tugas | bukti | status | poin. Varian
                         // lama tanpa proyek/poin tetap dibaca.
@@ -358,8 +377,8 @@ internal fun parseChecklistItems(
                             )
                         }
                     }
-                    lower.startsWith("[tes]") ||
-                        lower.startsWith("[checklist]") -> {
+                    taggedLower.startsWith("[tes]") ||
+                        taggedLower.startsWith("[checklist]") -> {
                         when {
                             parts.size >= 3 -> put(
                                 parts[0],
@@ -2097,9 +2116,7 @@ fun NfdGroupChat(
         // walau lagi tidak ada tugas berjalan.
         val mvpTop = todayContributions.firstOrNull()
             ?.takeIf { it.second > 0 }
-        if (hasAnyTask || mvpTop != null || mvpTitleLabel != null ||
-            checklistRemaining.isNotEmpty() || showChecklistPanel
-        ) {
+        if (true) { // v0.4.33 pil Note selalu tampil
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -2173,9 +2190,9 @@ fun NfdGroupChat(
                 }
                 // v0.4.23 (Bos): pil Tes sejajar Tugas — angka
                 // sisa checklist yang belum lolos, otomatis
-                // berubah dari laporan room. Semua lolos =
-                // pil hilang sendiri.
-                if (checklistRemaining.isNotEmpty() || showChecklistPanel) {
+                // berubah dari laporan room. v0.4.33 (Bos):
+                // pil Note SELALU tampil, bersih = Note ✓.
+                if (true) {
                     if (hasAnyTask) Spacer(modifier = Modifier.width(6.dp))
                     Box(
                         modifier = Modifier
@@ -2205,9 +2222,9 @@ fun NfdGroupChat(
                     ) {
                         Text(
                             text = if (checklistRemaining.isEmpty()) {
-                                "Tes ✓"
+                                "Note ✓"
                             } else {
-                                "Tes ${checklistRemaining.size}"
+                                "Note ${checklistRemaining.size}"
                             },
                             fontFamily = NeueEinstellung,
                             fontWeight = FontWeight.SemiBold,
