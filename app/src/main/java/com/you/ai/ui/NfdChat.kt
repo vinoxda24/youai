@@ -779,6 +779,8 @@ fun NfdGroupChat(
     }
     // v0.3.6 (Bos): panel tugas ala Muse Multi dari titik header.
     var showTaskDialog by remember { mutableStateOf(false) }
+    // v0.4.12 (Bos): panel MVP di header, bukan kanan panel Kerja.
+    var showMvpPanel by remember { mutableStateOf(false) }
     // v0.3.60 (Bos/V200): ketuk pil roadmap = lihat lengkap.
     var expandedTaskKey by remember { mutableStateOf<String?>(null) }
     // Kunci menu tugas unik per tugas (msgId+no+judul): beberapa tugas
@@ -1457,6 +1459,7 @@ fun NfdGroupChat(
                             chatSearchOpen = !chatSearchOpen
                             if (chatSearchOpen) {
                                 showTaskDialog = false
+                                showMvpPanel = false
                                 controlsOpen = false
                             }
                         },
@@ -1478,6 +1481,7 @@ fun NfdGroupChat(
                                 controlsOpen = !controlsOpen
                                 if (controlsOpen) {
                                     showTaskDialog = false
+                                    showMvpPanel = false
                                     chatSearchOpen = false
                                     chatQuery = ""
                                     profileLabel = null
@@ -1558,7 +1562,12 @@ fun NfdGroupChat(
         // anggota yang dibuang — baris di bawah header.
         val hasAnyTask =
             roadmapTasks.any { it.status != "selesai" }
-        if (hasAnyTask) {
+        // v0.4.12 (Bos): bar header tampil juga buat pil MVP
+        // walau lagi tidak ada tugas berjalan.
+        val mvpTop = todayContributions.firstOrNull()
+            ?.takeIf { it.second > 0 }
+        val mvpTotal = todayContributions.sumOf { it.second }
+        if (hasAnyTask || mvpTop != null || mvpTitleLabel != null) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1575,6 +1584,7 @@ fun NfdGroupChat(
                 // dihapus — cuma tugas belum = warna Dynamic.
                 val headerTaskColor = headerTaskStatus
                     ?.let { taskStatusColor(it) } ?: p.btn
+                if (hasAnyTask) {
                 Box(
                     modifier = Modifier
                         // v0.3.69 (Bos): sejajar pencarian +
@@ -1607,6 +1617,7 @@ fun NfdGroupChat(
                             // eksklusif, yang tampil 1 saja.
                             showTaskDialog = !showTaskDialog
                             if (showTaskDialog) {
+                                showMvpPanel = false
                                 controlsOpen = false
                                 chatSearchOpen = false
                                 chatQuery = ""
@@ -1626,8 +1637,196 @@ fun NfdGroupChat(
                         maxLines = 1,
                     )
                 }
+                }
+                // v0.4.12 (Bos): pil MVP di header sebelah
+                // Tugas — emas ber-border, ketuk = list MVP
+                // hari ini + progress bar kontribusi.
+                if (mvpTop != null || mvpTitleLabel != null) {
+                    if (hasAnyTask) Spacer(modifier = Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .height(32.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(
+                                Color(0xFFF59E0B).copy(alpha = 0.18f),
+                                RoundedCornerShape(999.dp),
+                            )
+                            .border(
+                                1.dp, Color(0xFFF59E0B),
+                                RoundedCornerShape(999.dp),
+                            )
+                            .clickable {
+                                showMvpPanel = !showMvpPanel
+                                if (showMvpPanel) {
+                                    showTaskDialog = false
+                                    controlsOpen = false
+                                    chatSearchOpen = false
+                                    chatQuery = ""
+                                    profileLabel = null
+                                    detailOpen = false
+                                }
+                            }
+                            .padding(horizontal = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "MVP " +
+                                (mvpTop?.first ?: mvpTitleLabel ?: "") +
+                                if (mvpTop != null) {
+                                    " ${mvpTop.second}/$mvpTotal"
+                                } else "",
+                            fontFamily = NeueEinstellung,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.sp,
+                            color = Color(0xFFF59E0B),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         }
+        // v0.4.12 (Bos): list MVP di header — dibuka dari pil
+        // MVP emas di bar header, bukan kanan panel Kerja.
+        if (showMvpPanel) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp)
+                    .nfdGlass(RoundedCornerShape(16.dp), p.glass)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                                // v0.4.9 (Bos): titel MVP jelas
+                                // per proyek (grup ini), angka
+                                // kontribusi format x/total tugas.
+                                Text(
+                                    "MVP hari ini",
+                                    fontFamily = NeueEinstellung,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp,
+                                    color = p.ink,
+                                )
+                                val totalContribution =
+                                    todayContributions.sumOf { it.second }
+                                Text(
+                                    "per proyek · $totalContribution tugas",
+                                    fontFamily = NeueEinstellung,
+                                    fontSize = 11.sp,
+                                    color = p.inkSoft,
+                                )
+                                val maxContribution = todayContributions
+                                    .maxOfOrNull { it.second }
+                                    ?.coerceAtLeast(1) ?: 1
+                                if (todayContributions.all { it.second == 0 }) {
+                                    Text(
+                                        "Belum ada laporan hari ini.",
+                                        fontFamily = NeueEinstellung,
+                                        fontSize = 11.sp,
+                                        color = p.inkSoft,
+                                    )
+                                }
+                                todayContributions.forEachIndexed { index, (label, count) ->
+                                    val isMvp = index == 0 && count > 0
+                                    val barColor = if (isMvp) {
+                                        Color(0xFFF59E0B)
+                                    } else {
+                                        p.btn
+                                    }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .then(
+                                                if (isMvp) Modifier
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .border(
+                                                        1.dp,
+                                                        Color(0xFFF59E0B),
+                                                        RoundedCornerShape(10.dp),
+                                                    )
+                                                    .padding(4.dp)
+                                                else Modifier
+                                            ),
+                                    ) {
+                                        Text(
+                                            text = "${index + 1}",
+                                            fontFamily = NeueEinstellung,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 11.sp,
+                                            color = if (isMvp) barColor else p.inkSoft,
+                                            modifier = Modifier.width(14.dp),
+                                        )
+                                        AccountAvatar(
+                                            account = accountForMemberLabel(
+                                                accounts, label, agents, memberAliases,
+                                            ),
+                                            label = label,
+                                            size = 22.dp,
+                                            ringColor = p.edgeSoft,
+                                            showRing = false,
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            ) {
+                                                Text(
+                                                    text = label,
+                                                    fontFamily = NeueEinstellung,
+                                                    fontWeight = if (isMvp) {
+                                                        FontWeight.SemiBold
+                                                    } else {
+                                                        FontWeight.Normal
+                                                    },
+                                                    fontSize = 11.5.sp,
+                                                    color = if (isMvp) barColor else p.ink,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                                Text(
+                                                    text = "$count/$totalContribution",
+                                                    fontFamily = NeueEinstellung,
+                                                    fontSize = 11.sp,
+                                                    color = p.inkSoft,
+                                                    maxLines = 1,
+                                                )
+                                            }
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(5.dp)
+                                                    .clip(RoundedCornerShape(999.dp))
+                                                    .background(
+                                                        lab.scaledGlassAlpha(p.glassSoft)
+                                                    ),
+                                            ) {
+                                                if (count > 0) Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth(
+                                                            count.toFloat() /
+                                                                maxContribution.toFloat()
+                                                        )
+                                                        .height(5.dp)
+                                                        .clip(RoundedCornerShape(999.dp))
+                                                        .background(barColor),
+                                                )
+                                            }
+                                            if (isMvp) Text(
+                                                "MVP hari ini",
+                                                fontFamily = NeueEinstellung,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 10.sp,
+                                                color = barColor,
+                                            )
+                                        }
+                                    }
+
+            }
+        }
+
         // v0.1.8: BARIS CHIP ANGGOTA di bawah header (ala screenshot
         // M-muse Velix) — scroll horizontal, satu chip per anggota:
         // nama + waktu aktif terakhir (+ peran emas bila ada, misal
@@ -2680,23 +2879,21 @@ fun NfdGroupChat(
                                             .background(Color(0xFF22C55E)),
                                     )
                                 }
-                                // v0.4.8 (Bos): baris PP anggota
-                                // horizontal diganti list MVP di
-                                // kanan panel (progress kontribusi).
+                                // v0.4.12 (Bos): MVP pindah ke
+                                // header, panel Kerja cuma Tugas.
                                 // v0.3.68 (Bos): Jadwal sama Tugas jangan
                                 // dobel — jadwal tampil di pil tugas.
                             }
-                            // v0.4.8 (Bos): panel Kerja dua
-                            // kolom — kiri daftar Tugas, kanan
-                            // MVP hari ini + progress bar
-                            // kontribusi tiap anggota.
+                            // v0.4.12 (Bos): panel Kerja satu
+                            // kolom daftar Tugas saja; MVP di
+                            // header (pil emas sebelah Tugas).
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalAlignment = Alignment.Top,
                             ) {
                             Column(
-                                modifier = Modifier.weight(1.25f),
+                                modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(5.dp),
                             ) {
                             Text(
@@ -2882,137 +3079,6 @@ fun NfdGroupChat(
                                 }
                             }
                             }
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                // v0.4.9 (Bos): titel MVP jelas
-                                // per proyek (grup ini), angka
-                                // kontribusi format x/total tugas.
-                                Text(
-                                    "MVP hari ini",
-                                    fontFamily = NeueEinstellung,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 13.sp,
-                                    color = p.ink,
-                                )
-                                val totalContribution =
-                                    todayContributions.sumOf { it.second }
-                                Text(
-                                    "per proyek · $totalContribution tugas",
-                                    fontFamily = NeueEinstellung,
-                                    fontSize = 11.sp,
-                                    color = p.inkSoft,
-                                )
-                                val maxContribution = todayContributions
-                                    .maxOfOrNull { it.second }
-                                    ?.coerceAtLeast(1) ?: 1
-                                if (todayContributions.all { it.second == 0 }) {
-                                    Text(
-                                        "Belum ada laporan hari ini.",
-                                        fontFamily = NeueEinstellung,
-                                        fontSize = 11.sp,
-                                        color = p.inkSoft,
-                                    )
-                                }
-                                todayContributions.forEachIndexed { index, (label, count) ->
-                                    val isMvp = index == 0 && count > 0
-                                    val barColor = if (isMvp) {
-                                        Color(0xFFF59E0B)
-                                    } else {
-                                        p.btn
-                                    }
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .then(
-                                                if (isMvp) Modifier
-                                                    .clip(RoundedCornerShape(10.dp))
-                                                    .border(
-                                                        1.dp,
-                                                        Color(0xFFF59E0B),
-                                                        RoundedCornerShape(10.dp),
-                                                    )
-                                                    .padding(4.dp)
-                                                else Modifier
-                                            ),
-                                    ) {
-                                        Text(
-                                            text = "${index + 1}",
-                                            fontFamily = NeueEinstellung,
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontSize = 11.sp,
-                                            color = if (isMvp) barColor else p.inkSoft,
-                                            modifier = Modifier.width(14.dp),
-                                        )
-                                        AccountAvatar(
-                                            account = accountForMemberLabel(
-                                                accounts, label, agents, memberAliases,
-                                            ),
-                                            label = label,
-                                            size = 22.dp,
-                                            ringColor = p.edgeSoft,
-                                            showRing = false,
-                                        )
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                            ) {
-                                                Text(
-                                                    text = label,
-                                                    fontFamily = NeueEinstellung,
-                                                    fontWeight = if (isMvp) {
-                                                        FontWeight.SemiBold
-                                                    } else {
-                                                        FontWeight.Normal
-                                                    },
-                                                    fontSize = 11.5.sp,
-                                                    color = if (isMvp) barColor else p.ink,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.weight(1f),
-                                                )
-                                                Text(
-                                                    text = "$count/$totalContribution",
-                                                    fontFamily = NeueEinstellung,
-                                                    fontSize = 11.sp,
-                                                    color = p.inkSoft,
-                                                    maxLines = 1,
-                                                )
-                                            }
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .height(5.dp)
-                                                    .clip(RoundedCornerShape(999.dp))
-                                                    .background(
-                                                        lab.scaledGlassAlpha(p.glassSoft)
-                                                    ),
-                                            ) {
-                                                if (count > 0) Box(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth(
-                                                            count.toFloat() /
-                                                                maxContribution.toFloat()
-                                                        )
-                                                        .height(5.dp)
-                                                        .clip(RoundedCornerShape(999.dp))
-                                                        .background(barColor),
-                                                )
-                                            }
-                                            if (isMvp) Text(
-                                                "MVP hari ini",
-                                                fontFamily = NeueEinstellung,
-                                                fontWeight = FontWeight.SemiBold,
-                                                fontSize = 10.sp,
-                                                color = barColor,
-                                            )
-                                        }
-                                    }
-                                }
                             }
                             }
                             Spacer(modifier = Modifier.height(8.dp))
