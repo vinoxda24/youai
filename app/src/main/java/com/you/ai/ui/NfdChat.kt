@@ -110,19 +110,25 @@ internal fun canonicalMemberKey(label: String): String =
 // kan dari tampilan chat — tetap dibaca panel roadmap + lampu
 // PP dari pesan mentah. Baris lain di pesan yang sama tetap
 // tampil; pesan yang isinya format semua hilang dari chat.
+// v0.4.3 (Bos via NFD): format [kerja] ikut disembunyikan dari
+// chat, cukup masuk panel Tugas/Kerja saja (dibaca parser panel
+// dari pesan mentah, sama seperti [progres]).
 internal fun stripRoadmapFormatLines(text: String): String {
     if (!text.contains("[roadmap]", ignoreCase = true) &&
         !text.contains("[jadwal]", ignoreCase = true) &&
-        !text.contains("[progres]", ignoreCase = true)
+        !text.contains("[progres]", ignoreCase = true) &&
+        !text.contains("[kerja]", ignoreCase = true)
     ) return text
     val kept = text.lines().filter { rawLine ->
         val line = rawLine.trim().lowercase()
         !line.startsWith("[roadmap]") &&
             !line.startsWith("[jadwal]") &&
             !line.startsWith("[progres]") &&
+            !line.startsWith("[kerja]") &&
             // Baris instruksi format yang menyertai daftar roadmap
             // ikut disembunyikan, bukan tampil yatim di chat.
-            !(line.contains("lapor") && line.contains("[progres]"))
+            !(line.contains("lapor") &&
+                (line.contains("[progres]") || line.contains("[kerja]")))
     }
     return kept.joinToString("\n").trim()
 }
@@ -1067,9 +1073,15 @@ fun NfdGroupChat(
                             )
                         }
                     }
-                    lower.startsWith("[progres]") -> {
+                    lower.startsWith("[progres]") ||
+                        lower.startsWith("[kerja]") -> {
+                        // v0.4.3 (Bos via NFD): [kerja] dibaca panel
+                        // Tugas/Kerja sama seperti [progres], tapi
+                        // tidak tampil di chat (strip di atas).
+                        val isKerja = lower.startsWith("[kerja]")
                         val parts = line.substringAfter(']').split('|').map { it.trim() }
                         // [progres] nama | 1 | status  ATAU  [progres] 1 | status
+                        // [kerja] judul  ATAU  [kerja] judul | status juga boleh.
                         val noIdx = parts.indexOfFirst { part ->
                             part.filter { it.isDigit() }.isNotEmpty() &&
                                 part.all { it.isDigit() || it == '.' || it == ')' || it == ' ' }
@@ -1094,6 +1106,10 @@ fun NfdGroupChat(
                             noIdx < 0 && parts.size >= 3 ->
                                 parts.subList(1, parts.size - 1)
                                     .joinToString(" · ")
+                            // [kerja] judul saja / judul | status:
+                            // judulnya bagian pertama, pemilik pengirim.
+                            isKerja && noIdx < 0 && parts.size in 1..2 ->
+                                parts.firstOrNull() ?: ""
                             else -> ""
                         }
                         reports += RoadmapTask(
@@ -1101,7 +1117,9 @@ fun NfdGroupChat(
                             title = title,
                             owner = owner,
                             schedule = "",
-                            status = normTaskStatus(statusPart),
+                            // [kerja] judul tanpa status = berjalan.
+                            status = if (isKerja && parts.size == 1) "berjalan"
+                                else normTaskStatus(statusPart),
                             epochMs = message.epochMs,
                             msgId = message.id,
                         )
