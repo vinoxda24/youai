@@ -920,7 +920,9 @@ private fun BottomDrawerBar(
             newOrder[barCount - 1] = NfdTab.GRUP
             newOrder[gi] = lastBar
             order = newOrder
-            save()
+            prefs.edit()
+                .putString("bottom_order", newOrder.joinToString(",") { it.name })
+                .apply()
         }
     }
     // v0.3.83 (Bos): hamburger Lainnya ikut bisa dipindah
