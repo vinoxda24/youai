@@ -114,21 +114,21 @@ internal fun canonicalMemberKey(label: String): String =
 // chat, cukup masuk panel Tugas/Kerja saja (dibaca parser panel
 // dari pesan mentah, sama seperti [progres]).
 internal fun stripRoadmapFormatLines(text: String): String {
-    if (!text.contains("[roadmap]", ignoreCase = true) &&
-        !text.contains("[jadwal]", ignoreCase = true) &&
-        !text.contains("[progres]", ignoreCase = true) &&
-        !text.contains("[kerja]", ignoreCase = true)
-    ) return text
+    // v0.4.23 (Bos): [kontribusi]/[tes]/[checklist] ikut
+    // disembunyikan dari chat — dibaca checklist tes otomatis
+    // + MVP dari pesan mentah, sama seperti [kerja].
+    val tags = listOf(
+        "[roadmap]", "[jadwal]", "[progres]", "[kerja]",
+        "[kontribusi]", "[tes]", "[checklist]",
+    )
+    if (tags.none { text.contains(it, ignoreCase = true) }) return text
     val kept = text.lines().filter { rawLine ->
         val line = rawLine.trim().lowercase()
-        !line.startsWith("[roadmap]") &&
-            !line.startsWith("[jadwal]") &&
-            !line.startsWith("[progres]") &&
-            !line.startsWith("[kerja]") &&
+        tags.none { line.startsWith(it) } &&
             // Baris instruksi format yang menyertai daftar roadmap
             // ikut disembunyikan, bukan tampil yatim di chat.
             !(line.contains("lapor") &&
-                (line.contains("[progres]") || line.contains("[kerja]")))
+                tags.any { line.contains(it) })
     }
     return kept.joinToString("\n").trim()
 }
@@ -141,6 +141,409 @@ internal data class RoadmapTask(
     val epochMs: Long,
     val msgId: String,
 )
+
+// v0.4.23 (Bos): checklist tes OTOMATIS per proyek — Bos tidak
+// perlu bikin note sendiri. Item dibaca dari laporan room grup
+// ini saja (proyek lain = grup lain = checklist sendiri, tidak
+// campur), format [roadmap]/[jadwal], [progres], [kerja]
+// (termasuk "Pending: ..." = menunggu tes Bos), [kontribusi]
+// nama | proyek | tugas | bukti | status | poin, dan format
+// eksplisit [tes]/[checklist] proyek | item | status.
+// Judul sama di proyek sama = item sama, laporan TERBARU yang
+// menang: status lolos/selesai/terverifikasi = item hilang
+// sendiri, sisa yang belum lolos saja yang tampil.
+internal data class ChecklistItem(
+    val project: String,
+    val title: String,
+    val owner: String,
+    val status: String,
+    val detail: String,
+    val epochMs: Long,
+) {
+    val key: String
+        get() = canonicalMemberKey(project) + "|" +
+            title.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim()
+}
+
+internal fun checklistStatus(raw: String): String {
+    val t = raw.lowercase()
+    return when {
+        "belum" in t -> "belum"
+        "tidak lolos" in t || "gagal" in t -> "gagal"
+        "stuk" in t || "stuck" in t -> "stuk"
+        "lolos" in t || "terverifikasi" in t || "verified" in t ||
+            "selesai" in t || "beres" in t || "pass" in t -> "lolos"
+        "tes" in t || "uji" in t || "verdict" in t ||
+            "pending" in t || "menunggu" in t -> "tes"
+        else -> "berjalan"
+    }
+}
+
+internal fun parseChecklistItems(
+    messages: List<LocalGroupMessage>,
+    groupName: String,
+    hiddenIds: Set<String>,
+    displayLabel: (String) -> String,
+): List<ChecklistItem> {
+    val items = linkedMapOf<String, ChecklistItem>()
+    val roadmapTitles = mutableMapOf<Int, Pair<String, String>>()
+    fun cleanTitle(raw: String): String =
+        raw.replace(Regex("\\s+"), " ").trim().trim('.', ':', '-', ' ')
+            .take(90)
+    fun put(
+        projectRaw: String,
+        titleRaw: String,
+        ownerRaw: String,
+        status: String,
+        detail: String,
+        epochMs: Long,
+    ) {
+        val title = cleanTitle(titleRaw)
+        if (title.isBlank()) return
+        val project = projectRaw.trim().ifBlank { groupName }.let {
+            if (canonicalMemberKey(it) == canonicalMemberKey(groupName)) {
+                groupName
+            } else {
+                it
+            }
+        }
+        val item = ChecklistItem(
+            project = project,
+            title = title,
+            owner = displayLabel(ownerRaw.trim()),
+            status = status,
+            detail = detail.replace(Regex("\\s+"), " ").trim().take(80),
+            epochMs = epochMs,
+        )
+        items[item.key] = item
+    }
+    messages.filter { it.id !in hiddenIds }
+        .sortedBy { it.epochMs }
+        .forEach { message ->
+            val sender = displayLabel(message.senderLabel)
+            message.text.lines().forEach { rawLine ->
+                val line = rawLine.trim()
+                val lower = line.lowercase()
+                val body = line.substringAfter(']', "").trim()
+                if (body.isBlank()) return@forEach
+                val parts = body.split('|').map { it.trim() }
+                when {
+                    lower.startsWith("[roadmap]") ||
+                        lower.startsWith("[jadwal]") -> {
+                        val no = parts.firstOrNull()
+                            ?.filter { it.isDigit() }?.toIntOrNull()
+                        val title = parts.getOrNull(1) ?: ""
+                        val owner = parts.getOrNull(2)
+                            ?.takeIf { it.isNotBlank() } ?: sender
+                        if (no != null && title.isNotBlank()) {
+                            roadmapTitles[no] = title to owner
+                        }
+                        put(
+                            groupName, title, owner,
+                            parts.getOrNull(4)?.let { checklistStatus(it) }
+                                ?: "belum",
+                            parts.getOrNull(3) ?: "",
+                            message.epochMs,
+                        )
+                    }
+                    lower.startsWith("[progres]") -> {
+                        val noIdx = parts.indexOfFirst { part ->
+                            part.filter { it.isDigit() }.isNotEmpty() &&
+                                part.all {
+                                    it.isDigit() || it == '.' ||
+                                        it == ')' || it == ' '
+                                }
+                        }
+                        val no = if (noIdx >= 0) {
+                            parts[noIdx].filter { it.isDigit() }
+                                .toIntOrNull()
+                        } else {
+                            null
+                        }
+                        val owner = if (noIdx > 0) parts[0] else sender
+                        val title = when {
+                            no != null && roadmapTitles[no] != null ->
+                                roadmapTitles[no]!!.first
+                            noIdx >= 0 && parts.size > noIdx + 2 ->
+                                parts.subList(noIdx + 1, parts.size - 1)
+                                    .joinToString(" · ")
+                            noIdx < 0 && parts.size >= 3 ->
+                                parts.subList(1, parts.size - 1)
+                                    .joinToString(" · ")
+                            else -> ""
+                        }
+                        if (title.isNotBlank()) {
+                            put(
+                                groupName, title, owner,
+                                checklistStatus(parts.lastOrNull() ?: ""),
+                                "",
+                                message.epochMs,
+                            )
+                        }
+                    }
+                    lower.startsWith("[kerja]") -> {
+                        if (parts.size >= 2) {
+                            put(
+                                groupName,
+                                parts[0].substringBefore(':'),
+                                sender,
+                                checklistStatus(parts.last()),
+                                "",
+                                message.epochMs,
+                            )
+                        } else {
+                            val pendingIdx = lower.indexOf("pending:")
+                            val colonIdx = body.indexOf(':')
+                            val title = if (colonIdx in 3..80) {
+                                body.substring(0, colonIdx)
+                            } else {
+                                body.substringBefore('.')
+                            }
+                            if (pendingIdx >= 0) {
+                                val pending = body.substring(
+                                    pendingIdx + "pending:".length,
+                                ).trim().trim('.')
+                                val kosong = pending.isBlank() ||
+                                    pending == "-" ||
+                                    pending.lowercase() in listOf(
+                                        "tidak ada", "nihil", "kosong",
+                                        "tidak ada pending",
+                                    )
+                                put(
+                                    groupName, title, sender,
+                                    if (kosong) "lolos" else "tes",
+                                    if (kosong) "" else pending,
+                                    message.epochMs,
+                                )
+                            } else {
+                                put(
+                                    groupName, title, sender,
+                                    checklistStatus(body),
+                                    "",
+                                    message.epochMs,
+                                )
+                            }
+                        }
+                    }
+                    lower.startsWith("[kontribusi]") -> {
+                        // Format Bos/megawati: nama | proyek |
+                        // tugas | bukti | status | poin. Varian
+                        // lama tanpa proyek/poin tetap dibaca.
+                        val lastNumeric = parts.lastOrNull()
+                            ?.filter { it.isDigit() }
+                            ?.takeIf { it.isNotEmpty() } != null &&
+                            parts.last().all {
+                                it.isDigit() || it == '.' || it == ' '
+                            }
+                        when {
+                            parts.size >= 6 && lastNumeric -> put(
+                                parts[1], parts[2], parts[0],
+                                checklistStatus(parts[4]), parts[3],
+                                message.epochMs,
+                            )
+                            parts.size == 5 && lastNumeric -> put(
+                                parts[1], parts[2], parts[0],
+                                checklistStatus(parts[3]), "",
+                                message.epochMs,
+                            )
+                            parts.size >= 4 -> put(
+                                groupName, parts[1], parts[0],
+                                checklistStatus(parts.last()), parts[2],
+                                message.epochMs,
+                            )
+                            parts.size == 3 -> put(
+                                groupName, parts[1], parts[0],
+                                checklistStatus(parts[2]), "",
+                                message.epochMs,
+                            )
+                        }
+                    }
+                    lower.startsWith("[tes]") ||
+                        lower.startsWith("[checklist]") -> {
+                        when {
+                            parts.size >= 3 -> put(
+                                parts[0],
+                                parts.subList(1, parts.size - 1)
+                                    .joinToString(" · "),
+                                sender,
+                                checklistStatus(parts.last()), "",
+                                message.epochMs,
+                            )
+                            parts.size == 2 -> put(
+                                groupName, parts[0], sender,
+                                checklistStatus(parts[1]), "",
+                                message.epochMs,
+                            )
+                            parts.size == 1 -> put(
+                                groupName, parts[0], sender,
+                                "belum", "", message.epochMs,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    return items.values.sortedWith(
+        compareBy<ChecklistItem> { it.project.lowercase() }
+            .thenByDescending { it.epochMs }
+    )
+}
+
+// v0.4.23 (Bos): panel checklist tes kecil di header — sisa
+// yang belum lolos saja, dikelompokkan per proyek. Ketuk item
+// = lolos, item hilang sendiri (disimpan lokal per grup).
+@Composable
+internal fun ChecklistTesPanel(
+    items: List<ChecklistItem>,
+    pulseAlpha: Float,
+    onClose: () -> Unit,
+    onPass: (ChecklistItem) -> Unit,
+) {
+    val p = NfdColors
+    fun statusColor(status: String): Color = when (status) {
+        "tes" -> Color(0xFFF59E0B)
+        "gagal", "stuk" -> Color(0xFFEF4444)
+        "belum" -> Color(0xFF9CA3AF)
+        else -> Color(0xFFA78BFA)
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 3.dp)
+            .nfdGlass(RoundedCornerShape(14.dp), p.glass)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "Checklist tes",
+                    fontFamily = NeueEinstellung,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp,
+                    color = p.ink,
+                )
+                Text(
+                    if (items.isEmpty()) {
+                        "semua lolos · checklist bersih"
+                    } else {
+                        "${items.size} sisa · ketuk = lolos, hilang sendiri"
+                    },
+                    fontFamily = NeueEinstellung,
+                    fontSize = 10.sp,
+                    color = p.inkSoft,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(p.glassSoft, RoundedCornerShape(999.dp))
+                    .clickable { onClose() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "✕",
+                    fontFamily = NeueEinstellung,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp,
+                    color = p.ink,
+                )
+            }
+        }
+        if (items.isEmpty()) {
+            Text(
+                "✓ Semua lolos Bos.",
+                fontFamily = NeueEinstellung,
+                fontSize = 11.sp,
+                color = Color(0xFF22C55E),
+            )
+        }
+        Column(
+            modifier = Modifier
+                .heightIn(max = 340.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            items.groupBy { it.project }.forEach { (project, projectItems) ->
+                Text(
+                    project,
+                    fontFamily = NeueEinstellung,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 10.5.sp,
+                    color = Color(0xFFA78BFA),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 3.dp),
+                )
+                projectItems.forEach { item ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onPass(item) }
+                            .padding(horizontal = 4.dp, vertical = 3.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(
+                                    statusColor(item.status).copy(
+                                        alpha = if (
+                                            item.status == "tes" ||
+                                            item.status == "berjalan"
+                                        ) {
+                                            pulseAlpha
+                                        } else {
+                                            1f
+                                        },
+                                    ),
+                                    RoundedCornerShape(999.dp),
+                                ),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                item.title,
+                                fontFamily = NeueEinstellung,
+                                fontSize = 11.5.sp,
+                                color = p.ink,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            val sub = listOf(item.owner, item.detail)
+                                .filter { it.isNotBlank() }
+                                .joinToString(" · ")
+                            if (sub.isNotBlank()) {
+                                Text(
+                                    sub,
+                                    fontFamily = NeueEinstellung,
+                                    fontSize = 10.sp,
+                                    color = p.inkSoft,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        Text(
+                            "○ ${item.status}",
+                            fontFamily = NeueEinstellung,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 10.5.sp,
+                            color = statusColor(item.status),
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
 
 internal fun dedupMemberLabels(labels: List<String>): List<String> =
     labels.filter { it.isNotBlank() }.distinctBy { canonicalMemberKey(it) }
@@ -781,6 +1184,8 @@ fun NfdGroupChat(
     var showTaskDialog by remember { mutableStateOf(false) }
     // v0.4.12 (Bos): panel MVP di header, bukan kanan panel Kerja.
     var showMvpPanel by remember { mutableStateOf(false) }
+    // v0.4.23 (Bos): panel checklist tes otomatis per proyek.
+    var showChecklistPanel by remember { mutableStateOf(false) }
     // v0.3.60 (Bos/V200): ketuk pil roadmap = lihat lengkap.
     var expandedTaskKey by remember { mutableStateOf<String?>(null) }
     // Kunci menu tugas unik per tugas (msgId+no+judul): beberapa tugas
@@ -1039,12 +1444,15 @@ fun NfdGroupChat(
     fun normTaskStatus(raw: String): String {
         val t = raw.lowercase()
         return when {
-            "gagal" in t -> "gagal"
+            // v0.4.23 (Bos): "belum selesai/lolos" jangan
+            // kebaca selesai; lolos/terverifikasi = selesai.
+            "belum" in t -> "belum"
+            "tidak lolos" in t || "gagal" in t -> "gagal"
             "stuk" in t || "stuck" in t -> "stuk"
-            "selesai" in t || "jadi" in t || "beres" in t -> "selesai"
+            "selesai" in t || "jadi" in t || "beres" in t ||
+                "lolos" in t || "terverifikasi" in t -> "selesai"
             // v0.3.62 (Bos): status tes kuning dihilangkan,
             // tes dihitung berjalan.
-            "belum" in t -> "belum"
             else -> "berjalan"
         }
     }
@@ -1200,6 +1608,41 @@ fun NfdGroupChat(
             }
             .toMap()
     }
+    // v0.4.23 (Bos): checklist tes otomatis per proyek dari
+    // laporan grup ini saja — proyek/grup lain checklistnya
+    // sendiri. Lolos (laporan status lolos/selesai/terverifi-
+    // kasi, atau Bos ketuk itemnya) = hilang, sisa belum saja.
+    // Laporan baru judul sama sesudah Bos ketuk lolos = item
+    // muncul lagi (siklus tes baru).
+    val checklistPassedPrefs = remember {
+        context.getSharedPreferences(
+            "elixir_checklist_passed", android.content.Context.MODE_PRIVATE,
+        )
+    }
+    val checklistPassed = remember(group.id) {
+        androidx.compose.runtime.mutableStateMapOf<String, Long>().apply {
+            checklistPassedPrefs.all.forEach { (k, v) ->
+                if (k.startsWith(group.id + "|") && v is Long) {
+                    put(k.removePrefix(group.id + "|"), v)
+                }
+            }
+        }
+    }
+    val checklistItems = remember(messages, hiddenTaskIds, group.id, accounts, agents) {
+        parseChecklistItems(messages, group.name, hiddenTaskIds) { raw ->
+            displayMemberLabel(raw)
+        }
+    }
+    val checklistRemaining = checklistItems.filter { item ->
+        item.status != "lolos" &&
+            (checklistPassed[item.key] ?: 0L) < item.epochMs
+    }
+    fun markChecklistPassed(item: ChecklistItem) {
+        val now = System.currentTimeMillis()
+        checklistPassed[item.key] = now
+        checklistPassedPrefs.edit()
+            .putLong(group.id + "|" + item.key, now).apply()
+    }
     // v0.4.8 (Bos): MVP hari ini di kanan panel Kerja —
     // kontribusi dihitung dari laporan format kerja/progres/
     // roadmap/jadwal HARI INI per anggota (selesai bobot 2,
@@ -1254,6 +1697,33 @@ fun NfdGroupChat(
                         addContribution(
                             owner,
                             if (status == "selesai") 2 else 1,
+                        )
+                    }
+                    // v0.4.23 (Bos): [kontribusi] nama | proyek
+                    // | tugas | bukti | status | poin ikut
+                    // dihitung MVP hari ini pakai poinnya.
+                    lower.startsWith("[kontribusi]") -> {
+                        val parts = line.substringAfter(']')
+                            .split('|').map { it.trim() }
+                        val poin = parts.lastOrNull()
+                            ?.filter { it.isDigit() }?.toIntOrNull()
+                            ?.takeIf {
+                                parts.last().all { c ->
+                                    c.isDigit() || c == '.' || c == ' '
+                                }
+                            }
+                        addContribution(
+                            parts.firstOrNull()?.takeIf { it.isNotBlank() }
+                                ?: sender,
+                            poin?.coerceIn(0, 10) ?: if (
+                                checklistStatus(
+                                    parts.getOrNull(parts.size - 2) ?: "",
+                                ) == "lolos"
+                            ) {
+                                2
+                            } else {
+                                1
+                            },
                         )
                     }
                 }
@@ -1619,7 +2089,9 @@ fun NfdGroupChat(
         // walau lagi tidak ada tugas berjalan.
         val mvpTop = todayContributions.firstOrNull()
             ?.takeIf { it.second > 0 }
-        if (hasAnyTask || mvpTop != null || mvpTitleLabel != null) {
+        if (hasAnyTask || mvpTop != null || mvpTitleLabel != null ||
+            checklistRemaining.isNotEmpty() || showChecklistPanel
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1664,6 +2136,7 @@ fun NfdGroupChat(
                             showTaskDialog = !showTaskDialog
                             if (showTaskDialog) {
                                 showMvpPanel = false
+                                showChecklistPanel = false
                                 controlsOpen = false
                                 chatSearchOpen = false
                                 chatQuery = ""
@@ -1683,6 +2156,49 @@ fun NfdGroupChat(
                         maxLines = 1,
                     )
                 }
+                }
+                // v0.4.23 (Bos): pil Tes sejajar Tugas — angka
+                // sisa checklist yang belum lolos, otomatis
+                // berubah dari laporan room. Semua lolos =
+                // pil hilang sendiri.
+                if (checklistRemaining.isNotEmpty() || showChecklistPanel) {
+                    if (hasAnyTask) Spacer(modifier = Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .height(32.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(
+                                Color(0xFF22C55E).copy(alpha = 0.30f),
+                                RoundedCornerShape(999.dp),
+                            )
+                            .clickable {
+                                showChecklistPanel = !showChecklistPanel
+                                if (showChecklistPanel) {
+                                    showTaskDialog = false
+                                    showMvpPanel = false
+                                    controlsOpen = false
+                                    chatSearchOpen = false
+                                    chatQuery = ""
+                                    profileLabel = null
+                                    detailOpen = false
+                                }
+                            }
+                            .padding(horizontal = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = if (checklistRemaining.isEmpty()) {
+                                "Tes ✓"
+                            } else {
+                                "Tes ${checklistRemaining.size}"
+                            },
+                            fontFamily = NeueEinstellung,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.sp,
+                            color = Color(0xFF22C55E),
+                            maxLines = 1,
+                        )
+                    }
                 }
                 // v0.4.17 (Bos): pil MVP pojok kanan header,
                 // teksnya "MVP" saja biar tidak ketimpa chat —
@@ -1706,6 +2222,7 @@ fun NfdGroupChat(
                                 showMvpPanel = !showMvpPanel
                                 if (showMvpPanel) {
                                     showTaskDialog = false
+                                    showChecklistPanel = false
                                     controlsOpen = false
                                     chatSearchOpen = false
                                     chatQuery = ""
@@ -1888,6 +2405,18 @@ fun NfdGroupChat(
                                     }
                                 }
             }
+        }
+
+        // v0.4.23 (Bos): panel checklist tes otomatis per
+        // proyek di header — dibuka dari pil Tes, sisa belum
+        // lolos saja, ketuk item = lolos lalu hilang.
+        if (showChecklistPanel) {
+            ChecklistTesPanel(
+                items = checklistRemaining,
+                pulseAlpha = lampPulse.value,
+                onClose = { showChecklistPanel = false },
+                onPass = { item -> markChecklistPassed(item) },
+            )
         }
 
         // v0.1.8: BARIS CHIP ANGGOTA di bawah header (ala screenshot
