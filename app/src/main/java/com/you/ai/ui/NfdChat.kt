@@ -1876,7 +1876,7 @@ fun NfdGroupChat(
                     Text(
                         text = "Pesan dipin • ${pinnedMsg.label}",
                         fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
-                        fontSize = 11.sp, color = p.gold,
+                        fontSize = 11.sp, color = MemberNameLavender,
                     )
                     Text(
                         // v0.4.4 (Bos): @tag di pin sama — "@"
@@ -1886,7 +1886,7 @@ fun NfdGroupChat(
                                 (if (pinnedMsg.attachmentMime.startsWith("video/")) "🎬 " else "📎 ") + pinnedMsg.attachmentName
                             else "(lampiran)"
                         } + if (pinnedMsg.text.isNotBlank() && pinnedMsg.attachmentName.isNotBlank())
-                            " • 📎 " + pinnedMsg.attachmentName else "", p.btn),
+                            " • 📎 " + pinnedMsg.attachmentName else ""),
                         fontFamily = NeueEinstellung, fontSize = 12.sp, color = p.ink,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
@@ -2314,7 +2314,7 @@ fun NfdGroupChat(
                     Text(
                         text = "Membalas ${displayMemberLabel(target.senderLabel)}",
                         fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
-                        fontSize = 11.sp, color = p.gold,
+                        fontSize = 11.sp, color = MemberNameLavender,
                     )
                     Text(
                         text = BridgeQuote.displayText(target.text).ifBlank { "Lampiran" },

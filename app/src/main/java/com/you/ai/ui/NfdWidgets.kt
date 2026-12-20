@@ -69,18 +69,31 @@ import com.you.ai.BridgeQuote
 import androidx.compose.foundation.layout.Arrangement
 
 
-// v0.4.4 (Bos: "@tag dibuat, (@) sembunyikan dan nama textnya
-// warna dynamic"): tag @nama tampil tanpa "@", nama saja tebal
-// warna aksen dynamic tema (p.btn). Email tidak kena (huruf di
-// depan @), tanda baca akhir kalimat tidak ikut nama.
-fun mentionAnnotated(text: String, color: Color): AnnotatedString =
+// v0.4.11 (Bos: "samain semua termasuk punya Bos, lavender
+// terang tag/nama" + "@ kan udah di sembunyikan" + "baru punya
+// gw doang"): SEMUA nama/tag anggota — Bos juga — satu warna
+// lavender terang yang sama, tebal. Tag @nama tampil tanpa
+// "@", dan nama anggota polos di teks (megawati, experimid,
+// prabowo, dst, tanpa @) ikut lavender yang sama, bukan cuma
+// bos. Email/URL/SHA tidak kena (huruf/angka di depan/belakang).
+val MemberNameLavender = Color(0xFFC4B5FD)
+
+private val memberNameRegex = Regex(
+    "(?i)(?<![A-Za-z0-9_.-])@([A-Za-z0-9_](?:[A-Za-z0-9_.-]*[A-Za-z0-9_])?)" +
+        "|(?<![A-Za-z0-9_@.-])(bos|megawati|skyzthz|rocky|prabowo|nfd|" +
+        "soekarno|experimid|xpermind|soeharto|denzxda|bjhabibie|vinoxda9|" +
+        "gusdur|eosxda|sby|blackxda|jokowidodo|ferdo|ferrdo|vinoxda200)" +
+        "(?![A-Za-z0-9_.-])"
+)
+
+fun mentionAnnotated(text: String, color: Color = MemberNameLavender): AnnotatedString =
     buildAnnotatedString {
-        val regex = Regex("(?<![A-Za-z0-9_.-])@([A-Za-z0-9_](?:[A-Za-z0-9_.-]*[A-Za-z0-9_])?)")
         var last = 0
-        regex.findAll(text).forEach { match ->
+        memberNameRegex.findAll(text).forEach { match ->
             append(text.substring(last, match.range.first))
-            withStyle(SpanStyle(color = color, fontWeight = FontWeight.Bold)) {
-                append(match.groupValues[1])
+            withStyle(SpanStyle(color = MemberNameLavender, fontWeight = FontWeight.Bold)) {
+                // Tag: grup 1 (tanpa "@"); nama polos: grup 2.
+                append(match.groupValues[1].ifEmpty { match.groupValues[2] })
             }
             last = match.range.last + 1
         }
@@ -579,12 +592,9 @@ fun MessageBubble(
                     fontFamily = NeueEinstellung,
                     fontWeight = FontWeight.Bold,
                     fontSize = 10.sp,
-                    // v0.4.6 (Bos screenshot: nama VINOXDA200/
-                    // MEGAWATI/PRABOWO coklat gelap susah dibaca):
-                    // nama pengirim warna dynamic terang kontras
-                    // (aksen dynamic tema p.btn), bukan warna agen
-                    // gelap/coklat lagi.
-                    color = p.btn,
+                    // v0.4.11 (Bos): nama pengirim semua anggota
+                    // lavender terang yang sama kayak tag Bos.
+                    color = MemberNameLavender,
                     letterSpacing = 0.14.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -612,7 +622,7 @@ fun MessageBubble(
                 // bar aksen tegak 3x30 di kiri, label tebal aksen
                 // 11sp, isi 12sp sekunder maks 2 baris, radius 18,
                 // border aksen; klik lompat ke pesan asal.
-                val quoteAccent = if (me) meText else p.btn
+                val quoteAccent = MemberNameLavender
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -637,11 +647,11 @@ fun MessageBubble(
                             text = quoteLabel,
                             fontFamily = NeueEinstellung, fontWeight = FontWeight.Bold,
                             fontSize = 11.sp,
-                            color = if (me) meText else p.btn,
+                            color = MemberNameLavender,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = mentionAnnotated(quoteText, p.btn),
+                            text = mentionAnnotated(quoteText),
                             fontFamily = NeueEinstellung, fontSize = 12.sp,
                             color = if (me) meText.copy(alpha = 0.92f) else p.inkSoft,
                             maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -657,9 +667,9 @@ fun MessageBubble(
             if (displayText.isNotBlank()) {
                 val bubbleText: @Composable () -> Unit = {
                     Text(
-                // v0.4.4 (Bos): semua @tag (@bos/@all/@nama)
-                // tampil tanpa "@", nama tebal warna dynamic.
-                text = mentionAnnotated(displayText, p.btn),
+                // v0.4.11 (Bos): semua @tag + nama anggota polos
+                // tampil tanpa "@", tebal lavender terang sama.
+                text = mentionAnnotated(displayText),
                 fontFamily = NeueEinstellung,
                 fontWeight = if (me) FontWeight.SemiBold else FontWeight.Normal,
                 fontSize = 14.4.sp,
