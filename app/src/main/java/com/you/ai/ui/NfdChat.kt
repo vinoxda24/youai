@@ -3392,7 +3392,23 @@ fun NfdGroupChat(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(p.bgEnd)
+                            // v0.3.94 (Bos): header utama bawah
+                            // dikasih round biar ngga kaku —
+                            // sudut bawah strip header melengkung,
+                            // hanya chat mode bawah, tab lain tidak.
+                            .clip(
+                                RoundedCornerShape(
+                                    bottomStart = 20.dp,
+                                    bottomEnd = 20.dp,
+                                )
+                            )
+                            .background(
+                                p.bgEnd,
+                                RoundedCornerShape(
+                                    bottomStart = 20.dp,
+                                    bottomEnd = 20.dp,
+                                ),
+                            )
                             .onSizeChanged {
                                 if (it.height > 0 &&
                                     it.height != headerTopPx
