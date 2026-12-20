@@ -3,7 +3,7 @@ description: >-
   Triage issue GitHub You Ai: klasifikasi bug/fitur/pertanyaan/off-topic,
   pasang label, minta langkah reproduksi. Read-only ke codebase.
 mode: all
-model: model_api/muse-spark-1.3
+model: fosta/gpt-6.3-astra
 tools:
   read: true
   grep: true

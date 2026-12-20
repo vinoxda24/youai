@@ -3,7 +3,7 @@ description: >-
   Review pull request You Ai: baca file berubah dalam konteks, cek bug,
   keamanan, dan konvensi repo. Read-only, tidak mengubah file.
 mode: all
-model: model_api/muse-spark-1.3
+model: fosta/gpt-6.3-astra
 tools:
   read: true
   grep: true

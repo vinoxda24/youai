@@ -3,7 +3,7 @@ description: >-
   Perbaiki bug You Ai hanya saat maintainer memasang label agent-fix:
   investigasi, patch kecil, verifikasi, buka PR untuk review manusia.
 mode: all
-model: model_api/muse-spark-1.3
+model: fosta/gpt-6.3-astra
 tools:
   read: true
   grep: true
