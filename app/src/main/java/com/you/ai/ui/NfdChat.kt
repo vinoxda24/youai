@@ -487,7 +487,7 @@ internal fun ChecklistTesPanel(
         }
         if (items.isEmpty()) {
             Text(
-                "✓ Semua lolos Bos.",
+                "Semua lolos Bos.",
                 fontFamily = NeueEinstellung,
                 fontSize = 11.sp,
                 color = Color(0xFF22C55E),
@@ -2223,7 +2223,7 @@ fun NfdGroupChat(
                 // v0.4.23 (Bos): pil Tes sejajar Tugas — angka
                 // sisa checklist yang belum lolos, otomatis
                 // berubah dari laporan room. v0.4.33 (Bos):
-                // pil Note SELALU tampil, bersih = Note ✓.
+                // pil Note SELALU tampil, bersih = Note saja tanpa simbol (Bos).
                 if (true) {
                     if (hasAnyTask) Spacer(modifier = Modifier.width(6.dp))
                     Box(
@@ -2254,7 +2254,7 @@ fun NfdGroupChat(
                     ) {
                         Text(
                             text = if (checklistRemaining.isEmpty()) {
-                                "Note ✓"
+                                "Note"
                             } else {
                                 "Note ${checklistRemaining.size}"
                             },
