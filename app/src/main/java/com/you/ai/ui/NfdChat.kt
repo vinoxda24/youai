@@ -736,6 +736,15 @@ fun NfdGroupChat(
     // permukaan kaca di chat grup tidak pernah bisa blur.
     val hazeState = LocalHazeState.current
     val context = LocalContext.current
+    // v0.3.92 (Bos): setting header (batas header + pil
+    // Tugas BG/transparan) HANYA berlaku mode header/
+    // drawer di bawah. Mode samping jangan diubah,
+    // tetap persis v0.3.91.
+    val drawerBawah = remember {
+        context.getSharedPreferences(
+            "elixir_drawer", android.content.Context.MODE_PRIVATE,
+        ).getString("drawer_mode", "samping") == "bawah"
+    }
     val clipboard = LocalClipboardManager.current
     val listState = rememberLazyListState()
     val lastReadAtOpen = remember(group.id) { context.getSharedPreferences("elixir_group_read", android.content.Context.MODE_PRIVATE).getLong("last_read_" + group.id, 0L) }
@@ -1439,11 +1448,16 @@ fun NfdGroupChat(
                             1.dp, headerTaskColor,
                             RoundedCornerShape(999.dp),
                         )
-                        // v0.3.91 (Bos): bg header/bar Tugas
-                        // dibuang jadi transparan, border +
-                        // teks tombol tetap.
+                        // v0.3.92 (Bos): mode bawah saja —
+                        // bar Tugas transparan, pil Tugasnya
+                        // doang yang dikasih BG. Mode samping
+                        // tetap transparan seperti v0.3.91.
                         .background(
-                            Color.Transparent,
+                            if (drawerBawah) {
+                                lab.scaledGlassAlpha(p.glassSoft)
+                            } else {
+                                Color.Transparent
+                            },
                             RoundedCornerShape(999.dp),
                         )
                         .clickable {
@@ -1758,7 +1772,7 @@ fun NfdGroupChat(
             Column(
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
-                    .fillMaxWidth(0.78f)
+                    .width(272.dp)
                     .padding(bottom = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
@@ -1899,9 +1913,7 @@ fun NfdGroupChat(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            // v0.3.91: ruang atas buat header transparan
-            // melayang, pesan awal tidak ketutup header.
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 132.dp, bottom = 20.dp),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = if (drawerBawah) 16.dp else 132.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(11.dp),
         ) {
             itemsIndexed(shownMessages, key = { _, it -> it.id }) { idx, msg ->
@@ -2320,10 +2332,14 @@ fun NfdGroupChat(
         ) {
             // v0.1.8: tombol "+" di kiri composer — ketuk untuk menu
             // lampiran (Kamera, Foto, Video, Audio, File, Polling).
+            // v0.3.92 (Bos): panel ketik transparan, input
+            // pil BG, + bulat kiri BG, kirim bulat kanan BG
+            // biar kelihatan pas scroll.
             Box(
                 modifier = Modifier
                     .size(48.dp)
                     .clip(CircleShape)
+                    .background(p.glassStrong, CircleShape)
                     .clickable { attachMenuOpen = true },
                 contentAlignment = Alignment.Center,
             ) {
@@ -2345,6 +2361,7 @@ fun NfdGroupChat(
                 modifier = Modifier
                     .size(48.dp)
                     .clip(CircleShape)
+                    .background(p.glassStrong, CircleShape)
                     .clickable {
                         if (input.isNotBlank() || pendingAttachments.isNotEmpty()) {
                             onSend(input, replyTarget)
@@ -3167,18 +3184,25 @@ fun NfdGroupChat(
                                                     onAttachAction(action)
                                                 }
                                             }
-                                            .padding(top = 10.dp, start = 6.dp, end = 6.dp, bottom = 8.dp),
+                                            .padding(top = 12.dp, start = 6.dp, end = 6.dp, bottom = 10.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.spacedBy(7.dp),
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .size(36.dp)
+                                                .size(48.dp)
                                                 .clip(CircleShape),
                                             contentAlignment = Alignment.Center,
                                         ) {
-                                            Icon(painter = icon, contentDescription = null, tint = p.gold, modifier = Modifier.size(21.dp))
+                                            Icon(painter = icon, contentDescription = label, tint = p.gold, modifier = Modifier.size(28.dp))
                                         }
+                                        Text(
+                                            text = label,
+                                            fontFamily = NeueEinstellung,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 12.sp, color = p.ink,
+                                            maxLines = 1,
+                                        )
                                     }
                                 }
                             }
@@ -3311,32 +3335,49 @@ fun NfdGroupChat(
             msgMenu != null || attachMenuOpen || pollDialogOpen || pollToDelete != null || pollResultsFor != null ||
             detailOpen || editMsg != null
         val overlayBlurDp = if (overlayOpen) lab.materialBlur() ?: 0f else 0f
-        // v0.3.91 (Bos): bg header dibuang jadi transparan —
-        // header + bar Tugas melayang di atas chat, chat
-        // kelihatan tembus di belakangnya, bukan strip solid.
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(if (overlayBlurDp > 0f) Modifier.blur(overlayBlurDp.dp) else Modifier)
-        ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .navigationBarsPadding()
-        ) {
-        GroupBodySection()
+        if (drawerBawah) {
+            // v0.3.92 (Bos): HANYA mode bawah — batas header
+            // dibalikin segaris tandanya, header di atas,
+            // chat di bawah batas, tidak ketimpa teks.
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (overlayBlurDp > 0f) Modifier.blur(overlayBlurDp.dp) else Modifier)
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+            ) {
+                GroupHeaderSection()
+                GroupRoadmapSection()
+                GroupControlsSection()
+                GroupBodySection()
+            }
+        } else {
+            // Mode samping: tidak diubah, persis v0.3.91 —
+            // header transparan melayang di atas chat.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (overlayBlurDp > 0f) Modifier.blur(overlayBlurDp.dp) else Modifier)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .navigationBarsPadding()
+                ) {
+                    GroupBodySection()
+                }
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                ) {
+                    GroupHeaderSection()
+                    GroupRoadmapSection()
+                    GroupControlsSection()
+                }
+            }
         }
-        Column(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .statusBarsPadding()
-        ) {
-        GroupHeaderSection()
-        GroupRoadmapSection()
-        GroupControlsSection()
-        }
-        } // Box luar
 
         GroupTaskProfileSection()
         GroupMsgMenuSection()

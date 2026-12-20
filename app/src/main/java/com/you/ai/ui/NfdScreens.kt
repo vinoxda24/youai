@@ -5,6 +5,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -43,7 +44,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.animateFloat
@@ -93,6 +98,7 @@ import java.util.Locale
 import dev.chrisbanes.haze.haze
 import dev.chrisbanes.haze.hazeChild
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 // ======================================================================
 // LAYAR UTAMA NFD — tata letak persis file desain Baru 6:
@@ -902,7 +908,20 @@ private fun BottomDrawerBar(
         )
     }
     var barCount by remember {
-        mutableStateOf(prefs.getInt("bottom_count", 3).coerceIn(2, 5))
+        mutableStateOf(prefs.getInt("bottom_count", 3).coerceIn(2, 4))
+    }
+    // v0.3.92 (Bos): burger dihapus, Grup jadi jangkar menu
+    // naik — Grup wajib selalu di bar, tidak boleh di tray.
+    LaunchedEffect(Unit) {
+        val gi = order.indexOf(NfdTab.GRUP)
+        if (gi >= barCount) {
+            val newOrder = order.toMutableList()
+            val lastBar = newOrder[barCount - 1]
+            newOrder[barCount - 1] = NfdTab.GRUP
+            newOrder[gi] = lastBar
+            order = newOrder
+            save()
+        }
     }
     // v0.3.83 (Bos): hamburger Lainnya ikut bisa dipindah
     // urutannya di bar, tidak terkunci pojok kanan.
@@ -959,6 +978,13 @@ private fun BottomDrawerBar(
             val rowH = with(density) { 46.dp.toPx() }
             val vertThreshold = with(density) { 24.dp.toPx() }
             when {
+                // v0.3.92 (Bos): Grup digeser naik = menu
+                // Agen/Tools/Akun/Pengaturan naik bertahap
+                // dari posisi Grup, Grup tetap di bar.
+                inBar && tab == NfdTab.GRUP && dragY < -vertThreshold -> {
+                    onLainnyaOpenChange(true)
+                    dragY = 0f
+                }
                 // Bar -> Lainnya (geser naik).
                 inBar && dragY < -vertThreshold && barCount > 2 -> {
                     val newOrder = order.toMutableList()
@@ -971,7 +997,7 @@ private fun BottomDrawerBar(
                     save()
                 }
                 // Lainnya -> bar (geser turun).
-                !inBar && dragY > vertThreshold && barCount < 5 -> {
+                !inBar && dragY > vertThreshold && barCount < 4 -> {
                     val newOrder = order.toMutableList()
                     newOrder.removeAt(cur)
                     newOrder.add(barCount, tab)
@@ -1067,6 +1093,20 @@ private fun BottomDrawerBar(
     val barTabs = order.take(barCount)
     val trayTabs = order.drop(barCount)
     val selectedInTray = trayTabs.any { isActive(it) }
+    // v0.3.92 (Bos): menu naik bertahap satu-satu (stagger),
+    // bukan keluar bersamaan. menuShown dinyalakan sesudah
+    // kotak muncul supaya tiap item animasi masuk sendiri.
+    var menuShown by remember { mutableStateOf(false) }
+    LaunchedEffect(lainnyaOpen, editing) {
+        if (lainnyaOpen || editing) {
+            menuShown = false
+            delay(16)
+            menuShown = true
+        } else {
+            menuShown = false
+        }
+    }
+    val grupSlot = barTabs.indexOf(NfdTab.GRUP).coerceAtLeast(0)
     // v0.3.85 (Bos): BG bottom bar + kotak Lainnya sama
     // persis BG utama app (p.bgEnd), jangan beda tingkat.
     val barBg = p.bgEnd
@@ -1077,7 +1117,10 @@ private fun BottomDrawerBar(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clickable {
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {
                         if (editing) {
                             editing = false
                             save()
@@ -1090,15 +1133,15 @@ private fun BottomDrawerBar(
         // background sama persis bar, strip pres rapat.
         AnimatedVisibility(
             visible = lainnyaOpen || editing,
-            enter = slideInVertically(initialOffsetY = { it }),
-            exit = slideOutVertically(targetOffsetY = { it }),
+            enter = fadeIn(tween(80)),
+            exit = fadeOut(tween(120)),
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .padding(
                     start = run {
                         val screenW = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp
-                        val slotW = screenW / (barCount + 1)
-                        (lainnyaPos.coerceIn(0, barCount) * slotW + slotW / 2 - 95)
+                        val slotW = screenW / barCount.coerceAtLeast(1)
+                        (grupSlot * slotW + slotW / 2 - 95)
                             .coerceIn(12, (screenW - 202).coerceAtLeast(12)).dp
                     },
                     bottom = 82.dp,
@@ -1165,7 +1208,10 @@ private fun BottomDrawerBar(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(p.ok)
-                                .clickable {
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                ) {
                                     editing = false
                                     save()
                                 }
@@ -1180,19 +1226,40 @@ private fun BottomDrawerBar(
                         }
                     }
                 }
-                trayTabs.forEach { tab ->
+                // v0.3.92 (Bos): isi menu = Grup (halaman Grup
+                // tetap bisa dibuka dari sini, ketuk tab Grup
+                // membuka menu ini) + tray Agen/Tools/Akun/
+                // Pengaturan. Mode edit: tray saja buat drag.
+                val menuTabs = if (editing) trayTabs
+                    else listOf(NfdTab.GRUP) + trayTabs
+                menuTabs.forEachIndexed { menuIndex, tab ->
                     key(tab) {
+                      AnimatedVisibility(
+                        visible = menuShown,
+                        enter = slideInVertically(
+                            animationSpec = tween(280, delayMillis = menuIndex * 70),
+                            initialOffsetY = { it / 3 },
+                        ) + fadeIn(tween(280, delayMillis = menuIndex * 70)),
+                        exit = fadeOut(tween(100)),
+                      ) {
                         val active = isActive(tab)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .draggableMenu(tab)
+                                .then(
+                                    if (tab == NfdTab.GRUP && !editing) Modifier
+                                    else Modifier.draggableMenu(tab)
+                                )
                                 .clip(RoundedCornerShape(12.dp))
                                 .then(
                                     if (active && !editing) Modifier.background(p.ok)
                                     else Modifier
                                 )
-                                .clickable(enabled = !editing) { onSelect(tab) }
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    enabled = !editing,
+                                ) { onSelect(tab) }
                                 .padding(horizontal = 10.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1212,6 +1279,7 @@ private fun BottomDrawerBar(
                                 maxLines = 1, softWrap = false,
                             )
                         }
+                      }
                     }
                 }
             }
@@ -1241,145 +1309,50 @@ private fun BottomDrawerBar(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Slot bar: ikon menu + hamburger Lainnya di
-            // posisi lainnyaPos (bisa dipindah tekan lama).
-            for (slot in 0..barCount) {
-              if (slot == lainnyaPos.coerceIn(0, barCount)) {
-                val lainnyaActive = selectedInTray && !editing
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .onSizeChanged { lainnyaWidthPx = it.width.toFloat() }
-                        .height(48.dp)
-                        .zIndex(if (draggingLainnya) 2f else 0f)
-                        .graphicsLayer {
-                            if (draggingLainnya) {
-                                translationX = lainnyaDragX
-                                translationY = lainnyaDragY
-                                scaleX = 1.08f
-                                scaleY = 1.08f
-                                        // v0.3.90 (Bos): tanpa shadow, drag bersih tanpa kotak hitam
-                            } else if (editing) {
-                                rotationZ = wiggleDeg
-                            }
-                        }
-                        .pointerInput(Unit) {
-                            detectDragGesturesAfterLongPress(
-                                onDragStart = {
-                                    buzzSoft(context)
-                                    if (!editing) {
-                                        editing = true
-                                        onLainnyaOpenChange(true)
-                                    }
-                                    draggingLainnya = true
-                                    lainnyaDragX = 0f
-                                    lainnyaDragY = 0f
-                                },
-                                onDragEnd = {
-                                    save()
-                                    draggingLainnya = false
-                                    lainnyaDragX = 0f
-                                    lainnyaDragY = 0f
-                                },
-                                onDragCancel = {
-                                    save()
-                                    draggingLainnya = false
-                                    lainnyaDragX = 0f
-                                    lainnyaDragY = 0f
-                                },
-                                onDrag = { change, dragAmount ->
-                                    change.consume()
-                                    lainnyaDragX += dragAmount.x
-                                    // v0.3.87 (Bos): hamburger bisa
-                                    // dinaikin kayak ikon lain —
-                                    // geser naik membuka kotak
-                                    // Lainnya, ikon ikut jari.
-                                    lainnyaDragY = (lainnyaDragY + dragAmount.y)
-                                        .coerceIn(-72.dp.toPx(), 24.dp.toPx())
-                                    if (lainnyaDragY < -36.dp.toPx()) {
-                                        onLainnyaOpenChange(true)
-                                    }
-                                    val step = lainnyaWidthPx.takeIf { it > 0f }
-                                        ?: itemWidthsPx.values.firstOrNull()
-                                        ?: 72.dp.toPx()
-                                    while (lainnyaDragX > step / 3f &&
-                                        lainnyaPos < barCount
-                                    ) {
-                                        lainnyaPos += 1
-                                        lainnyaDragX -= step
-                                        save()
-                                    }
-                                    while (lainnyaDragX < -step / 3f &&
-                                        lainnyaPos > 0
-                                    ) {
-                                        lainnyaPos -= 1
-                                        lainnyaDragX += step
-                                        save()
-                                    }
-                                },
-                            )
-                        }
-                        .clickable(enabled = !editing) {
-                            onLainnyaOpenChange(!lainnyaOpen)
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                  Box(
-                    modifier = Modifier
-                        .widthIn(min = 48.dp, max = 110.dp)
-                        .height(48.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .then(if (lainnyaActive) Modifier.background(p.ok) else Modifier)
-                        .padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.Center,
-                  ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_dz_menu),
-                            contentDescription = "Lainnya",
-                            tint = when {
-                                lainnyaActive -> p.btnInk
-                                lainnyaOpen || editing -> p.btn
-                                else -> p.inkSoft
-                            },
-                            modifier = Modifier.size(22.dp),
-                        )
-                        if (lainnyaActive) {
-                            Text(
-                                text = "Lainnya",
-                                fontFamily = NeueEinstellung,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 14.sp, color = p.btnInk,
-                                maxLines = 1, softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                  }
-                }
-              }
-              if (slot < barCount) {
-                val tab = barTabs[slot]
+            // v0.3.92 (Bos): burger dihapus. Bottom maks 4
+            // slot presisi weight sama. Tab Grup bisa
+            // dipindah slot (tekan lama geser kiri/kanan),
+            // ketuk/dinaikkan membuka menu bertahap di atas
+            // posisinya; ikon Grup tidak berubah posisi,
+            // bottom tetap kelihatan.
+            barTabs.forEach { tab ->
                 key(tab) {
                     val active = isActive(tab) && !editing
+                    val grupMenuOpen = tab == NfdTab.GRUP &&
+                        (lainnyaOpen || editing)
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .onSizeChanged { itemWidthsPx[tab] = it.width.toFloat() }
                             .draggableMenu(tab)
                             .height(48.dp)
-                            .clickable(enabled = !editing) { onSelect(tab) },
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                enabled = !editing,
+                            ) {
+                                if (tab == NfdTab.GRUP) {
+                                    onLainnyaOpenChange(!lainnyaOpen)
+                                } else {
+                                    onSelect(tab)
+                                }
+                            },
                         contentAlignment = Alignment.Center,
                     ) {
                       Box(
                         modifier = Modifier
-                            .widthIn(min = 48.dp, max = 110.dp)
+                            // v0.3.92 (Bos): BG aktif dipresisikan
+                            // dilebarin dikit, pas slotnya
+                            // (margin 4dp), bukan pil sempit.
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp)
                             .height(48.dp)
                             .clip(RoundedCornerShape(999.dp))
-                            .then(if (active) Modifier.background(p.ok) else Modifier)
+                            .then(
+                                if (active || grupMenuOpen) {
+                                    Modifier.background(p.ok)
+                                } else Modifier
+                            )
                             .padding(horizontal = 14.dp),
                         contentAlignment = Alignment.Center,
                       ) {
@@ -1390,10 +1363,10 @@ private fun BottomDrawerBar(
                             Icon(
                                 painter = painterResource(tab.icon),
                                 contentDescription = tab.label,
-                                tint = if (active) p.btnInk else p.inkSoft,
+                                tint = if (active || grupMenuOpen) p.btnInk else p.inkSoft,
                                 modifier = Modifier.size(22.dp),
                             )
-                            if (active) {
+                            if (active || grupMenuOpen) {
                                 Text(
                                     text = tab.label,
                                     fontFamily = NeueEinstellung,
@@ -1406,7 +1379,6 @@ private fun BottomDrawerBar(
                       }
                     }
                 }
-              }
             }
         }
         }
@@ -1781,7 +1753,7 @@ private fun PengaturanPage(
                     )
                 }
                 Text(
-                    text = "Mode Bawah: menu di bar bawah, tekan lama ikon buat atur letaknya, sisanya di Lainnya.",
+                    text = "Mode Bawah: menu di bar bawah maks 4 slot, ketuk Grup buat menu Agen/Tools/Akun/Pengaturan, tekan lama ikon buat atur letaknya.",
                     fontFamily = NeueEinstellung, fontSize = 12.16.sp, color = p.inkSoft,
                 )
             }
