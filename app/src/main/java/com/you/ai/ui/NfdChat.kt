@@ -188,9 +188,99 @@ internal fun parseChecklistItems(
 ): List<ChecklistItem> {
     val items = linkedMapOf<String, ChecklistItem>()
     val roadmapTitles = mutableMapOf<Int, Pair<String, String>>()
-    fun cleanTitle(raw: String): String =
-        raw.replace(Regex("\\s+"), " ").trim().trim('.', ':', '-', ' ')
-            .take(90)
+    // v0.4.38 (Bos via NFD): satu item satu judul bersih.
+    // Judul dipotong di batas klausa/kata (bukan tengah kata),
+    // penjelasan dalam kurung / sesudah pemisah dibuang, dan
+    // potongan kalimat mentah tidak ditampilkan apa adanya.
+    fun cleanTitle(raw: String): String {
+        var t = raw.replace(Regex("\\s+"), " ").trim()
+            .replace("**", "").replace("`", "")
+            .trim(' ', '-', '•', '·', '>', '"', '\'')
+        t = Regex("(?i)^pending\\s*:\\s*").replace(t, "")
+        t = Regex("^\\d+[.)]\\s*").replace(t, "")
+        val paren = t.indexOf(" (")
+        if (paren >= 14) t = t.substring(0, paren)
+        listOf(" — ", " – ", " | ", " · ").forEach { sep ->
+            val i = t.indexOf(sep)
+            if (i >= 14) t = t.substring(0, i)
+        }
+        val dot = t.indexOf(". ")
+        if (dot >= 14) t = t.substring(0, dot)
+        t = t.trim().trim('.', ':', '-', ' ', ';', ',')
+        if (t.length > 64) {
+            val comma = t.indexOf(',')
+            if (comma in 14..64) t = t.substring(0, comma)
+        }
+        if (t.length > 64) {
+            val cut = t.lastIndexOf(' ', 64)
+            t = if (cut >= 20) t.substring(0, cut) else t.take(64)
+        }
+        val words = t.split(' ').filter { it.isNotBlank() }
+        t = words.take(9).joinToString(" ")
+        // Buang kata sambung menggantung di ujung judul.
+        val dangling = setOf(
+            "dan", "yang", "untuk", "di", "ke", "dari", "dengan",
+            "atas", "sebelum", "sesudah", "sampai", "atau", "agar",
+        )
+        var parts = t.split(' ')
+        while (parts.size > 2 &&
+            parts.last().lowercase().trim('.', ',') in dangling
+        ) {
+            parts = parts.dropLast(1)
+        }
+        return parts.joinToString(" ")
+            .trim().trim('.', ':', '-', ' ', ';', ',')
+    }
+    fun cleanDetail(raw: String, title: String): String {
+        if (raw.trim() == "pending:") return "pending:"
+        var d = raw.replace(Regex("\\s+"), " ").trim()
+            .replace("**", "").replace("`", "")
+        if (d.lowercase().startsWith("pending:")) return "pending:"
+        val dot = d.indexOf(". ")
+        if (dot >= 14) d = d.substring(0, dot)
+        if (d.length > 60) {
+            val cut = d.lastIndexOf(' ', 60)
+            d = if (cut >= 20) d.substring(0, cut) else d.take(60)
+        }
+        d = d.trim().trim('.', ':', '-', ' ', ';', ',')
+        // Detail yang mengulang judul tidak ditampilkan lagi.
+        if (d.isBlank() ||
+            d.lowercase() in title.lowercase() ||
+            title.lowercase() in d.lowercase()
+        ) {
+            return ""
+        }
+        return d
+    }
+    // Token dedupe: versi/nomor/hash dibuang supaya item yang
+    // sama antarversi dan antarformat laporan jadi satu item.
+    fun dedupeTokens(title: String): Set<String> {
+        val stop = setOf(
+            "yang", "dan", "di", "ke", "dari", "untuk", "atas",
+            "dengan", "atau", "ini", "itu", "sudah", "belum",
+        )
+        return title.lowercase()
+            .replace(Regex("v\\d+(\\.\\d+)+"), " ")
+            .replace(Regex("\\bvc\\d+\\b"), " ")
+            .replace(Regex("\\b[0-9a-f]{7,}\\b"), " ")
+            .replace(Regex("[^a-z0-9]+"), " ")
+            .split(' ')
+            .filter { it.length >= 2 && it !in stop }
+            .filter { token -> token.any { it.isLetter() } }
+            .toSet()
+    }
+    fun sameItem(a: String, b: String): Boolean {
+        val ta = dedupeTokens(a)
+        val tb = dedupeTokens(b)
+        if (ta.isEmpty() || tb.isEmpty()) return false
+        val inter = ta.intersect(tb).size
+        if (inter == 0) return false
+        val minSize = minOf(ta.size, tb.size)
+        val union = ta.union(tb).size
+        return (minSize >= 2 && inter == minSize) ||
+            inter.toDouble() / union >= 0.65 ||
+            (minSize >= 3 && inter.toDouble() / minSize >= 0.8)
+    }
     fun put(
         projectRaw: String,
         titleRaw: String,
@@ -200,7 +290,17 @@ internal fun parseChecklistItems(
         epochMs: Long,
     ) {
         val title = cleanTitle(titleRaw)
-        if (title.isBlank()) return
+        if (title.length < 4) return
+        // Potongan kalimat / instruksi meta bukan item tes.
+        val firstWord = title.lowercase().split(' ').firstOrNull() ?: ""
+        if (firstWord in setOf(
+                "dan", "yang", "karena", "tapi", "jadi", "lalu",
+                "kemudian", "sedangkan", "padahal", "namun",
+                "jangan", "freeze",
+            ) || "superseded" in title.lowercase()
+        ) {
+            return
+        }
         val project = projectRaw.trim().ifBlank { groupName }.let {
             if (canonicalMemberKey(it) == canonicalMemberKey(groupName)) {
                 groupName
@@ -208,12 +308,36 @@ internal fun parseChecklistItems(
                 it
             }
         }
+        // Item sama dari format laporan lain (pending/progres/
+        // kontribusi/tes) digabung: status terbaru menang,
+        // judul terpendek yang bersih yang dipertahankan.
+        val existing = items.values.firstOrNull {
+            canonicalMemberKey(it.project) ==
+                canonicalMemberKey(project) &&
+                sameItem(it.title, title)
+        }
+        if (existing != null) items.remove(existing.key)
+        val keptTitle = if (existing != null &&
+            existing.title.length < title.length
+        ) {
+            existing.title
+        } else {
+            title
+        }
         val item = ChecklistItem(
             project = project,
-            title = title,
-            owner = displayLabel(ownerRaw.trim()),
+            title = keptTitle,
+            owner = displayLabel(ownerRaw.trim())
+                .ifBlank { existing?.owner ?: "" },
             status = status,
-            detail = detail.replace(Regex("\\s+"), " ").trim().take(80),
+            detail = cleanDetail(detail, keptTitle)
+                .ifBlank {
+                    if (existing?.detail == "pending:") {
+                        "pending:"
+                    } else {
+                        ""
+                    }
+                },
             epochMs = epochMs,
         )
         items[item.key] = item
@@ -256,14 +380,18 @@ internal fun parseChecklistItems(
                             .map { it.key }
                             .forEach { items.remove(it) }
                         if (!kosong) {
-                            segment.split(';')
+                            // v0.4.38: pending dipisah per item,
+                            // judul dibersihkan di put(), detail
+                            // cukup penanda "pending:" agar teks
+                            // yang sama tidak tampil dobel.
+                            segment.split(Regex("[;·|]"))
                                 .map { it.trim().trim('.') }
                                 .filter { it.isNotBlank() }
-                                .take(12)
+                                .take(8)
                                 .forEach { part ->
                                     put(
                                         groupName, part, sender, "tes",
-                                        "pending: $part",
+                                        "pending:",
                                         message.epochMs,
                                     )
                                 }
@@ -307,15 +435,15 @@ internal fun parseChecklistItems(
                             null
                         }
                         val owner = if (noIdx > 0) parts[0] else sender
+                        // v0.4.38: judul satu kolom saja, kolom
+                        // ekstra sesudahnya bukan judul mentah.
                         val title = when {
                             no != null && roadmapTitles[no] != null ->
                                 roadmapTitles[no]!!.first
                             noIdx >= 0 && parts.size > noIdx + 2 ->
-                                parts.subList(noIdx + 1, parts.size - 1)
-                                    .joinToString(" · ")
+                                parts[noIdx + 1]
                             noIdx < 0 && parts.size >= 3 ->
-                                parts.subList(1, parts.size - 1)
-                                    .joinToString(" · ")
+                                parts[1]
                             else -> ""
                         }
                         if (title.isNotBlank()) {
@@ -358,7 +486,7 @@ internal fun parseChecklistItems(
                                 put(
                                     groupName, title, sender,
                                     if (kosong) "lolos" else "tes",
-                                    if (kosong) "" else pending,
+                                    if (kosong) "" else "pending:",
                                     message.epochMs,
                                 )
                             } else {
@@ -407,12 +535,19 @@ internal fun parseChecklistItems(
                     taggedLower.startsWith("[tes]") ||
                         taggedLower.startsWith("[checklist]") -> {
                         when {
+                            // v0.4.38: judul satu kolom, kolom
+                            // ekstra jadi detail bersih saja.
                             parts.size >= 3 -> put(
                                 parts[0],
-                                parts.subList(1, parts.size - 1)
-                                    .joinToString(" · "),
+                                parts[1],
                                 sender,
-                                checklistStatus(parts.last()), "",
+                                checklistStatus(parts.last()),
+                                if (parts.size > 3) {
+                                    parts.subList(2, parts.size - 1)
+                                        .joinToString(" ")
+                                } else {
+                                    ""
+                                },
                                 message.epochMs,
                             )
                             parts.size == 2 -> put(
@@ -548,7 +683,10 @@ internal fun ChecklistTesPanel(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             val sub = listOf(item.owner, item.detail)
-                                .filter { it.isNotBlank() }
+                                .filter {
+                                    it.isNotBlank() &&
+                                        it != "pending:"
+                                }
                                 .joinToString(" · ")
                             if (sub.isNotBlank()) {
                                 Text(
