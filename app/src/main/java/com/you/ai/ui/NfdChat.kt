@@ -2301,6 +2301,18 @@ fun NfdGroupChat(
                                         )
                                     }
                                 }
+                                // v0.4.25 (Bos): teks "tugas selesai"
+                                // di atas kolom angka (14 dst).
+                                Text(
+                                    "tugas selesai",
+                                    fontFamily = NeueEinstellung,
+                                    fontSize = 9.sp,
+                                    color = p.inkSoft,
+                                    maxLines = 1,
+                                    modifier = Modifier
+                                        .align(Alignment.End)
+                                        .padding(end = 4.dp),
+                                )
                                 val maxContribution = todayContributions
                                     .maxOfOrNull { it.second }
                                     ?.coerceAtLeast(1) ?: 1
