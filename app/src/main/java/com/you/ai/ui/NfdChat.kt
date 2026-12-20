@@ -2249,13 +2249,17 @@ fun NfdGroupChat(
         // v0.4.12 (Bos): list MVP di header — dibuka dari pil
         // MVP emas di bar header, bukan kanan panel Kerja.
         if (showMvpPanel) {
+            // v0.4.24 (Bos): panel MVP kecil sempit 220dp
+            // nempel kanan di bawah pil MVP, rapat, space
+            // kosong dibuang — bukan lebar penuh.
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 3.dp)
+                    .align(Alignment.End)
+                    .width(220.dp)
+                    .padding(end = 10.dp, top = 3.dp, bottom = 3.dp)
                     .nfdGlass(RoundedCornerShape(14.dp), p.glass)
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                                 // v0.4.9 (Bos): titel MVP jelas
                                 // per proyek (grup ini), angka
@@ -2266,25 +2270,20 @@ fun NfdGroupChat(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            "MVP hari ini",
-                                            fontFamily = NeueEinstellung,
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontSize = 12.sp,
-                                            color = p.ink,
-                                        )
-                                        Text(
-                                            "per proyek · $totalContribution tugas",
-                                            fontFamily = NeueEinstellung,
-                                            fontSize = 10.sp,
-                                            color = p.inkSoft,
-                                        )
-                                    }
+                                    Text(
+                                        "MVP hari ini · $totalContribution tugas",
+                                        fontFamily = NeueEinstellung,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 11.sp,
+                                        color = p.ink,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
                                     // v0.4.18 (Bos): tombol tutup panel MVP.
                                     Box(
                                         modifier = Modifier
-                                            .size(26.dp)
+                                            .size(22.dp)
                                             .clip(RoundedCornerShape(999.dp))
                                             .background(
                                                 p.glassSoft,
@@ -2327,7 +2326,7 @@ fun NfdGroupChat(
                                     }
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .then(
@@ -2338,7 +2337,7 @@ fun NfdGroupChat(
                                                         Color(0xFFF59E0B),
                                                         RoundedCornerShape(10.dp),
                                                     )
-                                                    .padding(4.dp)
+                                                    .padding(horizontal = 4.dp, vertical = 2.dp)
                                                 else Modifier
                                             ),
                                     ) {
@@ -2370,7 +2369,7 @@ fun NfdGroupChat(
                                                 accounts, label, agents, memberAliases,
                                             ),
                                             label = label,
-                                            size = 18.dp,
+                                            size = 16.dp,
                                             ringColor = p.edgeSoft,
                                             showRing = false,
                                         )
@@ -2387,7 +2386,7 @@ fun NfdGroupChat(
                                                     } else {
                                                         FontWeight.Normal
                                                     },
-                                                    fontSize = 11.5.sp,
+                                                    fontSize = 11.sp,
                                                     color = if (isMvp) barColor else p.ink,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
