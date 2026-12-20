@@ -898,10 +898,11 @@ object UpdateChecker {
     // v1.9.131: unduh APK langsung di app lalu buka installer Android.
     fun downloadAndInstall(
         context: Context, apkUrl: String, apkName: String,
-        onProgress: (String) -> Unit, onDone: (String?) -> Unit
+        onProgress: (String) -> Unit, onDone: (String?) -> Unit,
+        installAfter: Boolean = true
     ) {
         val appContext = context.applicationContext
-        if (Build.VERSION.SDK_INT >= 26 &&
+        if (installAfter && Build.VERSION.SDK_INT >= 26 &&
             !appContext.packageManager.canRequestPackageInstalls()
         ) {
             runCatching {
@@ -920,6 +921,17 @@ object UpdateChecker {
                 val safeName = apkName.ifBlank { "elixir-update.apk" }
                     .replace(Regex("[^A-Za-z0-9._-]"), "_")
                 val outFile = File(dir, safeName)
+                // v0.3.99: sudah terunduh otomatis -> klik langsung instal.
+                if (outFile.length() > 0) {
+                    if (installAfter) {
+                        val uri = FileProvider.getUriForFile(
+                            appContext, BuildConfig.APPLICATION_ID + ".fileprovider", outFile)
+                        appContext.startActivity(Intent(Intent.ACTION_VIEW)
+                            .setDataAndType(uri, "application/vnd.android.package-archive")
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                    return@runCatching
+                }
                 val conn = URL(apkUrl).openConnection() as HttpURLConnection
                 conn.connectTimeout = 15000; conn.readTimeout = 30000
                 conn.instanceFollowRedirects = true
@@ -950,12 +962,14 @@ object UpdateChecker {
                     }
                 }
                 require(outFile.length() > 0) { "file kosong" }
-                val uri = FileProvider.getUriForFile(
-                    appContext, BuildConfig.APPLICATION_ID + ".fileprovider", outFile)
-                val intent = Intent(Intent.ACTION_VIEW)
-                    .setDataAndType(uri, "application/vnd.android.package-archive")
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-                appContext.startActivity(intent)
+                if (installAfter) {
+                    val uri = FileProvider.getUriForFile(
+                        appContext, BuildConfig.APPLICATION_ID + ".fileprovider", outFile)
+                    val intent = Intent(Intent.ACTION_VIEW)
+                        .setDataAndType(uri, "application/vnd.android.package-archive")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                    appContext.startActivity(intent)
+                }
             }.exceptionOrNull()?.message
             android.os.Handler(android.os.Looper.getMainLooper())
                 .post { onDone(error?.let { "Gagal unduh update: $it" }) }

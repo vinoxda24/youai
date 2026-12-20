@@ -29,6 +29,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.asImageBitmap
@@ -858,6 +859,20 @@ private fun BubbleAttachments(attachments: List<MessageAttachment>, me: Boolean)
             }
         }
         files.forEach { att ->
+            // v0.3.99 (Bos): download otomatis kayak WhatsApp bila
+            // setting ON — APK terunduh sendiri, klik langsung instal.
+            val autoDl = context.getSharedPreferences("elixir_drawer", android.content.Context.MODE_PRIVATE)
+                .getBoolean("auto_download_attachments", true)
+            val attIsApk = (att.name ?: "").endsWith(".apk", ignoreCase = true) ||
+                att.mime == "application/vnd.android.package-archive"
+            if (autoDl && attIsApk && att.uri.startsWith("http")) {
+                LaunchedEffect(att.uri) {
+                    com.you.ai.UpdateChecker.downloadAndInstall(
+                        context, att.uri, att.name ?: "update.apk",
+                        onProgress = {}, onDone = {}, installAfter = false,
+                    )
+                }
+            }
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(16.dp))

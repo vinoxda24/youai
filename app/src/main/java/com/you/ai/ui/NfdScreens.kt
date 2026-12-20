@@ -1641,6 +1641,9 @@ private fun PengaturanPage(
     val serverPrefs = remember {
         context.getSharedPreferences("elixir_server", android.content.Context.MODE_PRIVATE)
     }
+    val drawerPrefsForAuto = remember {
+        context.getSharedPreferences("elixir_drawer", android.content.Context.MODE_PRIVATE)
+    }
     var serverName by remember { mutableStateOf(serverPrefs.getString("name", "") ?: "") }
     var serverType by remember {
         mutableStateOf(
@@ -1795,6 +1798,19 @@ private fun PengaturanPage(
                         onClick = { onTabStyleChange("ikon_nama") },
                     )
                 }
+                // v0.3.99 (Bos): ON/OFF download otomatis lampiran/APK.
+                var autoDownload by remember {
+                    mutableStateOf(drawerPrefsForAuto.getBoolean("auto_download_attachments", true))
+                }
+                SettingSwitchRow(
+                    label = "Download otomatis lampiran/APK",
+                    sub = "ON: APK terunduh sendiri, klik langsung instal. OFF: unduh pas diklik.",
+                    checked = autoDownload,
+                    onChange = { on ->
+                        autoDownload = on
+                        drawerPrefsForAuto.edit().putBoolean("auto_download_attachments", on).apply()
+                    },
+                )
                 Text(
                     text = "Mode Bawah: bar bawah maks 4 slot, ketuk tab pojok kiri yang aktif buat menu Grup/Tools/Akun/Pengaturan di pojok kiri, tekan lama ikon buat atur letaknya.",
                     fontFamily = NeueEinstellung, fontSize = 12.16.sp, color = p.inkSoft,
