@@ -462,6 +462,9 @@ fun MessageBubble(
     /** v0.4.42: petakan nama mentah kutipan ke nama tampil
      *  akun orang yang sama (vinoxda_9 -> vinoxda9). */
     displayName: (String) -> String = { it },
+    /** v0.4.31 (Bos): pemegang titel MVP — border bubble
+     *  chatnya emas lagi (hilang sejak v0.4.16). */
+    mvpTitle: Boolean = false,
 ) {
     val p = NfdColors
     val lab = LocalGlassLab.current
@@ -546,6 +549,12 @@ fun MessageBubble(
                 if (highlighted) Modifier.background(
                     p.gold2.copy(alpha = if (me) 0.80f else 0.45f), shape)
                 else Modifier.nfdGlass(shape, p.glass) // Youai (Bos): bubble lebih gelap, kutip lebih terang
+            )
+            .then(
+                // v0.4.31 (Bos): border chat MVP emas.
+                if (mvpTitle) Modifier.border(
+                    1.5.dp, Color(0xFFF59E0B), shape,
+                ) else Modifier
             )
             .then(
                 if (pulseAlpha != null && taskPulseColor != null) {

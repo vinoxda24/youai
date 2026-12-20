@@ -1726,11 +1726,11 @@ fun NfdGroupChat(
                 .thenBy { it.first.lowercase() }
         )
     }
-    // v0.4.10+v0.4.16 (Bos): MVP dapet titel emas selama
+    // v0.4.10+v0.4.31 (Bos): MVP dapet titel emas selama
     // seminggu — pemegang MVP hari ini disimpan per proyek
-    // (grup) 7 hari. Koreksi Bos 20.25: border emas di list
-    // MVP panel/header, BUKAN di chat. Panel MVP di header
-    // (v0.4.12).
+    // (grup) 7 hari. Border emas di list MVP DAN border
+    // chat pemegang titel (Bos: border chat MVP hilang,
+    // balikin). Panel MVP di header (v0.4.12).
     val mvpPrefs = remember {
         context.getSharedPreferences(
             "elixir_mvp_title", android.content.Context.MODE_PRIVATE,
@@ -1761,10 +1761,17 @@ fun NfdGroupChat(
             mvpTitleLabel = top
         }
     }
-    fun isMvpTitle(rawLabel: String): Boolean =
-        mvpTitleLabel != null &&
-            canonicalMemberKey(displayMemberLabel(rawLabel)) ==
-                canonicalMemberKey(mvpTitleLabel!!)
+    fun isMvpTitle(rawLabel: String): Boolean {
+        val key = canonicalMemberKey(displayMemberLabel(rawLabel))
+        // v0.4.31 (Bos): MVP hari ini langsung dapet border
+        // chat emas, tidak nunggu titel tersimpan ke-update.
+        val todayTop = todayContributions.firstOrNull()
+            ?.takeIf { it.second > 0 }?.first
+        return (todayTop != null &&
+            key == canonicalMemberKey(todayTop)) ||
+            (mvpTitleLabel != null &&
+                key == canonicalMemberKey(mvpTitleLabel!!))
+    }
     fun taskStatusColor(status: String): Color = when (status) {
         "selesai" -> Color(0xFF22C55E)
         "stuk" -> Color(0xFFEF4444)
@@ -2994,6 +3001,8 @@ fun NfdGroupChat(
                             } else {
                                 null
                             },
+                            // v0.4.31 (Bos): border chat MVP emas.
+                            mvpTitle = isMvpTitle(msg.senderLabel),
                             onQuoteClick = {
                                 // v0.1.8: kutipan diklik HARUS lompat ke
                                 // pesan asal; kalau tidak ketemu, beri
