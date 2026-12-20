@@ -1271,10 +1271,10 @@ fun NfdGroupChat(
                 .thenBy { it.first.lowercase() }
         )
     }
-    // v0.4.10 (Bos): MVP dapet titel emas di border selama
+    // v0.4.10+v0.4.13 (Bos): MVP dapet titel emas selama
     // seminggu — pemegang MVP hari ini disimpan per proyek
-    // (grup) 7 hari, tampil badge emas ber-border di nama
-    // chat + ring PP emas, walau besok kontribusinya reset.
+    // (grup) 7 hari. Koreksi Bos: border emas HANYA di baris
+    // list MVP, chat jangan dikasih border/badge/ring emas.
     val mvpPrefs = remember {
         context.getSharedPreferences(
             "elixir_mvp_title", android.content.Context.MODE_PRIVATE,
@@ -1728,6 +1728,11 @@ fun NfdGroupChat(
                                 }
                                 todayContributions.forEachIndexed { index, (label, count) ->
                                     val isMvp = index == 0 && count > 0
+                                    // v0.4.13 (Bos): border emas di
+                                    // list MVP ini saja — MVP hari
+                                    // ini / pemegang titel seminggu.
+                                    val goldBorder = isMvp ||
+                                        isMvpTitle(label)
                                     val barColor = if (isMvp) {
                                         Color(0xFFF59E0B)
                                     } else {
@@ -1739,7 +1744,7 @@ fun NfdGroupChat(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .then(
-                                                if (isMvp) Modifier
+                                                if (goldBorder) Modifier
                                                     .clip(RoundedCornerShape(10.dp))
                                                     .border(
                                                         1.dp,
@@ -1820,6 +1825,13 @@ fun NfdGroupChat(
                                                 fontWeight = FontWeight.SemiBold,
                                                 fontSize = 10.sp,
                                                 color = barColor,
+                                            )
+                                            if (!isMvp && goldBorder) Text(
+                                                "Titel MVP",
+                                                fontFamily = NeueEinstellung,
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 10.sp,
+                                                color = Color(0xFFF59E0B),
                                             )
                                         }
                                     }
@@ -2385,13 +2397,9 @@ fun NfdGroupChat(
                             account = accountForMemberLabel(accounts, msg.senderLabel, agents, memberAliases),
                             label = displayMemberLabel(msg.senderLabel),
                             size = 32.dp,
-                            ringColor = if (isMvpTitle(msg.senderLabel)) {
-                                Color(0xFFF59E0B)
-                            } else {
-                                senderColor ?: p.gold2
-                            },
+                            ringColor = senderColor ?: p.gold2,
                             onClick = { profileLabel = msg.senderLabel },
-                            showRing = isMvpTitle(msg.senderLabel),
+                            showRing = false,
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Box(modifier = Modifier.weight(1f, fill = false)) {
@@ -2427,7 +2435,6 @@ fun NfdGroupChat(
                             // kuning selama tugas anggota ini
                             // berjalan; status lain tanpa border
                             // khusus supaya tidak mengganggu.
-                            mvpTitle = isMvpTitle(msg.senderLabel),
                             taskPulseColor = if (msg.senderLabel in runningTaskLabels) {
                                 Color(0xFFA78BFA)
                             } else {
