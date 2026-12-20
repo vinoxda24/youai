@@ -233,14 +233,41 @@ internal fun parseChecklistItems(
                 val taggedLower = tagged.lowercase()
                 val body = tagged.substringAfter(']', "").trim()
                 if (tagIdx == null) {
-                    val pendingHit = listOf(
-                        "pending:", "pending ", "verdict hp",
-                        "belum dites", "menunggu tes", "tes hp bos",
-                    ).any { it in lower }
-                    if (pendingHit) {
-                        val title = line.substringBefore(':')
-                            .substringBefore('.').take(90)
-                        put(groupName, title, sender, "tes", line, message.epochMs)
+                    // v0.4.35 (Bos): pending otomatis HANYA dari
+                    // label eksplisit "Pending: ..." di laporan.
+                    // Omongan verdict/pending biasa di riwayat
+                    // jangan disapu — v0.4.34 numpuk Note 223.
+                    // Laporan Pending terbaru = potret pending
+                    // sekarang, menggantikan item auto lama biar
+                    // pending versi lama tidak ikut menumpuk.
+                    val pendingIdx = lower.indexOf("pending:")
+                    if (pendingIdx >= 0) {
+                        val segment = line
+                            .substring(pendingIdx + "pending:".length)
+                            .trim().trim('.')
+                        val kosong = segment.isBlank() ||
+                            segment == "-" ||
+                            segment.lowercase() in listOf(
+                                "tidak ada", "nihil", "kosong",
+                                "tidak ada pending",
+                            )
+                        items.values
+                            .filter { it.detail.startsWith("pending:") }
+                            .map { it.key }
+                            .forEach { items.remove(it) }
+                        if (!kosong) {
+                            segment.split(';')
+                                .map { it.trim().trim('.') }
+                                .filter { it.isNotBlank() }
+                                .take(12)
+                                .forEach { part ->
+                                    put(
+                                        groupName, part, sender, "tes",
+                                        "pending: $part",
+                                        message.epochMs,
+                                    )
+                                }
+                        }
                     }
                     return@forEach
                 }
