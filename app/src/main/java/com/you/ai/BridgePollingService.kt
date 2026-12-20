@@ -46,6 +46,8 @@ class BridgePollingService : Service() {
     // v1.9.182: loop backend realtime (WebSocket + fallback poll)
     // untuk grup mode "realtime"; grup Bridge tetap polling lama.
     private var realtimeJob: Job? = null
+    // v0.4.41 (Bos): cek update otomatis room rilis berkala.
+    private var updateJob: Job? = null
     @Volatile
     private var realtimeSocket: MuseRealtimeSocket? = null
     // v0.3.13: relay Cloudflare satu socket per room grup realtime.
@@ -162,6 +164,23 @@ class BridgePollingService : Service() {
                 }
             }
         }
+        if (updateJob?.isActive != true) {
+            updateJob = serviceScope.launch {
+                while (isActive) {
+                    // v0.4.41 (Bos): update otomatis — cek room
+                    // rilis, unduh+verifikasi sendiri, notif instal.
+                    // Anggota tidak perlu update manual lagi.
+                    runCatching { AutoUpdate.check(applicationContext) }
+                        .onFailure { error ->
+                            RelayLog.add(
+                                "UPDATE",
+                                "cek auto-update gagal: ${error.message ?: error.javaClass.simpleName}"
+                            )
+                        }
+                    delay(UPDATE_CHECK_MS)
+                }
+            }
+        }
         return START_STICKY
     }
 
@@ -178,6 +197,7 @@ class BridgePollingService : Service() {
         wakeLock = null
         pollingJob?.cancel()
         realtimeJob?.cancel()
+        updateJob?.cancel()
         realtimeSocket?.close()
         realtimeSocket = null
         cloudflareSockets.forEach { it.close() }
@@ -1246,6 +1266,7 @@ class BridgePollingService : Service() {
         // Jeda antar siklus realtime (cek grup baru / reconnect +
         // fallback poll). WebSocket sehat = siklus tidak selesai.
         private const val REALTIME_RETRY_MS = 3_000L // v0.1.51: reconnect 12dtk -> 3dtk
+        private const val UPDATE_CHECK_MS = 10 * 60_000L // v0.4.41: cek update tiap 10 menit
         private const val PRIVATE_ID_OFFSET = 1_000_000_000_000L
 
         const val ACTION_WAKE = "com.you.ai.ACTION_FCM_WAKE"

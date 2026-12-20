@@ -1784,8 +1784,8 @@ private fun PengaturanPage(
                     mutableStateOf(drawerPrefsForAuto.getBoolean("auto_download_attachments", true))
                 }
                 SettingSwitchRow(
-                    label = "Download otomatis lampiran/APK",
-                    sub = "ON: APK terunduh sendiri ke folder Download/YouAi, klik langsung instal. OFF: unduh pas diklik, tetap masuk Download/YouAi.",
+                    label = "Update + download otomatis APK",
+                    sub = "ON: app cek room rilis sendiri, APK baru terunduh+terverifikasi ke Download/YouAi, muncul notif ketuk buat instal. OFF: unduh pas diklik saja.",
                     checked = autoDownload,
                     onChange = { on ->
                         autoDownload = on
