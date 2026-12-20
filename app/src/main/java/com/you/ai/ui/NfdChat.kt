@@ -1559,6 +1559,58 @@ fun NfdGroupChat(
         }
         }
         if (part != 1) {
+        // v0.4.21 (Bos): pin di bawah header, tombol Tugas/MVP
+        // otomatis di bawah pin. Bar pesan dipin (ala Muse Multi): ketuk = lompat ke pesan
+        // itu + sorot; Lepas = cabut pin.
+        // v0.4.15 (Bos): permukaan glass seperti kaca lain — dulu
+        // hazeChild tint glassSoft tipis + abaikan materialMode,
+        // tampil kotak hitam solid opak. nfdGlass = blur Haze
+        // latar + tint kaca ikut Glass Lab/material, border tipis.
+        if (pinnedMsg != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 4.dp)
+                    .nfdGlass(RoundedCornerShape(16.dp), p.glass)
+                    .clickable { jumpTarget = pinnedMsg.messageId }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(text = "📌", fontSize = 14.sp)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Pesan dipin • ${pinnedMsg.label}",
+                        fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.sp, color = MemberNameLavender,
+                    )
+                    Text(
+                        // v0.4.4 (Bos): @tag di pin sama — "@"
+                        // sembunyi, nama warna dynamic.
+                        text = mentionAnnotated(pinnedMsg.text.ifBlank {
+                            if (pinnedMsg.attachmentName.isNotBlank())
+                                (if (pinnedMsg.attachmentMime.startsWith("video/")) "🎬 " else "📎 ") + pinnedMsg.attachmentName
+                            else "(lampiran)"
+                        } + if (pinnedMsg.text.isNotBlank() && pinnedMsg.attachmentName.isNotBlank())
+                            " • 📎 " + pinnedMsg.attachmentName else ""),
+                        fontFamily = NeueEinstellung, fontSize = 12.sp, color = p.ink,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    text = "Lepas",
+                    fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
+                    fontSize = 12.sp, color = p.gold,
+                    modifier = Modifier
+                        .clickable {
+                            onSendMarkerText(TeamStore.unpinMessage(context, group.name))
+                            onSendMarkerText("📌 Pin dilepas oleh Bos.")
+                            pinTick++
+                        }
+                        .padding(6.dp),
+                )
+            }
+        }
         // v0.3.71 (Bos): tombol Tugas pindah gantiin chip
         // anggota yang dibuang — baris di bawah header.
         val hasAnyTask =
@@ -2062,57 +2114,6 @@ fun NfdGroupChat(
                     modifier = Modifier.weight(1f),
                 )
                 NfdButton(text = "Berhenti", onClick = onStopRelay)
-            }
-        }
-        // Bar pesan dipin (ala Muse Multi): ketuk = lompat ke pesan
-        // itu + sorot; Lepas = cabut pin.
-        // v0.4.15 (Bos): permukaan glass seperti kaca lain — dulu
-        // hazeChild tint glassSoft tipis + abaikan materialMode,
-        // tampil kotak hitam solid opak. nfdGlass = blur Haze
-        // latar + tint kaca ikut Glass Lab/material, border tipis.
-        if (pinnedMsg != null) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 4.dp)
-                    .nfdGlass(RoundedCornerShape(16.dp), p.glass)
-                    .clickable { jumpTarget = pinnedMsg.messageId }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(text = "📌", fontSize = 14.sp)
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Pesan dipin • ${pinnedMsg.label}",
-                        fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
-                        fontSize = 11.sp, color = MemberNameLavender,
-                    )
-                    Text(
-                        // v0.4.4 (Bos): @tag di pin sama — "@"
-                        // sembunyi, nama warna dynamic.
-                        text = mentionAnnotated(pinnedMsg.text.ifBlank {
-                            if (pinnedMsg.attachmentName.isNotBlank())
-                                (if (pinnedMsg.attachmentMime.startsWith("video/")) "🎬 " else "📎 ") + pinnedMsg.attachmentName
-                            else "(lampiran)"
-                        } + if (pinnedMsg.text.isNotBlank() && pinnedMsg.attachmentName.isNotBlank())
-                            " • 📎 " + pinnedMsg.attachmentName else ""),
-                        fontFamily = NeueEinstellung, fontSize = 12.sp, color = p.ink,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Text(
-                    text = "Lepas",
-                    fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
-                    fontSize = 12.sp, color = p.gold,
-                    modifier = Modifier
-                        .clickable {
-                            onSendMarkerText(TeamStore.unpinMessage(context, group.name))
-                            onSendMarkerText("📌 Pin dilepas oleh Bos.")
-                            pinTick++
-                        }
-                        .padding(6.dp),
-                )
             }
         }
         // v0.1.8: POLLING AKTIF di grup ini — kartu kaca per polling
