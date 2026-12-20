@@ -1439,8 +1439,11 @@ fun NfdGroupChat(
                             1.dp, headerTaskColor,
                             RoundedCornerShape(999.dp),
                         )
+                        // v0.3.91 (Bos): bg header/bar Tugas
+                        // dibuang jadi transparan, border +
+                        // teks tombol tetap.
                         .background(
-                            lab.scaledGlassAlpha(p.glassSoft),
+                            Color.Transparent,
                             RoundedCornerShape(999.dp),
                         )
                         .clickable {
@@ -1896,7 +1899,9 @@ fun NfdGroupChat(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 20.dp),
+            // v0.3.91: ruang atas buat header transparan
+            // melayang, pesan awal tidak ketutup header.
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 132.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(11.dp),
         ) {
             itemsIndexed(shownMessages, key = { _, it -> it.id }) { idx, msg ->
@@ -3306,18 +3311,32 @@ fun NfdGroupChat(
             msgMenu != null || attachMenuOpen || pollDialogOpen || pollToDelete != null || pollResultsFor != null ||
             detailOpen || editMsg != null
         val overlayBlurDp = if (overlayOpen) lab.materialBlur() ?: 0f else 0f
-        Column(
+        // v0.3.91 (Bos): bg header dibuang jadi transparan —
+        // header + bar Tugas melayang di atas chat, chat
+        // kelihatan tembus di belakangnya, bukan strip solid.
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .then(if (overlayBlurDp > 0f) Modifier.blur(overlayBlurDp.dp) else Modifier)
-                .statusBarsPadding()
+        ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
                 .navigationBarsPadding()
+        ) {
+        GroupBodySection()
+        }
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .statusBarsPadding()
         ) {
         GroupHeaderSection()
         GroupRoadmapSection()
         GroupControlsSection()
-        GroupBodySection()
-        } // Column luar
+        }
+        } // Box luar
 
         GroupTaskProfileSection()
         GroupMsgMenuSection()
