@@ -766,10 +766,29 @@ private fun BubbleAttachments(attachments: List<MessageAttachment>, me: Boolean)
     val lab = LocalGlassLab.current
     val context = LocalContext.current
     fun open(att: MessageAttachment) {
+        // v0.3.98 (Bos): lampiran .apk klik = unduh di app lalu
+        // langsung installer Android, bukan "Buka Dengan" downloader.
+        // URL mentah + mime octet-stream dari server bikin chooser.
+        val isApk = (att.name ?: "").endsWith(".apk", ignoreCase = true) ||
+            att.mime == "application/vnd.android.package-archive" ||
+            att.uri.substringBefore('?').endsWith(".apk", ignoreCase = true)
+        if (isApk && att.uri.startsWith("http")) {
+            com.you.ai.UpdateChecker.downloadAndInstall(
+                context, att.uri, att.name ?: "update.apk",
+                onProgress = { msg ->
+                    android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                },
+                onDone = { err ->
+                    if (err != null) android.widget.Toast.makeText(
+                        context, err, android.widget.Toast.LENGTH_LONG).show()
+                },
+            )
+            return
+        }
         runCatching {
             val uri = Uri.parse(att.uri)
             val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, att.mime ?: "*/*")
+                setDataAndType(uri, if (isApk) "application/vnd.android.package-archive" else att.mime ?: "*/*")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             context.startActivity(intent)

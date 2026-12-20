@@ -924,6 +924,13 @@ object UpdateChecker {
                 conn.connectTimeout = 15000; conn.readTimeout = 30000
                 conn.instanceFollowRedirects = true
                 conn.setRequestProperty("Accept", "application/octet-stream")
+                // v0.3.98: lampiran APK room rilis di host Cloudflare
+                // butuh Bearer token, tanpa ini unduhan 401.
+                val cf = RealtimeBackend.cloudflareSettings(appContext)
+                if (cf != null && cf.token.isNotBlank() &&
+                    runCatching { URL(apkUrl).host == URL(cf.url).host }.getOrDefault(false)
+                ) conn.setRequestProperty("Authorization", "Bearer ${cf.token}")
+                check(conn.responseCode in 200..299) { "HTTP ${conn.responseCode}" }
                 val total = conn.contentLengthLong
                 conn.inputStream.use { input ->
                     outFile.outputStream().use { out ->
