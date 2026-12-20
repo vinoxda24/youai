@@ -17,8 +17,6 @@ import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
@@ -31,7 +29,8 @@ object MuseNotificationHelper {
     const val EXTRA_ACCOUNT_ID = "extra_account_id"
     const val EXTRA_GROUP_ID = "extra_group_id"
     const val EXTRA_MESSAGE_ID = "extra_message_id"
-    private const val CHANNEL_MESSAGES = "muse_incoming_messages"
+    private const val CHANNEL_MESSAGES = "muse_messages_normal"
+    private const val CHANNEL_MESSAGES_OLD = "muse_incoming_messages"
     // v0.1.33: channel grup BARU — channel lama dibuat tanpa
     // setAllowBubbles(true) dan sesudah terbuat app tidak bisa
     // mengubahnya (hanya user), jadi bubble tidak pernah muncul.
@@ -49,12 +48,15 @@ object MuseNotificationHelper {
     // peek lagi walau kode minta HIGH. BubbleMetadata sudah
     // dibuang sejak v0.3.86, jadi ganti channel tidak lagi
     // memutus pilihan bubble seperti kasus v4 dulu.
-    private const val CHANNEL_GROUP_BUBBLE = "muse_group_headsup_v6"
-    private const val CHANNEL_GROUP_BUBBLE_OLD3 = "muse_group_headsup_v5"
-    private const val CHANNEL_GROUP_BUBBLE_OLD = "muse_group_bubble_v4"
-    private const val CHANNEL_GROUP_BUBBLE_OLD2 = "muse_group_bubble_v3"
-    private const val CHANNEL_APPROVALS = "muse_approvals"
-    private const val CHANNEL_MENTIONS = "muse_mentions"
+    private const val CHANNEL_GROUP_MESSAGES = "muse_group_messages"
+    private const val CHANNEL_GROUP_BUBBLE_OLD6 = "muse_group_headsup_v6"
+    private const val CHANNEL_GROUP_MESSAGES_OLD3 = "muse_group_headsup_v5"
+    private const val CHANNEL_GROUP_MESSAGES_OLD = "muse_group_bubble_v4"
+    private const val CHANNEL_GROUP_MESSAGES_OLD2 = "muse_group_bubble_v3"
+    private const val CHANNEL_APPROVALS = "muse_approvals_normal"
+    private const val CHANNEL_APPROVALS_OLD = "muse_approvals"
+    private const val CHANNEL_MENTIONS = "muse_mentions_normal"
+    private const val CHANNEL_MENTIONS_OLD = "muse_mentions"
     private const val MAX_RELAY_HISTORY = 7
 
     private data class RelayTurn(val sender: String, val text: String, val timeMs: Long)
@@ -144,7 +146,7 @@ object MuseNotificationHelper {
         val msgChannel = NotificationChannel(
             CHANNEL_MESSAGES,
             "Pesan Masuk Muse",
-            NotificationManager.IMPORTANCE_HIGH
+            NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
             description = "Notifikasi balasan atau pesan baru dari akun Muse AI"
         }
@@ -152,7 +154,7 @@ object MuseNotificationHelper {
         val approvalChannel = NotificationChannel(
             CHANNEL_APPROVALS,
             "Persetujuan Muse",
-            NotificationManager.IMPORTANCE_HIGH
+            NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
             description = "Notifikasi permintaan persetujuan (Approvals) yang menunggu tindakan"
         }
@@ -160,16 +162,16 @@ object MuseNotificationHelper {
         val mentionChannel = NotificationChannel(
             CHANNEL_MENTIONS,
             "Mention Bos",
-            NotificationManager.IMPORTANCE_HIGH
+            NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
             description = "Notifikasi saat anggota men-tag @bos atau @all"
         }
         val groupBubbleChannel = NotificationChannel(
-            CHANNEL_GROUP_BUBBLE,
+            CHANNEL_GROUP_MESSAGES,
             "Chat Grup You Ai",
-            NotificationManager.IMPORTANCE_HIGH
+            NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
-            description = "Pesan grup, muncul sebagai heads-up"
+            description = "Pesan grup (notifikasi biasa, tanpa heads-up)"
             // v0.4.0 (Bos: heads-up tetap ngga jalan di v0.3.99):
             // channel v5 dibuat tanpa bunyi/getar eksplisit —
             // di HP Bos (Tecno) notifikasi HIGH tanpa bunyi/getar
@@ -189,9 +191,13 @@ object MuseNotificationHelper {
         }
         // Hapus channel lama v3/v4 + notifikasi nyangkutnya;
         // heads-up pindah ke channel v5 importance tinggi.
-        runCatching { manager.deleteNotificationChannel(CHANNEL_GROUP_BUBBLE_OLD) }
-        runCatching { manager.deleteNotificationChannel(CHANNEL_GROUP_BUBBLE_OLD2) }
-        runCatching { manager.deleteNotificationChannel(CHANNEL_GROUP_BUBBLE_OLD3) }
+        runCatching { manager.deleteNotificationChannel(CHANNEL_GROUP_MESSAGES_OLD) }
+        runCatching { manager.deleteNotificationChannel(CHANNEL_GROUP_MESSAGES_OLD2) }
+        runCatching { manager.deleteNotificationChannel(CHANNEL_GROUP_MESSAGES_OLD3) }
+        runCatching { manager.deleteNotificationChannel(CHANNEL_GROUP_BUBBLE_OLD6) }
+        runCatching { manager.deleteNotificationChannel(CHANNEL_MESSAGES_OLD) }
+        runCatching { manager.deleteNotificationChannel(CHANNEL_APPROVALS_OLD) }
+        runCatching { manager.deleteNotificationChannel(CHANNEL_MENTIONS_OLD) }
         manager.createNotificationChannel(groupBubbleChannel)
         manager.createNotificationChannel(msgChannel)
         manager.createNotificationChannel(approvalChannel)
@@ -238,7 +244,7 @@ object MuseNotificationHelper {
             .setContentTitle("Broadcast • $sender")
             .setContentText(cleanText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(cleanText))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
             .setContentIntent(pending)
             .build()
@@ -266,7 +272,7 @@ object MuseNotificationHelper {
             .setContentTitle("$accountLabel • Pesan Baru")
             .setContentText(contentText)
             .setStyle(NotificationCompat.BigTextStyle().bigText(contentText))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .build()
@@ -415,7 +421,7 @@ object MuseNotificationHelper {
         // heads-up tetap, ketuk langsung chat tujuan.
         runCatching { ShortcutManagerCompat.removeAllDynamicShortcuts(context) }
         val quiet = silentRestore
-        val notification = NotificationCompat.Builder(context, CHANNEL_GROUP_BUBBLE)
+        val notification = NotificationCompat.Builder(context, CHANNEL_GROUP_MESSAGES)
             .setSmallIcon(R.drawable.ic_stat_elixir)
             .apply {
                 if (lastSender != null) {
@@ -457,7 +463,7 @@ object MuseNotificationHelper {
             )
             .setPriority(
                 if (quiet) NotificationCompat.PRIORITY_DEFAULT
-                else NotificationCompat.PRIORITY_HIGH
+                else NotificationCompat.PRIORITY_DEFAULT
             )
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             // v0.3.75 (Bos: bubble ngga muncul): jangan
@@ -494,7 +500,7 @@ object MuseNotificationHelper {
                 } else ""
                 if (active.id != notifId &&
                     (shortcut.startsWith("youai_group") ||
-                        active.notification.channelId == CHANNEL_GROUP_BUBBLE)
+                        active.notification.channelId == CHANNEL_GROUP_MESSAGES)
                 ) {
                     nm.cancel(active.id)
                 }
@@ -507,13 +513,13 @@ object MuseNotificationHelper {
                 .notify(notifId, notification)
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE)
                 as? NotificationManager
-            val channel = manager?.getNotificationChannel(CHANNEL_GROUP_BUBBLE)
+            val channel = manager?.getNotificationChannel(CHANNEL_GROUP_MESSAGES)
             val preference = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 manager?.bubblePreference
             } else null
             RelayLog.add(
                 "BUBBLE",
-                "posting grup=$groupName channel=$CHANNEL_GROUP_BUBBLE " +
+                "posting grup=$groupName channel=$CHANNEL_GROUP_MESSAGES " +
                     "pref=$preference importance=${channel?.importance} " +
                     "canBubble=${channel?.canBubble()} " +
                     "notifEnabled=${manager?.areNotificationsEnabled()}"
@@ -521,79 +527,6 @@ object MuseNotificationHelper {
         }.onFailure {
             RelayLog.add("BUBBLE", "posting gagal grup=$groupName: ${it.message}")
         }
-    }
-
-    /** v0.4.0: diagnosis heads-up buat kartu Pengaturan. */
-    fun headsUpStatus(context: Context): String {
-        ensureChannels(context)
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE)
-            as? NotificationManager ?: return "Status heads-up tidak terbaca"
-        val channel = manager.getNotificationChannel(CHANNEL_GROUP_BUBBLE)
-        val dnd = manager.currentInterruptionFilter
-        return "Notif ${if (manager.areNotificationsEnabled()) "ON" else "OFF"} · " +
-            "channel importance ${channel?.importance ?: "-"} (4=tinggi) · " +
-            "bunyi ${if (channel?.sound != null) "ada" else "tidak ada"} · " +
-            "getar ${if (channel?.shouldVibrate() == true) "ON" else "OFF"} · " +
-            "DND filter $dnd (1=semua lolos)"
-    }
-
-    /** v0.1.33 (Bos): status izin bubble buat kartu Pengaturan. */
-    fun bubbleStatus(context: Context): String {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return "Android di bawah 11: bubble tidak didukung"
-        ensureChannels(context)
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-            ?: return "Status bubble tidak terbaca"
-        // v0.3.76: tampilkan mode izin sistem apa adanya.
-        // SELECTED = hanya conversation yang Bos pilih di
-        // notifikasi/pengaturan yang boleh jadi bubble; app
-        // tidak bisa mengubah pilihan itu sendiri.
-        return when (manager.bubblePreference) {
-            NotificationManager.BUBBLE_PREFERENCE_ALL ->
-                "Bubble diizinkan sistem (semua chat)"
-            NotificationManager.BUBBLE_PREFERENCE_SELECTED ->
-                "Bubble diizinkan sistem (chat terpilih)"
-            else -> "Bubble belum diizinkan buat You Ai"
-        }
-    }
-
-    /**
-     * v0.1.33 (Bos): tes bubble tanpa nunggu pesan grup.
-     * v0.1.34 (Bos): default bubble = chat terakhir yang dibuka
-     * Bos; belum ada -> grup pertama.
-     */
-    fun showTestBubble(context: Context) {
-        val groups = runCatching { GroupRepository(context).loadGroups() }
-            .getOrDefault(emptyList())
-        val lastId = GroupChatNavigation.lastOpenedGroupId(context)
-        // v0.1.35 (Bos): default bubble = chat terakhir Bos buka
-        // (termasuk DM), bukan DM NFD/grup pertama. Belum ada
-        // catatan -> grup dengan pesan paling baru.
-        val group = groups.firstOrNull { it.id == lastId }
-            ?: runCatching {
-                val latest = GroupRepository(context).loadMessages()
-                    .maxByOrNull { it.epochMs }
-                groups.firstOrNull { it.id == latest?.groupId }
-            }.getOrNull()
-            ?: groups.firstOrNull()
-        // v0.3.96 (Bos: heads-up modar): sistem menahan peek
-        // heads-up selagi app sendiri di foreground, jadi tes
-        // dari Pengaturan selalu kelihatan mati. Tunda 5 detik
-        // biar Bos sempat keluar app, baru heads-up muncul.
-        val appContext = context.applicationContext
-        val groupId = group?.id ?: "tes-bubble"
-        val groupName = group?.name ?: "Tes Heads-up"
-        Handler(Looper.getMainLooper()).postDelayed({
-            showGroupMessages(
-                context = appContext,
-                groupId = groupId,
-                groupName = groupName,
-                messages = listOf("NFD" to "Tes heads-up You Ai — ketuk langsung masuk chat tujuan Bos"),
-                showStopAction = false,
-                force = true
-                // v0.3.58 (Bos): tidak ada auto-expand panel bubble
-                // lagi, termasuk tes — cuma heads-up + bubble.
-            )
-        }, 5_000L)
     }
 
     /** v1.9.166: @bos/@all (case-insensitive) di teks pesan. */
@@ -638,7 +571,7 @@ object MuseNotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val cleanText = BridgeQuote.displayText(text)
-        val notification = NotificationCompat.Builder(context, CHANNEL_GROUP_BUBBLE)
+        val notification = NotificationCompat.Builder(context, CHANNEL_GROUP_MESSAGES)
             .setSmallIcon(R.drawable.ic_stat_elixir)
             .setContentTitle("$sender men-tag kamu • $groupName")
             .setContentText(cleanText)
@@ -646,7 +579,7 @@ object MuseNotificationHelper {
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setDefaults(NotificationCompat.DEFAULT_SOUND or NotificationCompat.DEFAULT_VIBRATE)
             .setVibrate(longArrayOf(0, 180, 80, 180))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .setContentIntent(pending)
@@ -680,10 +613,11 @@ object MuseNotificationHelper {
             manager.activeNotifications
                 .filter {
                     val n = it.notification
-                    n.channelId == CHANNEL_GROUP_BUBBLE ||
-                        n.channelId == CHANNEL_GROUP_BUBBLE_OLD ||
-                        n.channelId == CHANNEL_GROUP_BUBBLE_OLD2 ||
-                        n.channelId == CHANNEL_GROUP_BUBBLE_OLD3 ||
+                    n.channelId == CHANNEL_GROUP_MESSAGES ||
+                        n.channelId == CHANNEL_GROUP_MESSAGES_OLD ||
+                        n.channelId == CHANNEL_GROUP_MESSAGES_OLD2 ||
+                        n.channelId == CHANNEL_GROUP_MESSAGES_OLD3 ||
+                        n.channelId == CHANNEL_GROUP_BUBBLE_OLD6 ||
                         (Build.VERSION.SDK_INT >= 29 &&
                             (n.shortcutId?.startsWith("youai_group") == true)) ||
                         (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
@@ -716,7 +650,7 @@ object MuseNotificationHelper {
             .setSmallIcon(R.drawable.ic_stat_elixir)
             .setContentTitle("$accountLabel • Approval Dibutuhkan")
             .setContentText(contentText)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .build()

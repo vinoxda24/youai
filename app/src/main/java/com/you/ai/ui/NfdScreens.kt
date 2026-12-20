@@ -1680,7 +1680,7 @@ private fun PengaturanPage(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // Youai: fitur glass (Material/Glass Lab/Wallpaper) dihapus full.
-        // --- Tema + Tes Bubble sebaris kanan-kiri (Bos v0.3.82) ---
+        // --- Tema (Bos v0.4.1: kartu Heads-up/Tes Heads-up dihapus) ---
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1726,25 +1726,6 @@ private fun PengaturanPage(
                         onCheckedChange = { GlassLabState.update(context, lab.copy(followSystem = it)) },
                     )
                 }
-            }
-        }
-        // --- Bubble Chat / Tes Bubble (Bos v0.1.33) ---
-        GlassCard(
-            modifier = Modifier.weight(1f),
-            shape = RoundedCornerShape(ElixirSpec.CardRadius),
-        ) {
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp)) {
-                Text(
-                    text = "Heads-up",
-                    fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.2.sp, color = p.ink,
-                )
-                // v0.3.83 (Bos): rincian Bubble Chat dihapus biar
-                // presisi — cukup judul + tombol Tes Bubble.
-                Spacer(modifier = Modifier.height(10.dp))
-                WideButton(text = "Tes Heads-up (5 dtk, keluar app dulu)", primary = false, withBg = true, onClick = {
-                    com.you.ai.MuseNotificationHelper.showTestBubble(context)
-                })
             }
         }
         }
