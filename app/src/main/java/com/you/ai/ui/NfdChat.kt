@@ -3069,7 +3069,6 @@ fun NfdGroupChat(
                             }
                             }
                             }
-                            }
                             Spacer(modifier = Modifier.height(8.dp))
                             // v0.3.59 (Bos): legenda ikut ramping,
                             // membungkus ke baris berikut.
