@@ -686,7 +686,7 @@ internal fun parseChecklistItems(
 @Composable
 internal fun ChecklistTesPanel(
     items: List<ChecklistItem>,
-    pulseAlpha: Float,
+    pulseAlpha: androidx.compose.runtime.State<Float>,
     onPass: (ChecklistItem) -> Unit,
 ) {
     val p = NfdColors
@@ -765,21 +765,25 @@ internal fun ChecklistTesPanel(
                             .clickable { onPass(item) }
                             .padding(horizontal = 4.dp, vertical = 3.dp),
                     ) {
+                        // Alpha dibaca di graphicsLayer (fase
+                        // draw), bukan komposisi: panel tidak
+                        // recompose tiap frame denyut.
                         Box(
                             modifier = Modifier
                                 .size(7.dp)
+                                .graphicsLayer {
+                                    alpha = if (
+                                        item.status == "tes" ||
+                                        item.status == "berjalan"
+                                    ) {
+                                        pulseAlpha.value
+                                    } else {
+                                        1f
+                                    }
+                                }
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(
-                                    statusColor(item.status).copy(
-                                        alpha = if (
-                                            item.status == "tes" ||
-                                            item.status == "berjalan"
-                                        ) {
-                                            pulseAlpha
-                                        } else {
-                                            1f
-                                        },
-                                    ),
+                                    statusColor(item.status),
                                     RoundedCornerShape(999.dp),
                                 ),
                         )
@@ -1042,7 +1046,7 @@ fun ObrolanPage(
                                 me = false, sys = true,
                             )
                         }
-                        items(notices) { notice ->
+                        itemsIndexed(notices, key = { i, n -> "$i-${n.hashCode()}" }) { _, notice ->
                             MessageBubble(from = null, text = notice, me = false, sys = true)
                         }
                         items(logMessages, key = { it.id }) { msg ->
@@ -2777,13 +2781,14 @@ fun NfdGroupChat(
                                         Box(
                                             modifier = Modifier
                                                 .size(7.dp)
+                                                .graphicsLayer {
+                                                    alpha = if (count > 0) {
+                                                        lampPulse.value
+                                                    } else 0.25f
+                                                }
                                                 .clip(RoundedCornerShape(999.dp))
                                                 .background(
-                                                    barColor.copy(
-                                                        alpha = if (count > 0) {
-                                                            lampPulse.value
-                                                        } else 0.25f,
-                                                    ),
+                                                    barColor,
                                                     RoundedCornerShape(999.dp),
                                                 ),
                                         )
@@ -2843,7 +2848,7 @@ fun NfdGroupChat(
         if (showChecklistPanel) {
             ChecklistTesPanel(
                 items = checklistRemaining,
-                pulseAlpha = lampPulse.value,
+                pulseAlpha = lampPulse,
                 onPass = { item -> markChecklistPassed(item) },
             )
         }
