@@ -46,6 +46,7 @@ import java.net.URL
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.graphics.Outline
@@ -648,7 +649,120 @@ fun MessageBubble(
                 BubbleAttachments(attachments, me)
                 if (displayText.isNotBlank()) Spacer(modifier = Modifier.height(6.dp))
             }
-            if (displayText.isNotBlank()) {
+            // v0.4.52 (Bos): daftar tugas T Megawati di chat
+            // jadi kartu list lampu, bukan teks panjang.
+            // Lampu sama panel: hijau selesai, kuning berjalan
+            // (kelap-kelip), merah kosong, abu belum.
+            val openTasks = androidx.compose.runtime.remember(displayText) {
+                parseOpenTaskLines(displayText)
+            }
+            val claimLine = androidx.compose.runtime.remember(displayText) {
+                if (openTasks.isEmpty()) parseClaimLine(displayText) else null
+            }
+            if (openTasks.isNotEmpty() || claimLine != null) {
+                val lampPulse = androidx.compose.animation.core
+                    .rememberInfiniteTransition(label = "openTaskLamp")
+                    .animateFloat(
+                        initialValue = 0.25f,
+                        targetValue = 1f,
+                        animationSpec = androidx.compose.animation.core
+                            .infiniteRepeatable(
+                                animation = androidx.compose.animation.core.tween(
+                                    durationMillis = 650,
+                                    easing = androidx.compose.animation.core
+                                        .FastOutSlowInEasing,
+                                ),
+                                repeatMode = androidx.compose.animation.core
+                                    .RepeatMode.Reverse,
+                            ),
+                        label = "openTaskLampAlpha",
+                    )
+                fun lampColor(status: String): Color = when (status) {
+                    "selesai" -> Color(0xFF22C55E)
+                    "berjalan" -> Color(0xFFF59E0B)
+                    "kosong", "stuk" -> Color(0xFFEF4444)
+                    "belum" -> Color(0xFF9CA3AF)
+                    else -> Color(0xFFA78BFA)
+                }
+                @Composable
+                fun TaskLampRow(
+                    status: String,
+                    title: String,
+                    right: String,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .graphicsLayer {
+                                    alpha = if (status == "berjalan") {
+                                        lampPulse.value
+                                    } else {
+                                        1f
+                                    }
+                                }
+                                .clip(CircleShape)
+                                .background(lampColor(status)),
+                        )
+                        Text(
+                            text = title,
+                            fontFamily = NeueEinstellung,
+                            fontSize = 12.5.sp,
+                            lineHeight = 16.sp,
+                            color = p.ink,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = right,
+                            fontFamily = NeueEinstellung,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 10.5.sp,
+                            color = lampColor(status),
+                            maxLines = 1,
+                        )
+                    }
+                }
+                if (openTasks.isNotEmpty()) {
+                    Text(
+                        text = "Daftar tugas",
+                        fontFamily = NeueEinstellung,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp,
+                        color = p.ink,
+                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    openTasks.forEach { t ->
+                        TaskLampRow(
+                            status = t.status,
+                            title = t.title,
+                            right = when {
+                                t.status == "kosong" -> "T" + t.no + " kosong"
+                                t.owner.isNotBlank() ->
+                                    "T" + t.no + " " + displayName(t.owner)
+                                else -> "T" + t.no + " " + t.status
+                            },
+                        )
+                    }
+                } else if (claimLine != null) {
+                    TaskLampRow(
+                        status = "berjalan",
+                        title = displayName(claimLine.owner) +
+                            " klaim T" + claimLine.no +
+                            if (claimLine.detail.isNotBlank()) {
+                                " · " + claimLine.detail
+                            } else {
+                                ""
+                            },
+                        right = "berjalan",
+                    )
+                }
+            } else if (displayText.isNotBlank()) {
                 val bubbleText: @Composable () -> Unit = {
                     Text(
                 // v0.4.11 (Bos): semua @tag + nama anggota polos

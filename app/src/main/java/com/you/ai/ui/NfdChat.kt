@@ -142,6 +142,63 @@ internal data class RoadmapTask(
     val msgId: String,
 )
 
+// v0.4.52 (Bos): format daftar tugas terbuka Megawati —
+// "T1 judul — kosong" / "T5 judul — diklaim gusdur", klaim
+// "[klaim] nama | T7 | bukti | batas". Dibaca panel Tugas +
+// dirender kartu lampu di chat, sama persis dua tempat.
+// Lampu: hijau selesai, kuning berjalan/diklaim, merah
+// kosong/stuk, abu belum.
+internal data class OpenTaskLine(
+    val no: Int,
+    val title: String,
+    val owner: String,
+    val status: String,
+)
+
+internal val openTaskRegex = Regex(
+    """^T(\d+)\s+(.+?)\s*[\u2014\u2013-]\s*(kosong|diklaim\s+(\S+)|selesai.*|berjalan.*|stuk.*|stuck.*|belum.*)$""",
+    RegexOption.IGNORE_CASE,
+)
+
+internal fun parseOpenTaskLines(text: String): List<OpenTaskLine> {
+    val out = mutableListOf<OpenTaskLine>()
+    text.lines().forEach { raw ->
+        val m = openTaskRegex.find(raw.trim()) ?: return@forEach
+        val tail = m.groupValues[3].lowercase()
+        out += OpenTaskLine(
+            no = m.groupValues[1].toIntOrNull() ?: return@forEach,
+            title = m.groupValues[2].trim().trim(',', ';'),
+            owner = m.groupValues[4].trim(),
+            status = when {
+                tail.startsWith("kosong") -> "kosong"
+                tail.startsWith("diklaim") -> "berjalan"
+                tail.startsWith("selesai") -> "selesai"
+                tail.startsWith("stuk") || tail.startsWith("stuck") -> "stuk"
+                tail.startsWith("belum") -> "belum"
+                else -> "berjalan"
+            },
+        )
+    }
+    // Daftar beneran minimal 3 baris T, biar baris acak
+    // "T1 ..." di obrolan biasa tidak jadi kartu tugas.
+    return if (out.size >= 3) out.distinctBy { it.no } else emptyList()
+}
+
+internal data class ClaimLine(val owner: String, val no: Int, val detail: String)
+
+internal fun parseClaimLine(text: String): ClaimLine? {
+    val line = text.lines().map { it.trim() }
+        .firstOrNull { it.lowercase().startsWith("[klaim]") } ?: return null
+    val parts = line.substringAfter(']').split('|').map { it.trim() }
+    if (parts.size < 2) return null
+    val no = parts[1].filter { it.isDigit() }.toIntOrNull() ?: return null
+    return ClaimLine(
+        owner = parts[0],
+        no = no,
+        detail = parts.drop(2).joinToString(" · "),
+    )
+}
+
 // v0.4.23 (Bos): checklist tes OTOMATIS per proyek — Bos tidak
 // perlu bikin note sendiri. Item dibaca dari laporan room grup
 // ini saja (proyek lain = grup lain = checklist sendiri, tidak
@@ -1622,6 +1679,32 @@ fun NfdGroupChat(
         val reports = mutableListOf<RoadmapTask>()
         messages.filter { it.id !in hiddenTaskIds }.forEach { message ->
             val sender = displayMemberLabel(message.senderLabel)
+            // v0.4.52 (Bos): daftar T Megawati + [klaim] masuk
+            // panel Tugas otomatis, urut waktu pesan.
+            parseOpenTaskLines(message.text).forEach { t ->
+                defs[t.no] = RoadmapTask(
+                    no = t.no,
+                    title = t.title,
+                    owner = if (t.owner.isBlank()) "" else displayMemberLabel(t.owner),
+                    schedule = "T" + t.no,
+                    status = t.status,
+                    epochMs = message.epochMs,
+                    msgId = message.id,
+                )
+            }
+            parseClaimLine(message.text)?.let { claim ->
+                val old = defs[claim.no]
+                defs[claim.no] = RoadmapTask(
+                    no = claim.no,
+                    title = old?.title?.takeIf { it.isNotBlank() }
+                        ?: claim.detail.ifBlank { "Tugas T" + claim.no },
+                    owner = displayMemberLabel(claim.owner),
+                    schedule = "T" + claim.no,
+                    status = "berjalan",
+                    epochMs = message.epochMs,
+                    msgId = message.id,
+                )
+            }
             message.text.lines().forEach { rawLine ->
                 val line = rawLine.trim()
                 val lower = line.lowercase()
@@ -1949,8 +2032,11 @@ fun NfdGroupChat(
                 key == canonicalMemberKey(mvpTitleLabel!!))
     }
     fun taskStatusColor(status: String): Color = when (status) {
+        // v0.4.52 (Bos): lampu hijau selesai, kuning berjalan,
+        // merah kosong/stuk, abu belum.
         "selesai" -> Color(0xFF22C55E)
-        "stuk" -> Color(0xFFEF4444)
+        "berjalan" -> Color(0xFFF59E0B)
+        "kosong", "stuk" -> Color(0xFFEF4444)
         "gagal" -> Color.Black
         "belum" -> Color(0xFF9CA3AF)
         else -> Color(0xFFA78BFA)
@@ -3568,6 +3654,7 @@ fun NfdGroupChat(
                                 val blocked = roadmapTasks.count {
                                     it.status == "stuk" || it.status == "gagal"
                                 }
+                                val empty = roadmapTasks.count { it.status == "kosong" }
                                 val pct = if (total == 0) 0 else done * 100 / total
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -3576,6 +3663,7 @@ fun NfdGroupChat(
                                 ) {
                                     Text(
                                         text = "$done/$total selesai · $running berjalan" +
+                                            (if (empty > 0) " · $empty kosong" else "") +
                                             if (blocked > 0) " · $blocked stuk/gagal" else "",
                                         fontFamily = NeueEinstellung,
                                         fontSize = 12.sp,
@@ -3817,7 +3905,7 @@ fun NfdGroupChat(
                                 verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 listOf(
-                                    "berjalan", "selesai",
+                                    "berjalan", "selesai", "kosong",
                                     "stuk", "gagal",
                                 ).forEach { label ->
                                     Row(
