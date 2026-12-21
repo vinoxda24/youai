@@ -9,6 +9,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -132,6 +133,7 @@ fun ProviderAiSection() {
     var editing by remember { mutableStateOf<AiProvider?>(null) }
     var status by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var expandedId by remember { mutableStateOf<Long?>(null) }
 
     fun persist(list: List<AiProvider>) { providers = list.toMutableList(); ProviderAiStore.save(context, providers) }
 
@@ -144,10 +146,15 @@ fun ProviderAiSection() {
             }
             Text("Key terenkripsi Keystore, lokal, tidak ikut backup. Base URL wajib https.", fontFamily = NeueEinstellung, fontSize = 12.sp, color = p.inkSoft)
             providers.forEach { provider ->
-                Column(Modifier.fillMaxWidth().background(p.field, RoundedCornerShape(12.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(provider.name.ifBlank { "Tanpa nama" }, fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = p.ink)
-                    Text(provider.baseUrl, fontFamily = NeueEinstellung, fontSize = 12.sp, color = p.inkSoft)
-                    Text("Model: " + provider.model + if (provider.apiKey.isBlank()) "  Key kosong" else "  Key terisi", fontFamily = NeueEinstellung, fontSize = 12.sp, color = p.inkSoft)
+                val expanded = expandedId == provider.id
+                Column(Modifier.fillMaxWidth().background(p.field, RoundedCornerShape(12.dp)).clickable { expandedId = if (expanded) null else provider.id }.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(provider.name.ifBlank { "Tanpa nama" }, fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text(if (provider.apiKey.isBlank()) "Key kosong" else "Key terisi", fontFamily = NeueEinstellung, fontSize = 12.sp, color = p.inkSoft, maxLines = 1)
+                    }
+                    Text(provider.model, fontFamily = NeueEinstellung, fontSize = 12.sp, color = p.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (expanded) {
+                    Text(provider.baseUrl, fontFamily = NeueEinstellung, fontSize = 12.sp, color = p.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         Text("Edit", color = p.gold2, fontSize = 13.sp, modifier = Modifier.clickable { editing = provider.copy() }.padding(2.dp))
                         Text("Hapus", color = p.gold2, fontSize = 13.sp, modifier = Modifier.clickable { if (editing?.id == provider.id) editing = null; persist(providers.filter { it.id != provider.id }) }.padding(2.dp))
@@ -156,7 +163,7 @@ fun ProviderAiSection() {
                                 scope.launch { status = withContext(Dispatchers.IO) { runCatching {
                                     val (code, text) = httpJson(provider, "/models", null)
                                     if (code in 200..299) "Koneksi " + provider.name + " OK, " + JSONObject(text).optJSONArray("data")?.length() + " model"
-                                    else "Koneksi " + provider.name + " gagal HTTP " + code + ": " + safeText(provider, text).take(180)
+                                    else "Koneksi " + provider.name + " gagal HTTP " + code + ": " + safeText(provider, text).take(80)
                                 }.getOrElse { "Koneksi " + provider.name + " gagal: " + safeText(provider, it.message ?: "") } }; busy = false }
                             }
                         }.padding(2.dp))
@@ -168,14 +175,15 @@ fun ProviderAiSection() {
                                         .put("max_tokens", 50)
                                     val (code, text) = httpJson(provider, "/chat/completions", body)
                                     if (code in 200..299) JSONObject(text).getJSONArray("choices").getJSONObject(0).getJSONObject("message").optString("content")
-                                    else "Chat " + provider.name + " gagal HTTP " + code + ": " + safeText(provider, text).take(220)
+                                    else "Chat " + provider.name + " gagal HTTP " + code + ": " + safeText(provider, text).take(80)
                                 }.getOrElse { "Chat " + provider.name + " gagal: " + safeText(provider, it.message ?: "") } }; busy = false }
                             }
                         }.padding(2.dp))
                     }
+                    }
                 }
             }
-            if (status.isNotBlank()) Text(status, fontFamily = NeueEinstellung, fontSize = 12.sp, color = p.ink)
+            if (status.isNotBlank()) Text(status.replace(Regex("\\s+"), " "), fontFamily = NeueEinstellung, fontSize = 12.sp, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             editing?.let { draft ->
                 var name by remember(draft.id) { mutableStateOf(draft.name) }
                 var baseUrl by remember(draft.id) { mutableStateOf(draft.baseUrl) }

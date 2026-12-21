@@ -1045,6 +1045,8 @@ fun AktivitasPage(
         // Alat bantu (spek drawer): grid 2, kartu radius 22.
         // Youai (Bos): Sinkron kuota, Obrolan agen, Glass Lab
         // dihapus dari Tools — tinggal Backup + Restore.
+        // Provider AI paling atas Tools (Bos), kartu lipat.
+        ProviderAiSection()
         val tools = listOf(
             Triple(painterResource(R.drawable.ic_dz_download), "Backup", onExportBackup),
             Triple(painterResource(R.drawable.ic_dz_rotate), "Restore", onImportBackup),
@@ -1111,9 +1113,6 @@ fun AktivitasPage(
                 )
             }
         }
-        // Provider AI umum (Bos): kartu CRUD + Tes Koneksi + Chat Tes,
-        // preset Fosta/Relay/Bansos, key lokal tidak ikut backup.
-        ProviderAiSection()
         // v0.4.62 urutan final Bos: Tools, Rincian (Sesi),
         // Statistik aktivitas, Grafik.
         // Kartu Sesi (telemetri lokal — WebView hangat, cookie, RAM).
