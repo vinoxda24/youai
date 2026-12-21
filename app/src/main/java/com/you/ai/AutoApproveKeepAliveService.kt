@@ -86,17 +86,20 @@ class AutoApproveKeepAliveService : Service() {
 
     private fun ensureChannel() {
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-        if (nm.getNotificationChannel(CHANNEL_ID) == null) {
-            nm.createNotificationChannel(
-                NotificationChannel(
-                    CHANNEL_ID, "Auto Approve L3",
-                    NotificationManager.IMPORTANCE_LOW,
-                ).apply {
-                    description = "Menjaga Auto Approve tetap jalan di background"
-                    setShowBadge(false)
-                }
-            )
-        }
+        // Kategori sendiri, terpisah dari Penjaga Chat Grup.
+        // createNotificationChannel memperbarui nama/deskripsi
+        // channel lama; importance pilihan user tidak ditimpa.
+        nm.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_ID, "Auto Acc L3",
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                description = "Menjaga Auto Acc tetap jalan di background"
+                setShowBadge(false)
+                setSound(null, null)
+                enableVibration(false)
+            }
+        )
     }
 
     private fun buildNotification(): Notification {

@@ -109,7 +109,7 @@ class BridgePollingService : Service() {
         // dibekukan/dibunuh saat app background, WebSocket +
         // polling mati, pesan grup asli tidak pernah jadi bubble
         // (Tes Bubble jalan karena app sedang foreground).
-        // Notifikasi FGS tetap senyap: channel IMPORTANCE_MIN +
+        // Notifikasi FGS tetap senyap: channel IMPORTANCE_LOW +
         // VISIBILITY_SECRET + FOREGROUND_SERVICE_DEFERRED.
         runCatching { ensureChannel() }
         // v0.2.6: daftar token FCM juga dari service — bubble
@@ -1203,10 +1203,13 @@ class BridgePollingService : Service() {
         runCatching { manager.deleteNotificationChannel(LEGACY_CHANNEL_ID) }
         runCatching { manager.deleteNotificationChannel(PREV_CHANNEL_ID) }
         runCatching { manager.deleteNotificationChannel(OLD_CHANNEL_ID) }
-        // v0.4.48 (Bos): notif senyap penjaga masih nongol di lock
-        // screen HP Bos. Channel v3 yang sudah terlanjur dibuat di HP
-        // tidak bisa diubah visibility/importance-nya dari kode, jadi
-        // hapus v3 dan pakai ID baru v4 MIN + SECRET segar.
+        // v0.4.50 (Bos): channel v4 IMPORTANCE_MIN masih nongol di
+        // lock screen TECNO. Android memang tidak menganjurkan MIN
+        // buat foreground service; sistem bisa menaikkan tampilannya.
+        // Pakai ID v5 baru IMPORTANCE_LOW + VISIBILITY_SECRET:
+        // kategori terpisah, senyap, tidak tampil di lock screen,
+        // service tetap foreground/hidup. Kategori ini juga bisa
+        // dimatikan Bos sendiri tanpa mematikan notif pesan/Auto Acc.
         runCatching { manager.deleteNotificationChannel(V3_CHANNEL_ID) }
         // v1.9.169: channel notifikasi startForeground WAJIB ada.
         // v1.9.166 menghapus CHANNEL_ID di sini lalu buildNotification
@@ -1218,17 +1221,21 @@ class BridgePollingService : Service() {
             manager.createNotificationChannel(
                 NotificationChannel(
                     CHANNEL_ID,
-                    "Chat Bridge",
-                    NotificationManager.IMPORTANCE_MIN
+                    "Penjaga Chat Grup",
+                    NotificationManager.IMPORTANCE_LOW
                 ).apply {
-                    description = "Menjaga chat grup Bridge di latar belakang"
+                    description = "Penjaga chat grup di latar belakang. Boleh dimatikan, service tetap jalan"
                     setShowBadge(false)
                     setSound(null, null)
                     enableVibration(false)
+                    enableLights(false)
                     lockscreenVisibility = Notification.VISIBILITY_SECRET
                 }
             )
         }
+        // Channel lama dibuang sesudah v5 siap, biar kategori di
+        // pengaturan HP tidak dobel dan notif lama tidak nyangkut.
+        runCatching { manager.deleteNotificationChannel(V4_CHANNEL_ID) }
     }
 
     private fun buildNotification(): Notification {
@@ -1246,7 +1253,7 @@ class BridgePollingService : Service() {
         // v0.4.48 (Bos): notif penjaga ini wajib ada selama service
         // foreground hidup (aturan Android, tidak bisa dihapus total
         // tanpa mematikan penjaga chat). Disembunyikan semaksimal
-        // mungkin: channel MIN + VISIBILITY_SECRET (tidak tampil di
+        // mungkin: channel LOW + VISIBILITY_SECRET (tidak tampil di
         // lock screen), senyap, tanpa badge, dan TIDAK ongoing lagi
         // supaya bisa digeser hilang dari shade (Android 14+ service
         // tetap jalan). Notifikasi pesan asli channel terpisah,
@@ -1258,7 +1265,7 @@ class BridgePollingService : Service() {
             .setOngoing(false)
             .setAutoCancel(false)
             .setOnlyAlertOnce(true)
-            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
             .setSilent(true)
             .setLocalOnly(true)
             .setVisibility(NotificationCompat.VISIBILITY_SECRET)
@@ -1274,7 +1281,8 @@ class BridgePollingService : Service() {
         const val EXTRA_NOTIFICATION_MS = "notification_ms"
         const val EXTRA_GROUP_ID = "bridge_group_id"
 
-        private const val CHANNEL_ID = "bridge_polling_hidden_v4"
+        private const val CHANNEL_ID = "bridge_guardian_secret_v5"
+        private const val V4_CHANNEL_ID = "bridge_polling_hidden_v4"
         private const val V3_CHANNEL_ID = "bridge_polling_hidden_v3"
         private const val OLD_CHANNEL_ID = "bridge_polling_hidden_v2"
         private const val PREV_CHANNEL_ID = "bridge_polling_min"

@@ -168,7 +168,7 @@ object MuseNotificationHelper {
         }
         val groupBubbleChannel = NotificationChannel(
             CHANNEL_GROUP_MESSAGES,
-            "Chat Grup You Ai",
+            "Pesan Chat Grup",
             NotificationManager.IMPORTANCE_DEFAULT
         ).apply {
             description = "Pesan grup (notifikasi biasa, tanpa heads-up)"
