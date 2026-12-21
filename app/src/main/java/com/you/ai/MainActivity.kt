@@ -899,10 +899,15 @@ class MainActivity : ComponentActivity() {
     // terasa restart sendiri).
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= TRIM_MEMORY_RUNNING_LOW &&
-            relayRunningGroupId == null && autoRunningGroupId == null
-        ) {
-            webViewManager.pauseAllWebViews()
+        if (level >= TRIM_MEMORY_RUNNING_LOW) {
+            // v0.4.58: buang WebView hangat tertua sampai sisa 3
+            // (yang terpasang = aktif/giliran relay dilindungi),
+            // jalan walau Auto Approve/rotasi menyala.
+            webViewManager.trimWarmWebViews()
+            warmAccountIds = webViewManager.warmAccountIds
+            if (relayRunningGroupId == null && autoRunningGroupId == null) {
+                webViewManager.pauseAllWebViews()
+            }
         }
     }
 

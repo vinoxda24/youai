@@ -160,16 +160,30 @@ class MuseWebViewManager {
     // di-pause selama saklar Auto Approve menyala.
     private val autoApproveHandler = Handler(Looper.getMainLooper())
     private var autoApproveLoopStarted = false
+    private var backgroundScanIndex = 0
     private fun startAutoApproveLoop() {
         if (autoApproveLoopStarted) return
         autoApproveLoopStarted = true
         val tick = object : Runnable {
             override fun run() {
                 runCatching {
-                    val views = cachedWebViews.values.toList()
-                    val ctx = views.firstOrNull()?.context
+                    // v0.4.58 (Bos: biar enteng): SATU pemilik tick.
+                    // WebView terpasang (akun aktif / giliran relay di
+                    // panggung) di-scan tiap siklus; akun latar
+                    // bergantian satu per siklus, cukup resumeTimers
+                    // + scan tanpa onResume (render latar). Auto
+                    // Approve akun lain tetap jalan, bebannya turun.
+                    val entries = cachedWebViews.entries.toList()
+                    val ctx = entries.firstOrNull()?.value?.context
                     if (ctx != null && AutoApproveStore.isEnabled(ctx)) {
-                        views.forEach { wv ->
+                        val attached = entries.filter { it.value.isAttachedToWindow }
+                        val background = entries.filter { !it.value.isAttachedToWindow }
+                        val targets = attached.map { it.value }.toMutableList()
+                        if (background.isNotEmpty()) {
+                            targets += background[backgroundScanIndex % background.size].value
+                            backgroundScanIndex++
+                        }
+                        targets.forEach { wv ->
                             runCatching {
                                 wv.resumeTimers()
                                 wv.evaluateJavascript(AUTO_APPROVE_JS, null)
@@ -183,18 +197,13 @@ class MuseWebViewManager {
         autoApproveHandler.postDelayed(tick, 2000)
     }
 
-    /** v0.1.32 L3: dipanggil foreground service tiap 2 detik —
-     *  timer JS + WebView semua akun warm tetap hidup dan scan
-     *  Auto Approve jalan walau app di background/layar mati. */
+    /** v0.1.32 L3: dipanggil foreground service tiap 2 detik.
+     *  v0.4.58: tidak lagi scan sendiri (dulu JS yang sama jalan
+     *  dobel + onResume semua WebView tiap siklus); cukup
+     *  pastikan satu loop Auto Approve di atas tetap jalan
+     *  walau app di background/layar mati. */
     fun keepAliveTick() {
         startAutoApproveLoop()
-        cachedWebViews.values.toList().forEach { wv ->
-            runCatching {
-                wv.resumeTimers()
-                wv.onResume()
-                wv.evaluateJavascript(AUTO_APPROVE_JS, null)
-            }
-        }
     }
 
     fun setAccountEventCallbacks(
@@ -546,6 +555,20 @@ class MuseWebViewManager {
     private fun evictOldestWarmIfNeeded(exceptId: String) {
         while (cachedWebViews.size >= MAX_WARM_WEBVIEWS) {
             val victim = cachedWebViews.keys.firstOrNull { it != exceptId } ?: break
+            destroyWebView(victim, clearCache = false)
+        }
+    }
+
+    /** v0.4.58 (Bos: biar enteng): tekanan memori — buang WebView
+     *  hangat tertua (LRU) sampai sisa [keep], kecuali yang lagi
+     *  terpasang (akun aktif / giliran relay). Jalan walau Auto
+     *  Approve menyala; akun yang dibuang dibangun lagi saat
+     *  dibuka/gilirannya tiba, sesi/cookie tetap di profil.
+     *  Batas hangat normal tetap MAX_WARM_WEBVIEWS untuk rotasi. */
+    fun trimWarmWebViews(keep: Int = 3) {
+        while (cachedWebViews.size > keep) {
+            val victim = cachedWebViews.entries
+                .firstOrNull { !it.value.isAttachedToWindow }?.key ?: break
             destroyWebView(victim, clearCache = false)
         }
     }
