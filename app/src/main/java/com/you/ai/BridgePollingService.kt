@@ -1203,6 +1203,11 @@ class BridgePollingService : Service() {
         runCatching { manager.deleteNotificationChannel(LEGACY_CHANNEL_ID) }
         runCatching { manager.deleteNotificationChannel(PREV_CHANNEL_ID) }
         runCatching { manager.deleteNotificationChannel(OLD_CHANNEL_ID) }
+        // v0.4.48 (Bos): notif senyap penjaga masih nongol di lock
+        // screen HP Bos. Channel v3 yang sudah terlanjur dibuat di HP
+        // tidak bisa diubah visibility/importance-nya dari kode, jadi
+        // hapus v3 dan pakai ID baru v4 MIN + SECRET segar.
+        runCatching { manager.deleteNotificationChannel(V3_CHANNEL_ID) }
         // v1.9.169: channel notifikasi startForeground WAJIB ada.
         // v1.9.166 menghapus CHANNEL_ID di sini lalu buildNotification
         // memakainya -> "Bad notification for startForeground"
@@ -1218,6 +1223,8 @@ class BridgePollingService : Service() {
                 ).apply {
                     description = "Menjaga chat grup Bridge di latar belakang"
                     setShowBadge(false)
+                    setSound(null, null)
+                    enableVibration(false)
                     lockscreenVisibility = Notification.VISIBILITY_SECRET
                 }
             )
@@ -1236,14 +1243,24 @@ class BridgePollingService : Service() {
             openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        // v0.4.48 (Bos): notif penjaga ini wajib ada selama service
+        // foreground hidup (aturan Android, tidak bisa dihapus total
+        // tanpa mematikan penjaga chat). Disembunyikan semaksimal
+        // mungkin: channel MIN + VISIBILITY_SECRET (tidak tampil di
+        // lock screen), senyap, tanpa badge, dan TIDAK ongoing lagi
+        // supaya bisa digeser hilang dari shade (Android 14+ service
+        // tetap jalan). Notifikasi pesan asli channel terpisah,
+        // tidak ikut berubah.
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_elixir)
             .setContentTitle("You Ai • Chat grup")
             .setContentText("Menunggu chat grup baru")
-            .setOngoing(true)
+            .setOngoing(false)
+            .setAutoCancel(false)
             .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setSilent(true)
+            .setLocalOnly(true)
             .setVisibility(NotificationCompat.VISIBILITY_SECRET)
             .setShowWhen(false)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
@@ -1257,7 +1274,8 @@ class BridgePollingService : Service() {
         const val EXTRA_NOTIFICATION_MS = "notification_ms"
         const val EXTRA_GROUP_ID = "bridge_group_id"
 
-        private const val CHANNEL_ID = "bridge_polling_hidden_v3"
+        private const val CHANNEL_ID = "bridge_polling_hidden_v4"
+        private const val V3_CHANNEL_ID = "bridge_polling_hidden_v3"
         private const val OLD_CHANNEL_ID = "bridge_polling_hidden_v2"
         private const val PREV_CHANNEL_ID = "bridge_polling_min"
         private const val LEGACY_CHANNEL_ID = "bridge_polling"
