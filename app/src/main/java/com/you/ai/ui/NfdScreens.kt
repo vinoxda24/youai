@@ -119,6 +119,24 @@ enum class NfdTab(val label: String, val icon: Int) {
     OBROLAN("Obrolan", R.drawable.ic_dz_message_square),
 }
 
+// v0.4.51 (Bos): satu registry menu bottom bar + drawer.
+// Id unik stabil; drawer menyaring id yang sudah tampil di
+// bottom bar supaya menu tidak dobel, tampilan tetap sama.
+private data class MenuRegistryItem(
+    val id: String,
+    val tab: NfdTab,
+    val drawerPriority: Int,
+)
+
+private val menuRegistry = listOf(
+    MenuRegistryItem("chat", NfdTab.CHAT, 5),
+    MenuRegistryItem("grup", NfdTab.GRUP, 0),
+    MenuRegistryItem("akun", NfdTab.AKUN, 2),
+    MenuRegistryItem("agen", NfdTab.AGEN, 4),
+    MenuRegistryItem("tools", NfdTab.AKTIVITAS, 1),
+    MenuRegistryItem("pengaturan", NfdTab.PENGATURAN, 3),
+)
+
 enum class NfdAccountFilter(val label: String) {
     SEMUA("All"), AKTIF("Aktif"), BATAS("Dekat batas"), ISTIRAHAT("Istirahat"),
 }
@@ -911,10 +929,7 @@ private fun BottomDrawerBar(
     val prefs = remember {
         context.getSharedPreferences("elixir_drawer", android.content.Context.MODE_PRIVATE)
     }
-    val defaultOrder = listOf(
-        NfdTab.CHAT, NfdTab.GRUP, NfdTab.AKUN,
-        NfdTab.AGEN, NfdTab.AKTIVITAS, NfdTab.PENGATURAN,
-    )
+    val defaultOrder = menuRegistry.distinctBy { it.id }.map { it.tab }
     var order by remember {
         val saved = prefs.getString("bottom_order", null)
             ?.split(",")
@@ -1228,15 +1243,23 @@ private fun BottomDrawerBar(
                         }
                     }
                 }
-                // v0.3.93 (Bos): isi menu pojok kiri =
-                // Grup/Tools/Akun/Pengaturan (+ tab tray lain
-                // mis. Agen/Chat bila sedang di tray, biar
-                // tetap bisa dibuka). Mode edit: tray saja.
+                // v0.4.51 (Bos/experimid): drawer mengambil
+                // registry yang sama, menyaring id yang sudah
+                // tampil di bottom bar, jadi tidak ada menu
+                // dobel. Urutan tampil tetap Grup/Tools/Akun/
+                // Pengaturan dulu, lalu tab tray lain
+                // (mis. Agen/Chat). Mode edit: tray saja.
+                val registryByTab = menuRegistry.associateBy { it.tab }
+                val barIds = barTabs.mapNotNull { registryByTab[it]?.id }.toSet()
+                val drawerRegistry = menuRegistry
+                    .filter { it.drawerPriority < 4 }
+                    .sortedBy { it.drawerPriority } +
+                    trayTabs.mapNotNull { registryByTab[it] }
                 val menuTabs = if (editing) trayTabs
-                    else (listOf(
-                        NfdTab.GRUP, NfdTab.AKTIVITAS,
-                        NfdTab.AKUN, NfdTab.PENGATURAN,
-                    ) + trayTabs).distinct()
+                    else drawerRegistry
+                        .distinctBy { it.id }
+                        .filter { it.id !in barIds }
+                        .map { it.tab }
                 menuTabs.forEachIndexed { menuIndex, tab ->
                     key(tab) {
                       AnimatedVisibility(
