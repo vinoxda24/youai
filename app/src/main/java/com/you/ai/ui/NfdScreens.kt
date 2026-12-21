@@ -1616,6 +1616,52 @@ private fun ElixirTopBar(
 // ======================================================================
 
 @Composable
+private fun SettingGroupLabel(text: String) {
+    Text(
+        text = text.uppercase(),
+        fontFamily = NeueEinstellung, fontWeight = FontWeight.Bold,
+        fontSize = 11.5.sp, color = NfdColors.inkSoft, maxLines = 1,
+        modifier = Modifier.padding(start = 4.dp, top = 2.dp),
+    )
+}
+
+@Composable
+private fun SettingSegmented(options: List<Pair<String, Boolean>>, onPick: (Int) -> Unit) {
+    val p = NfdColors
+    Row(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(999.dp))
+            .background(p.glassSoft).border(1.dp, p.edge, RoundedCornerShape(999.dp))
+            .padding(3.dp),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        options.forEachIndexed { i, (label, on) ->
+            Box(
+                modifier = Modifier.weight(1f).clip(RoundedCornerShape(999.dp))
+                    .then(if (on) Modifier.background(p.btn) else Modifier)
+                    .clickable { onPick(i) }
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label, fontFamily = NeueEinstellung,
+                    fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
+                    color = if (on) p.btnInk else p.ink, maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingLabel(text: String) {
+    Text(
+        text = text, fontFamily = NeueEinstellung,
+        fontWeight = FontWeight.SemiBold, fontSize = 13.6.sp,
+        color = NfdColors.ink, maxLines = 1,
+    )
+}
+
+@Composable
 private fun PengaturanPage(
     tabStyle: String = "ikon",
     onTabStyleChange: (String) -> Unit = {},
@@ -1631,39 +1677,25 @@ private fun PengaturanPage(
     val drawerPrefsForAuto = remember {
         context.getSharedPreferences("elixir_drawer", android.content.Context.MODE_PRIVATE)
     }
+    var autoDownload by remember {
+        mutableStateOf(drawerPrefsForAuto.getBoolean("auto_download_attachments", true))
+    }
+    // v0.4.46 (Bos): Pengaturan dirapihin — grup Tampilan/Umum/Koneksi,
+    // label pendek, teks panjang dibuang, pilihan pil segmented.
+    // Server/Auto Approve/Backup tetap di Tools (V200), ngga dobel.
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Youai: fitur glass (Material/Glass Lab/Wallpaper) dihapus full.
-        // --- Tema (Bos v0.4.1: kartu Heads-up/Tes Heads-up dihapus) ---
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-        GlassCard(
-            modifier = Modifier.weight(1f),
-            shape = RoundedCornerShape(ElixirSpec.CardRadius),
-        ) {
+        SettingGroupLabel("Tampilan")
+        GlassCard(shape = RoundedCornerShape(ElixirSpec.CardRadius)) {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 15.dp),
+                modifier = Modifier.fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(
-                    text = "Tema",
-                    fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.2.sp, color = p.ink, maxLines = 1,
-                )
-                Spacer(modifier = Modifier.height(10.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = if (lab.darkMode) "Hitam" else "Putih",
-                        fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.6.sp, color = p.ink, maxLines = 1,
-                    )
+                    SettingLabel("Tema " + if (lab.darkMode) "Hitam" else "Putih")
                     Spacer(modifier = Modifier.weight(1f))
                     PillSwitch(
                         checked = lab.darkMode,
@@ -1671,110 +1703,72 @@ private fun PengaturanPage(
                         onCheckedChange = { GlassLabState.update(context, lab.copy(darkMode = it)) },
                     )
                 }
-                Spacer(modifier = Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "Sistem",
-                        fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.6.sp, color = p.ink, maxLines = 1,
-                    )
+                    SettingLabel("Ikut Sistem")
                     Spacer(modifier = Modifier.weight(1f))
                     PillSwitch(
                         checked = lab.followSystem,
                         onCheckedChange = { GlassLabState.update(context, lab.copy(followSystem = it)) },
                     )
                 }
+                SettingLabel("Drawer")
+                SettingSegmented(
+                    listOf("Samping" to !drawerBawah, "Bawah" to drawerBawah),
+                ) { onDrawerBawahChange(it == 1) }
+                SettingLabel("Tab")
+                SettingSegmented(
+                    listOf(
+                        "Ikon" to (tabStyle == "ikon"),
+                        "Nama" to (tabStyle == "nama"),
+                        "Ikon+Nama" to (tabStyle == "ikon_nama"),
+                    ),
+                ) { onTabStyleChange(listOf("ikon", "nama", "ikon_nama")[it]) }
             }
         }
-        }
-        // --- Drawer Samping/Bawah (Bos v0.3.81) ---
+        SettingGroupLabel("Umum")
         GlassCard(shape = RoundedCornerShape(ElixirSpec.CardRadius)) {
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp)) {
-                Text(
-                    text = "Drawer",
-                    fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.2.sp, color = p.ink,
-                )
-                // v0.3.82 (Bos): pilihan Samping/Bawah sebaris
-                // kanan-kiri, jangan bertumpuk ke bawah.
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    SettingRadioRow(
-                        label = "Samping",
-                        selected = !drawerBawah,
-                        modifier = Modifier.weight(1f),
-                        onClick = { onDrawerBawahChange(false) },
-                    )
-                    SettingRadioRow(
-                        label = "Bawah",
-                        selected = drawerBawah,
-                        modifier = Modifier.weight(1f),
-                        onClick = { onDrawerBawahChange(true) },
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        SettingLabel("Update Otomatis")
+                        Text(
+                            text = "APK baru terunduh, ketuk notif buat instal",
+                            fontFamily = NeueEinstellung, fontSize = 12.sp, color = p.inkSoft,
+                        )
+                    }
+                    PillSwitch(
+                        checked = autoDownload,
+                        onCheckedChange = { on ->
+                            autoDownload = on
+                            drawerPrefsForAuto.edit()
+                                .putBoolean("auto_download_attachments", on).apply()
+                        },
                     )
                 }
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "Tampilan tab",
-                    fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.6.sp, color = p.ink, maxLines = 1,
-                )
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    SettingRadioRow(
-                        label = "Ikon",
-                        selected = tabStyle == "ikon",
-                        modifier = Modifier.weight(1f),
-                        onClick = { onTabStyleChange("ikon") },
-                    )
-                    SettingRadioRow(
-                        label = "Nama",
-                        selected = tabStyle == "nama",
-                        modifier = Modifier.weight(1f),
-                        onClick = { onTabStyleChange("nama") },
-                    )
-                    SettingRadioRow(
-                        label = "Ikon+Nama",
-                        selected = tabStyle == "ikon_nama",
-                        modifier = Modifier.weight(1f),
-                        onClick = { onTabStyleChange("ikon_nama") },
-                    )
-                }
-                // v0.3.99 (Bos): ON/OFF download otomatis lampiran/APK.
-                var autoDownload by remember {
-                    mutableStateOf(drawerPrefsForAuto.getBoolean("auto_download_attachments", true))
-                }
-                SettingSwitchRow(
-                    label = "Update + download otomatis APK",
-                    sub = "ON: app cek room rilis sendiri, APK baru terunduh+terverifikasi ke Download/YouAi, muncul notif ketuk buat instal. OFF: unduh pas diklik saja.",
-                    checked = autoDownload,
-                    onChange = { on ->
-                        autoDownload = on
-                        drawerPrefsForAuto.edit().putBoolean("auto_download_attachments", on).apply()
-                    },
-                )
-                Text(
-                    text = "Mode Bawah: bar bawah maks 4 slot, ketuk tab pojok kiri yang aktif buat menu Grup/Tools/Akun/Pengaturan di pojok kiri, tekan lama ikon buat atur letaknya.",
-                    fontFamily = NeueEinstellung, fontSize = 12.16.sp, color = p.inkSoft,
-                )
             }
         }
-        // --- Proxy per Akun (Bos v0.1.32) ---
+        SettingGroupLabel("Koneksi")
         GlassCard(shape = RoundedCornerShape(ElixirSpec.CardRadius)) {
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp)) {
-                Text(
-                    text = "Proxy per Akun",
-                    fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.2.sp, color = p.ink,
-                )
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 val proxyOnCount = accounts.count {
                     ProxyManager.accountEnabled(context, it.id) &&
                         ProxyManager.accountHost(context, it.id).isNotBlank()
                 }
-                Text(
-                    text = if (proxyOnCount > 0) "$proxyOnCount akun pakai proxy"
-                    else "Belum ada akun pakai proxy",
-                    fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft,
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SettingLabel("Proxy per Akun")
+                    Spacer(modifier = Modifier.weight(1f))
+                    Text(
+                        text = if (proxyOnCount > 0) "$proxyOnCount aktif" else "Mati",
+                        fontFamily = NeueEinstellung, fontSize = 12.5.sp, color = p.inkSoft,
+                    )
+                }
+                WideButton(
+                    text = "Buka Proxy", primary = false, withBg = true,
+                    onClick = { showProxyPanel = true },
                 )
-                Spacer(modifier = Modifier.height(10.dp))
-                WideButton(text = "Buka Proxy per Akun", primary = false, withBg = true, onClick = { showProxyPanel = true })
             }
         }
         Spacer(modifier = Modifier.height(28.dp))
