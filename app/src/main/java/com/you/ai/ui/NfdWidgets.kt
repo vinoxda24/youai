@@ -636,7 +636,7 @@ fun MessageBubble(
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = mentionAnnotated(quoteText),
+                            text = androidx.compose.runtime.remember(quoteText) { mentionAnnotated(quoteText) },
                             fontFamily = NeueEinstellung, fontSize = 12.sp,
                             color = if (me) meText.copy(alpha = 0.92f) else p.inkSoft,
                             maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -772,7 +772,7 @@ fun MessageBubble(
                     Text(
                 // v0.4.11 (Bos): semua @tag + nama anggota polos
                 // tampil tanpa "@", tebal lavender terang sama.
-                text = mentionAnnotated(displayText),
+                text = androidx.compose.runtime.remember(displayText) { mentionAnnotated(displayText) },
                 fontFamily = NeueEinstellung,
                 fontWeight = if (me) FontWeight.SemiBold else FontWeight.Normal,
                 fontSize = 14.4.sp,

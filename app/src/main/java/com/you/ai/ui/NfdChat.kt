@@ -64,6 +64,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontStyle
@@ -1431,7 +1434,15 @@ fun NfdGroupChat(
     val clipboard = LocalClipboardManager.current
     val listState = rememberLazyListState()
     val lastReadAtOpen = remember(group.id) { context.getSharedPreferences("elixir_group_read", android.content.Context.MODE_PRIVATE).getLong("last_read_" + group.id, 0L) }
-    LaunchedEffect(listState.firstVisibleItemIndex, group.id) { context.getSharedPreferences("elixir_scroll", android.content.Context.MODE_PRIVATE).edit().putInt(group.id, listState.firstVisibleItemIndex).apply() }
+    // v0.4.54 (Bos: lag ANR): posisi scroll disimpan sekali
+    // sesudah scroll berhenti, bukan edit SharedPreferences
+    // tiap indeks item berubah selama scroll cepat.
+    LaunchedEffect(listState.isScrollInProgress, group.id) {
+        if (!listState.isScrollInProgress) {
+            context.getSharedPreferences("elixir_scroll", android.content.Context.MODE_PRIVATE)
+                .edit().putInt(group.id, listState.firstVisibleItemIndex).apply()
+        }
+    }
     var input by remember(group.id) { mutableStateOf(context.getSharedPreferences("elixir_drafts", android.content.Context.MODE_PRIVATE).getString(group.id, "") ?: "") }
     LaunchedEffect(input, group.id) { context.getSharedPreferences("elixir_drafts", android.content.Context.MODE_PRIVATE).edit().putString(group.id, input).apply() }
     // v0.1.6: topik Tanya Jawab (dulu di kartu daftar grup).
@@ -1482,7 +1493,13 @@ fun NfdGroupChat(
     // berjalan (progres:, belum jadi/stuck/gagal — pemetaan
     // sama persis panel tugas, tugas disembunyikan tidak
     // dihitung) -> border bubble chatnya berdenyut kuning.
-    val runningTaskLabels = remember(messages, hiddenTaskIds, taskNowMs) {
+    // v0.4.54: parse seluruh riwayat di Default, main thread
+    // cuma menerapkan hasil (nilai lama tetap tampil selama
+    // parse berikutnya jalan).
+    val runningTaskLabels by produceState<Set<String>>(
+        emptySet(), messages, hiddenTaskIds, taskNowMs,
+    ) {
+        value = withContext(Dispatchers.Default) {
         messages
             .filter { message ->
                 message.senderId.startsWith("bridge:") &&
@@ -1504,6 +1521,7 @@ fun NfdGroupChat(
             }
             .map { it.senderLabel }
             .toSet()
+        }
     }
     // v0.1.51 (Bos: indikator sedang bekerja kayak Muse, ke semua
     // anggota, di header bawah nama chat, hilang saat selesai):
@@ -1541,7 +1559,11 @@ fun NfdGroupChat(
     // v0.4.22: baris marker vote teks tidak tampil mentah di chat;
     // teks penjelasan sesudahnya tetap tampil.
     // v0.4.24: di-remember, regex marker tidak jalan tiap recompose.
-    val cleanMessages = remember(messages) { messages.mapNotNull { msg ->
+    val cleanMessages by produceState<List<LocalGroupMessage>>(
+        emptyList(), messages,
+    ) {
+        value = withContext(Dispatchers.Default) {
+            messages.mapNotNull { msg ->
         // v0.3.58 (Bos): format [roadmap]/[progres] tidak tampil
         // di chat; panel roadmap + lampu PP tetap membacanya dari
         // `messages` mentah di bawah.
@@ -1552,11 +1574,34 @@ fun NfdGroupChat(
         if (stripped == msg.text) msg
         else if (stripped.isBlank() && msg.attachmentUri == null && msg.attachments.isEmpty()) null
         else msg.copy(text = stripped)
-    } }
-    val shownMessages = if (chatQuery.isBlank()) cleanMessages else cleanMessages.filter {
-        it.text.contains(chatQuery, ignoreCase = true) ||
-            it.senderLabel.contains(chatQuery, ignoreCase = true)
+            }
+        }
     }
+    val shownMessages by produceState<List<LocalGroupMessage>>(
+        emptyList(), cleanMessages, chatQuery,
+    ) {
+        value = if (chatQuery.isBlank()) cleanMessages
+        else withContext(Dispatchers.Default) {
+            cleanMessages.filter {
+                it.text.contains(chatQuery, ignoreCase = true) ||
+                    it.senderLabel.contains(chatQuery, ignoreCase = true)
+            }
+        }
+    }
+    // v0.4.54 (Bos: lag ANR skipped frames ribuan): render
+    // chat dibatasi jendela pesan terakhir; riwayat penuh
+    // tetap ada di shownMessages, tombol di atas daftar
+    // memuat 150 pesan lama berikutnya tanpa menghapus
+    // apa pun. Cari + lompat kutipan memperluas jendela
+    // sampai targetnya masuk.
+    var renderWindow by remember(group.id, chatQuery) {
+        mutableIntStateOf(150)
+    }
+    val windowedMessages = remember(shownMessages, renderWindow) {
+        if (shownMessages.size <= renderWindow) shownMessages
+        else shownMessages.takeLast(renderWindow)
+    }
+    val hiddenOlderCount = shownMessages.size - windowedMessages.size
     // Menu long-press gelembung: Salin (+ Edit untuk pesan sendiri).
     var msgMenu by remember { mutableStateOf<LocalGroupMessage?>(null) }
     // v0.3.5 (Bos): mode Pilih teks ala Telegram — id pesan yang
@@ -1601,8 +1646,12 @@ fun NfdGroupChat(
             refreshTick++
         }
     }
-    val pinnedMsg = remember(pinTick, refreshTick, messages.size) {
-        runCatching { TeamStore.pinned(context, group.id, group.name) }.getOrNull()
+    val pinnedMsg by produceState<com.you.ai.PinnedMessage?>(
+        null, pinTick, refreshTick, messages.size,
+    ) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { TeamStore.pinned(context, group.id, group.name) }.getOrNull()
+        }
     }
     // v0.1.8: polling aktif di grup ini (TeamStore) — dibaca ulang
     // tiap refreshTick supaya polling/vote dari anggota lain ikut
@@ -1619,8 +1668,13 @@ fun NfdGroupChat(
             }
         }
     }
-    val polls = remember(pinTick, refreshTick, group.id, messages) {
-        runCatching { TeamStore.polls(context, group.id, group.name) }.getOrNull() ?: emptyList()
+    val polls by produceState<List<com.you.ai.TeamPoll>>(
+        emptyList(), pinTick, refreshTick, group.id, messages,
+    ) {
+        value = withContext(Dispatchers.IO) {
+            runCatching { TeamStore.polls(context, group.id, group.name) }
+                .getOrNull() ?: emptyList()
+        }
     }
     // v0.1.8: menu lampiran "+" + dialog buat polling.
     var attachMenuOpen by remember { mutableStateOf(false) }
@@ -1651,9 +1705,13 @@ fun NfdGroupChat(
     }
     // Waktu aktif terakhir per anggota (kunci kanonis, jadi varian
     // nama pengirim tetap nyambung ke chip label akun).
-    val lastActiveByLabel = remember(messages) {
-        messages.groupBy { canonicalMemberKey(it.senderLabel) }
-            .mapValues { (_, msgs) -> msgs.maxOf { it.epochMs } }
+    val lastActiveByLabel by produceState<Map<String, Long>>(
+        emptyMap(), messages,
+    ) {
+        value = withContext(Dispatchers.Default) {
+            messages.groupBy { canonicalMemberKey(it.senderLabel) }
+                .mapValues { (_, msgs) -> msgs.maxOf { it.epochMs } }
+        }
     }
     // v0.3.5 (Bos mau mengubah gelar anggota): gelar per label
     // anggota disimpan lokal, menimpa peran agen di chip.
@@ -1724,7 +1782,10 @@ fun NfdGroupChat(
             else -> "berjalan"
         }
     }
-    val roadmapTasks = remember(messages, hiddenTaskIds, taskNowMs) {
+    val roadmapTasks by produceState<List<RoadmapTask>>(
+        emptyList(), messages, hiddenTaskIds, taskNowMs, accounts, agents,
+    ) {
+        value = withContext(Dispatchers.Default) {
         val defs = linkedMapOf<Int, RoadmapTask>()
         val reports = mutableListOf<RoadmapTask>()
         messages.filter { it.id !in hiddenTaskIds }.forEach { message ->
@@ -1901,6 +1962,7 @@ fun NfdGroupChat(
             }
         }
         merged.values.sortedBy { it.no }
+        }
     }
     // Lampu PP: status paling aktif milik anggota itu.
     val memberTaskStatus = remember(roadmapTasks) {
@@ -1935,9 +1997,13 @@ fun NfdGroupChat(
             }
         }
     }
-    val checklistItems = remember(messages, hiddenTaskIds, group.id, accounts, agents) {
-        parseChecklistItems(messages, group.name, hiddenTaskIds) { raw ->
-            displayMemberLabel(raw)
+    val checklistItems by produceState<List<ChecklistItem>>(
+        emptyList(), messages, hiddenTaskIds, group.id, accounts, agents,
+    ) {
+        value = withContext(Dispatchers.Default) {
+            parseChecklistItems(messages, group.name, hiddenTaskIds) { raw ->
+                displayMemberLabel(raw)
+            }
         }
     }
     val checklistRemaining = checklistItems.filter { item ->
@@ -1955,7 +2021,10 @@ fun NfdGroupChat(
     // roadmap/jadwal HARI INI per anggota (selesai bobot 2,
     // laporan lain 1), biar kelihatan siapa peran terbanyak /
     // paling capek hari ini buat apresiasi.
-    val todayContributions = remember(messages, memberLabels, roadmapTasks) {
+    val todayContributions by produceState<List<Pair<String, Int>>>(
+        emptyList(), messages, memberLabels, roadmapTasks, accounts, agents,
+    ) {
+        value = withContext(Dispatchers.Default) {
         val startOfDay = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, 0)
             set(Calendar.MINUTE, 0)
@@ -2047,6 +2116,7 @@ fun NfdGroupChat(
             compareByDescending<Pair<String, Int>> { it.second }
                 .thenBy { it.first.lowercase() }
         )
+        }
     }
     // v0.4.10+v0.4.31 (Bos): MVP dapet titel emas selama
     // seminggu — pemegang MVP hari ini disimpan per proyek
@@ -2145,11 +2215,21 @@ fun NfdGroupChat(
     LaunchedEffect(scrollToMessageId) {
         if (scrollToMessageId != null) jumpTarget = scrollToMessageId
     }
-    LaunchedEffect(jumpTarget, shownMessages) {
+    LaunchedEffect(jumpTarget, shownMessages, windowedMessages) {
         val target = jumpTarget ?: return@LaunchedEffect
         val index = shownMessages.indexOfFirst { it.id == target }
         if (index >= 0) {
-            listState.scrollToItem(index)
+            // Target di luar jendela render: perluas dulu,
+            // riwayat tidak ada yang dibuang.
+            val needed = shownMessages.size - index
+            if (needed > renderWindow) {
+                renderWindow = needed
+                return@LaunchedEffect
+            }
+            listState.scrollToItem(
+                index - hiddenOlderCount +
+                    if (hiddenOlderCount > 0) 1 else 0,
+            )
             highlightId = target
             jumpTarget = null
             onScrollToMessageConsumed()
@@ -2170,8 +2250,16 @@ fun NfdGroupChat(
         delay(2500)
         if (highlightId == id) highlightId = null
     }
-    LaunchedEffect(shownMessages.size) {
-        if (jumpTarget == null && shownMessages.isNotEmpty()) listState.scrollToItem(shownMessages.lastIndex)
+    // Scroll bawah hanya saat pesan TERAKHIR berubah (pesan
+    // baru / pertama buka), bukan saat jendela diperluas ke
+    // pesan lama.
+    LaunchedEffect(windowedMessages.lastOrNull()?.id) {
+        if (jumpTarget == null && windowedMessages.isNotEmpty()) {
+            listState.scrollToItem(
+                windowedMessages.lastIndex +
+                    if (hiddenOlderCount > 0) 1 else 0,
+            )
+        }
     }
     // Keyboard ala Muse Multi v1.9.205: edge-to-edge membuat
     // adjustResize di Manifest diabaikan, jadi inset IME dipakai
@@ -2181,8 +2269,11 @@ fun NfdGroupChat(
     val density = LocalDensity.current
     val imeBottomPx = WindowInsets.ime.getBottom(density)
     LaunchedEffect(imeBottomPx) {
-        if (jumpTarget == null && imeBottomPx > 0 && shownMessages.isNotEmpty()) {
-            listState.scrollToItem(shownMessages.lastIndex)
+        if (jumpTarget == null && imeBottomPx > 0 && windowedMessages.isNotEmpty()) {
+            listState.scrollToItem(
+                windowedMessages.lastIndex +
+                    if (hiddenOlderCount > 0) 1 else 0,
+            )
         }
     }
     // v0.4.17: sub-composable hasil pecahan NfdGroupChat
@@ -3127,13 +3218,40 @@ fun NfdGroupChat(
         androidx.compose.runtime.LaunchedEffect(Unit) {
             com.you.ai.RelayRunStore.refreshPending(context)
         }
-        val queuedIds = remember(pendingRuns, shownMessages) {
-            queuedMessageIds(pendingRuns, shownMessages)
+        val queuedIds = remember(pendingRuns, windowedMessages) {
+            queuedMessageIds(pendingRuns, windowedMessages)
         }
-        val outboxEntries = remember(shownMessages, refreshTick) {
-            runCatching { com.you.ai.OutboxStore.entries(context) }.getOrDefault(emptyList())
-                .filter { it.groupId == group.id }
+        val outboxEntries by produceState<List<com.you.ai.OutboxEntry>>(
+            emptyList(), refreshTick, group.id,
+        ) {
+            value = withContext(Dispatchers.IO) {
+                runCatching { com.you.ai.OutboxStore.entries(context) }
+                    .getOrDefault(emptyList())
+                    .filter { it.groupId == group.id }
+            }
         }
+        // Cache per pengirim: label tampil, warna, akun PP
+        // tidak dihitung ulang tiap bubble tiap recompose.
+        val senderColorByKey = remember(agents) {
+            buildMap<String, Color> {
+                agents.forEach { agent ->
+                    val color = hexColor(agent.colorHex)
+                    val labelKey = canonicalMemberKey(agent.accountLabel)
+                    if (labelKey !in this) put(labelKey, color)
+                    val nameKey = canonicalMemberKey(agent.name)
+                    if (nameKey !in this) put(nameKey, color)
+                }
+            }
+        }
+        val displayLabelCache = remember(accounts, agents, memberAliases) {
+            mutableMapOf<String, String>()
+        }
+        fun cachedDisplayLabel(raw: String): String =
+            displayLabelCache.getOrPut(raw) { displayMemberLabel(raw) }
+        val senderAccountCache = remember(accounts, agents, memberAliases) {
+            mutableMapOf<String, MuseAccount?>()
+        }
+        val listScope = rememberCoroutineScope()
         Box(modifier = Modifier.weight(1f)) {
         LazyColumn(
             state = listState,
@@ -3154,12 +3272,54 @@ fun NfdGroupChat(
             ),
             verticalArrangement = Arrangement.spacedBy(11.dp),
         ) {
-            itemsIndexed(shownMessages, key = { _, it -> it.id }) { idx, msg ->
-                            val prevMsg = shownMessages.getOrNull(idx - 1)
-                val dayFmt = java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale("id", "ID"))
-                if (prevMsg == null || dayFmt.format(java.util.Date(prevMsg.epochMs)) != dayFmt.format(java.util.Date(msg.epochMs))) {
+            if (hiddenOlderCount > 0) {
+                item(key = "muat-pesan-lama") {
                     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        Text(text = dayFmt.format(java.util.Date(msg.epochMs)), fontFamily = NeueEinstellung, fontSize = 11.sp, color = p.inkSoft, modifier = Modifier.clip(RoundedCornerShape(999.dp)).nfdGlass(RoundedCornerShape(999.dp), p.glassSoft).padding(horizontal = 10.dp, vertical = 3.dp))
+                        Text(
+                            text = "Muat pesan lama (" + hiddenOlderCount + ")",
+                            fontFamily = NeueEinstellung,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.sp, color = p.gold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .nfdGlass(RoundedCornerShape(999.dp), p.glassSoft)
+                                .clickable {
+                                    val anchorIndex = listState.firstVisibleItemIndex
+                                    val anchorOffset = listState.firstVisibleItemScrollOffset
+                                    val added = minOf(150, hiddenOlderCount)
+                                    renderWindow += 150
+                                    listScope.launch {
+                                        delay(80)
+                                        // Jaga posisi baca: item yang
+                                        // tadi terlihat tetap di tempat
+                                        // sesudah pesan lama masuk di atas.
+                                        listState.scrollToItem(
+                                            anchorIndex + added -
+                                                if (added >= hiddenOlderCount) 1 else 0,
+                                            anchorOffset,
+                                        )
+                                    }
+                                }
+                                .padding(horizontal = 14.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+            }
+            itemsIndexed(windowedMessages, key = { _, it -> it.id }) { idx, msg ->
+                            val prevMsg = shownMessages.getOrNull(hiddenOlderCount + idx - 1)
+                val dayLabel = remember(msg.epochMs) {
+                    java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale("id", "ID"))
+                        .format(java.util.Date(msg.epochMs))
+                }
+                val prevDayLabel = remember(prevMsg?.epochMs) {
+                    prevMsg?.let {
+                        java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale("id", "ID"))
+                            .format(java.util.Date(it.epochMs))
+                    }
+                }
+                if (prevMsg == null || prevDayLabel != dayLabel) {
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Text(text = dayLabel, fontFamily = NeueEinstellung, fontSize = 11.sp, color = p.inkSoft, modifier = Modifier.clip(RoundedCornerShape(999.dp)).nfdGlass(RoundedCornerShape(999.dp), p.glassSoft).padding(horizontal = 10.dp, vertical = 3.dp))
                     }
                 }
                 if (lastReadAtOpen > 0 && msg.epochMs > lastReadAtOpen && (prevMsg == null || prevMsg.epochMs <= lastReadAtOpen)) {
@@ -3171,9 +3331,7 @@ fun NfdGroupChat(
                 }
                 val me = msg.senderId == "user"
                 val sys = msg.senderId == "system"
-                val senderColor = agents.firstOrNull {
-                    canonicalMemberKey(it.accountLabel) == canonicalMemberKey(msg.senderLabel) || canonicalMemberKey(it.name) == canonicalMemberKey(msg.senderLabel)
-                }?.let { hexColor(it.colorHex) }
+                val senderColor = senderColorByKey[canonicalMemberKey(msg.senderLabel)]
                 // v0.2.4 (Bos): geser bubble = auto kutip ala
                 // WhatsApp; lepas melewati ambang masuk mode balas.
                 // v0.3.5 (Bos): geser ke kanan saja, ke kiri mati.
@@ -3226,8 +3384,8 @@ fun NfdGroupChat(
                             )
                         }
                         MessageBubble(
-                            from = if (sys) null else displayMemberLabel(msg.senderLabel),
-                            displayName = { displayMemberLabel(it) },
+                            from = if (sys) null else cachedDisplayLabel(msg.senderLabel),
+                            displayName = { cachedDisplayLabel(it) },
                             text = msg.text,
                             me = me,
                             sys = sys,
@@ -3269,8 +3427,10 @@ fun NfdGroupChat(
                     // PP pengirim (ketuk = ganti foto anggota itu).
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                         AccountAvatar(
-                            account = accountForMemberLabel(accounts, msg.senderLabel, agents, memberAliases),
-                            label = displayMemberLabel(msg.senderLabel),
+                            account = senderAccountCache.getOrPut(msg.senderLabel) {
+                                accountForMemberLabel(accounts, msg.senderLabel, agents, memberAliases)
+                            },
+                            label = cachedDisplayLabel(msg.senderLabel),
                             size = 32.dp,
                             ringColor = senderColor ?: p.gold2,
                             onClick = { profileLabel = msg.senderLabel },
@@ -3294,8 +3454,8 @@ fun NfdGroupChat(
                             )
                         }
                         MessageBubble(
-                            from = displayMemberLabel(msg.senderLabel),
-                            displayName = { displayMemberLabel(it) },
+                            from = cachedDisplayLabel(msg.senderLabel),
+                            displayName = { cachedDisplayLabel(it) },
                             text = msg.text,
                             me = false,
                             sys = false,

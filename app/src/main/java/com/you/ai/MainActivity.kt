@@ -634,8 +634,13 @@ class MainActivity : ComponentActivity() {
                     if (currentOpenGroup != null) {
                         // v0.1.1: urut kronologis (epochMs) — pesan
                         // tampil sesuai peringkat waktunya, bukan acak.
-                        val groupMsgs = groupMessages.filter { it.groupId == currentOpenGroup.id }
-                            .sortedBy { it.epochMs }
+                        // v0.4.54: filter+sort seluruh pesan
+                        // hanya bila daftar/grup berubah, bukan
+                        // tiap recompose layar utama.
+                        val groupMsgs = remember(groupMessages, currentOpenGroup.id) {
+                            groupMessages.filter { it.groupId == currentOpenGroup.id }
+                                .sortedBy { it.epochMs }
+                        }
                         NfdGroupChat(
                             group = currentOpenGroup,
                             messages = groupMsgs,
