@@ -457,6 +457,8 @@ fun NfdHome(
                             onOpenObrolan = { onTabSelected(NfdTab.OBROLAN) },
                             onExportBackup = actions.onExportBackup,
                             onImportBackup = actions.onImportBackup,
+                            onDriveBackup = actions.onDriveBackup,
+                            onDriveRestore = actions.onDriveRestore,
                             onSetWebViewPower = actions.onSetWebViewPower,
                         )
                         NfdTab.OBROLAN -> ObrolanPage(
@@ -489,10 +491,6 @@ fun NfdHome(
                             },
                             accounts = accounts,
                             onOpenGlassLab = { showGlassLab = true },
-                            onExportBackup = actions.onExportBackup,
-                            onImportBackup = actions.onImportBackup,
-                            onDriveBackup = actions.onDriveBackup,
-                            onDriveRestore = actions.onDriveRestore,
                         )
                     }
                 }
@@ -1625,10 +1623,6 @@ private fun PengaturanPage(
     onDrawerBawahChange: (Boolean) -> Unit = {},
     accounts: List<MuseAccount> = emptyList(),
     onOpenGlassLab: () -> Unit,
-    onExportBackup: () -> Unit,
-    onImportBackup: () -> Unit,
-    onDriveBackup: () -> Unit = {},
-    onDriveRestore: () -> Unit = {},
 ) {
     val p = NfdColors
     val context = LocalContext.current
@@ -1872,31 +1866,6 @@ private fun PengaturanPage(
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 WideButton(text = "Buka Proxy per Akun", primary = false, withBg = true, onClick = { showProxyPanel = true })
-            }
-        }
-        // --- Backup & Restore (Bos v0.1.91, v0.3.82 dipindah paling bawah): online Drive + offline file ---
-        GlassCard(shape = RoundedCornerShape(ElixirSpec.CardRadius)) {
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp)) {
-                Text(
-                    text = "Backup & Restore",
-                    fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.2.sp, color = p.ink,
-                )
-                Text(
-                    text = "Semua akun + sesi login. Drive: pilih akun Google dulu sebelum backup. Offline: Backup File langsung ke Download/YouAi, otomatis mingguan ke folder yang sama.",
-                    fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft,
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                // v0.3.82 (Bos): 4 tombol jadi 2 baris, 2 per baris kanan-kiri.
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WideButton(text = "Backup Drive", primary = true, modifier = Modifier.weight(1f), onClick = onDriveBackup)
-                    WideButton(text = "Restore Drive", primary = false, withBg = true, modifier = Modifier.weight(1f), onClick = onDriveRestore)
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WideButton(text = "Backup File", primary = false, withBg = true, modifier = Modifier.weight(1f), onClick = onExportBackup)
-                    WideButton(text = "Restore File", primary = false, withBg = true, modifier = Modifier.weight(1f), onClick = onImportBackup)
-                }
             }
         }
         Spacer(modifier = Modifier.height(28.dp))
@@ -2181,7 +2150,7 @@ private fun SettingSwitchRow(
 }
 
 @Composable
-private fun WideButton(text: String, primary: Boolean, withBg: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun WideButton(text: String, primary: Boolean, withBg: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val p = NfdColors
     Box(
         modifier = modifier

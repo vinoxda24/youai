@@ -1014,6 +1014,8 @@ fun AktivitasPage(
     onOpenObrolan: () -> Unit = {},
     onExportBackup: () -> Unit = {},
     onImportBackup: () -> Unit = {},
+    onDriveBackup: () -> Unit = {},
+    onDriveRestore: () -> Unit = {},
     onSetWebViewPower: (Boolean) -> Unit = {},
 ) {
     val p = NfdColors
@@ -1047,35 +1049,21 @@ fun AktivitasPage(
         // dihapus dari Tools — tinggal Backup + Restore.
         // Provider AI paling atas Tools (Bos), kartu lipat.
         ProviderAiSection()
-        val tools = listOf(
-            Triple(painterResource(R.drawable.ic_dz_download), "Backup", onExportBackup),
-            Triple(painterResource(R.drawable.ic_dz_rotate), "Restore", onImportBackup),
-        )
-        tools.chunked(2).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                row.forEach { (icon, label, action) ->
-                    GlassCard(
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.weight(1f),
-                        onClick = action,
-                    ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Icon(
-                                painter = icon,
-                                contentDescription = label,
-                                tint = p.gold2,
-                                modifier = Modifier.size(24.dp),
-                            )
-                            Spacer(modifier = Modifier.height(9.dp))
-                            Text(
-                                text = label,
-                                fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
-                                fontSize = 14.88.sp, color = p.ink, maxLines = 1,
-                            )
-                        }
-                    }
+        // Backup & Restore lengkap pindah ke Tools (Bos), dobel Pengaturan dihapus.
+        GlassCard(shape = RoundedCornerShape(16.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp)) {
+                Text("Backup & Restore", fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold, fontSize = 15.2.sp, color = p.ink)
+                Text("Semua akun + sesi login. Drive: pilih akun Google dulu sebelum backup. Offline: Backup File langsung ke Download/YouAi, otomatis mingguan ke folder yang sama.", fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft)
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WideButton(text = "Backup Drive", primary = true, modifier = Modifier.weight(1f), onClick = onDriveBackup)
+                    WideButton(text = "Restore Drive", primary = false, withBg = true, modifier = Modifier.weight(1f), onClick = onDriveRestore)
                 }
-                if (row.size < 2) Spacer(modifier = Modifier.weight(1f))
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WideButton(text = "Backup File", primary = false, withBg = true, modifier = Modifier.weight(1f), onClick = onExportBackup)
+                    WideButton(text = "Restore File", primary = false, withBg = true, modifier = Modifier.weight(1f), onClick = onImportBackup)
+                }
             }
         }
         // v0.4.67 (Bos: "Tambahin di tols"): saklar on/off WebView.
