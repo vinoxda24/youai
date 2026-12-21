@@ -136,16 +136,29 @@ fun ProviderAiSection() {
     var status by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var expandedId by remember { mutableStateOf<Long?>(null) }
+    // v0.4.57 (Bos): Provider AI lipat, tutup default.
+    var sectionOpen by remember { mutableStateOf(false) }
 
     fun persist(list: List<AiProvider>) { providers = list.toMutableList(); ProviderAiStore.save(context, providers) }
 
     GlassCard(shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Provider AI", fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, color = p.ink)
-                Text("Tambah", fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = p.gold2,
-                    modifier = Modifier.clickable { editing = AiProvider(System.currentTimeMillis(), "", "https://", "", "") }.padding(4.dp))
+            Row(
+                Modifier.fillMaxWidth().clickable { sectionOpen = !sectionOpen },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Provider AI", fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = p.ink)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (sectionOpen) {
+                        Text("Tambah", fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = p.gold2,
+                            modifier = Modifier.clickable { editing = AiProvider(System.currentTimeMillis(), "", "https://", "", "") }.padding(4.dp))
+                    }
+                    Text(if (sectionOpen) "Tutup" else "Buka", fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = p.gold2,
+                        modifier = Modifier.padding(4.dp))
+                }
             }
+            if (sectionOpen) {
             Text("Key lokal terenkripsi, tidak ikut backup.", fontFamily = NeueEinstellung, fontSize = 12.sp, color = p.inkSoft)
             providers.forEach { provider ->
                 val expanded = expandedId == provider.id
@@ -215,6 +228,7 @@ fun ProviderAiSection() {
                         Text("Batal", color = p.inkSoft, modifier = Modifier.clickable { editing = null }.padding(2.dp))
                     }
                 }
+            }
             }
         }
     }

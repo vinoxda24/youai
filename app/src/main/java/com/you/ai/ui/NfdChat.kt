@@ -1137,6 +1137,10 @@ fun AktivitasPage(
     var webViewOn by remember {
         mutableStateOf(com.you.ai.WebViewPowerStore.isEnabled(webViewCtx))
     }
+    // v0.4.57 (Bos): Tools kecilin — Sesi + log lipat,
+    // tutup default.
+    var sesiOpen by remember { mutableStateOf(false) }
+    var logOpen by remember { mutableStateOf(false) }
     // v0.1.8: pencarian top bar — filter umpan kejadian by teks/pengirim.
     val shownFeed = feedItems.filter {
         searchQuery.isBlank() ||
@@ -1167,15 +1171,15 @@ fun AktivitasPage(
         ToolsUpdateProxySection(accounts)
         // Backup & Restore lengkap pindah ke Tools (Bos), dobel Pengaturan dihapus.
         GlassCard(shape = RoundedCornerShape(16.dp)) {
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                 Text("Backup & Restore", fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold, fontSize = 15.2.sp, color = p.ink)
                 Text("Akun + sesi login, Drive atau file.", fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft)
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     WideButton(text = "Backup Drive", primary = false, withBg = true, modifier = Modifier.weight(1f), onClick = onDriveBackup)
                     WideButton(text = "Restore Drive", primary = false, withBg = true, modifier = Modifier.weight(1f), onClick = onDriveRestore)
                 }
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     WideButton(text = "Backup File", primary = false, withBg = true, modifier = Modifier.weight(1f), onClick = onExportBackup)
                     WideButton(text = "Restore File", primary = false, withBg = true, modifier = Modifier.weight(1f), onClick = onImportBackup)
@@ -1222,22 +1226,41 @@ fun AktivitasPage(
         // Kartu Sesi (telemetri lokal — WebView hangat, cookie, RAM).
         telemetry?.let { t ->
             GlassCard(shape = RoundedCornerShape(16.dp)) {
-                Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
-                    Text(
-                        text = "Sesi",
-                        fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
-                        fontSize = 18.sp, color = p.ink,
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    SessionRow(label = "WebView hangat", value = "${t.warmWebViewCount}")
-                    SessionRow(label = "Profil ber-cookie", value = "${t.cookieProfileCount}")
-                    SessionRow(label = "Versi WebView", value = t.webViewVersion)
-                    SessionRow(label = "RAM app", value = "${t.appHeapUsedMb} / ${t.appHeapMaxMb} MB")
-                    SessionRow(label = "RAM perangkat", value = "${t.deviceRamPercent}% terpakai")
-                    SessionRow(
-                        label = "muse.ai",
-                        value = when (t.museOnline) { true -> "online"; false -> "offline"; null -> "—" },
-                    )
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth()
+                            .clickable { sesiOpen = !sesiOpen },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Sesi",
+                            fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp, color = p.ink,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = "RAM ${t.appHeapUsedMb}/${t.appHeapMaxMb} MB",
+                            fontFamily = NeueEinstellung, fontSize = 12.sp, color = p.inkSoft,
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (sesiOpen) "Tutup" else "Buka",
+                            fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.sp, color = p.gold2,
+                        )
+                    }
+                    if (sesiOpen) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        SessionRow(label = "WebView hangat", value = "${t.warmWebViewCount}")
+                        SessionRow(label = "Profil ber-cookie", value = "${t.cookieProfileCount}")
+                        SessionRow(label = "Versi WebView", value = t.webViewVersion)
+                        SessionRow(label = "RAM app", value = "${t.appHeapUsedMb} / ${t.appHeapMaxMb} MB")
+                        SessionRow(label = "RAM perangkat", value = "${t.deviceRamPercent}% terpakai")
+                        SessionRow(
+                            label = "muse.ai",
+                            value = when (t.museOnline) { true -> "online"; false -> "offline"; null -> "—" },
+                        )
+                    }
                 }
             }
         }
@@ -1255,8 +1278,8 @@ fun AktivitasPage(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(18.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 val points = dailyActivity.takeLast(7)
                 val max = points.maxOfOrNull { it.count }?.coerceAtLeast(1) ?: 1
@@ -1270,15 +1293,15 @@ fun AktivitasPage(
                             fontFamily = NeueEinstellung, fontSize = 12.sp, color = p.ink,
                             maxLines = 1,
                         )
-                        Spacer(modifier = Modifier.height(7.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
                         Box(
-                            modifier = Modifier.height(92.dp).fillMaxWidth(),
+                            modifier = Modifier.height(46.dp).fillMaxWidth(),
                             contentAlignment = Alignment.BottomCenter,
                         ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth(0.85f)
-                                    .height((point.count.toFloat() / max * 92).dp.coerceAtLeast(4.dp))
+                                    .height((point.count.toFloat() / max * 46).dp.coerceAtLeast(4.dp))
                                     .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp, bottomStart = 5.dp, bottomEnd = 5.dp))
                                     .nfdGlass(
                                         RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp, bottomStart = 5.dp, bottomEnd = 5.dp),
@@ -1287,7 +1310,7 @@ fun AktivitasPage(
                                     ),
                             )
                         }
-                        Spacer(modifier = Modifier.height(7.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = point.dayLabel,
                             fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
@@ -1300,7 +1323,31 @@ fun AktivitasPage(
         }
         // Umpan (file: .feed-card).
         GlassCard(shape = RoundedCornerShape(16.dp)) {
-            Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .clickable { logOpen = !logOpen }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Log",
+                        fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp, color = p.ink,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = "${shownFeed.size}",
+                        fontFamily = NeueEinstellung, fontSize = 12.sp, color = p.inkSoft,
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = if (logOpen) "Tutup" else "Buka",
+                        fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp, color = p.gold2,
+                    )
+                }
+                if (logOpen) {
                 if (shownFeed.isEmpty()) {
                     Text(
                         text = "Belum ada kejadian.",
@@ -1343,6 +1390,7 @@ fun AktivitasPage(
                                 .background(p.edgeSoft),
                         )
                     }
+                }
                 }
             }
         }
@@ -2029,11 +2077,14 @@ fun NfdGroupChat(
         emptyList(), messages, memberLabels, roadmapTasks, accounts, agents,
     ) {
         value = withContext(Dispatchers.Default) {
+        // v0.4.57 (Bos): MVP mingguan otomatis — jendela
+        // 7 hari terakhir (hari ini + 6 hari sebelumnya).
         val startOfDay = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, 0)
             set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
+            add(Calendar.DAY_OF_YEAR, -6)
         }.timeInMillis
         val counts = linkedMapOf<String, Pair<String, Int>>()
         fun addContribution(rawLabel: String, points: Int) {
@@ -2559,8 +2610,9 @@ fun NfdGroupChat(
                         // bawah tint, biar kelihatan dan teks
                         // chat di belakang tidak tembus ke pil;
                         // tengah bar tetap transparan.
-                        // v0.4.56 (Bos): BG pil Tugas oranye solid.
-                        .background(Color(0xFFF97316), RoundedCornerShape(999.dp))
+                        // v0.4.57 (Bos): BG pil Tugas warna BG utama + border lavender.
+                        .background(p.bgEnd, RoundedCornerShape(999.dp))
+                        .border(1.dp, Color(0xFFA78BFA), RoundedCornerShape(999.dp))
                         .clickable {
                             // v0.3.62 (Bos): tombol Tugas
                             // ditekan keluar 2 panel — panel
@@ -2585,7 +2637,7 @@ fun NfdGroupChat(
                         fontFamily = NeueEinstellung,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 11.sp,
-                        color = Color.White,
+                        color = Color(0xFFA78BFA),
                         maxLines = 1,
                     )
                 }
@@ -2602,8 +2654,9 @@ fun NfdGroupChat(
                             .clip(RoundedCornerShape(999.dp))
                             // v0.4.34 (Bos): BG pil Note seperti pil lainnya
                             // opak seperti BG utama + tint hijau.
-                            // v0.4.56 (Bos): BG pil Note ijo solid.
-                            .background(Color(0xFF22C55E), RoundedCornerShape(999.dp))
+                            // v0.4.57 (Bos): BG pil Note warna BG utama + border lavender.
+                            .background(p.bgEnd, RoundedCornerShape(999.dp))
+                            .border(1.dp, Color(0xFFA78BFA), RoundedCornerShape(999.dp))
                             .clickable {
                                 showChecklistPanel = !showChecklistPanel
                                 if (showChecklistPanel) {
@@ -2628,7 +2681,7 @@ fun NfdGroupChat(
                             fontFamily = NeueEinstellung,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 11.sp,
-                            color = Color.White,
+                            color = Color(0xFFA78BFA),
                             maxLines = 1,
                         )
                     }
@@ -2647,8 +2700,9 @@ fun NfdGroupChat(
                             // v0.4.29 (Bos CF818): BG pil MVP
                             // opak seperti BG utama + tint emas,
                             // tengah bar tetap transparan.
-                            // v0.4.56 (Bos): BG pil MVP oranye solid.
-                            .background(Color(0xFFF97316), RoundedCornerShape(999.dp))
+                            // v0.4.57 (Bos): BG pil MVP warna BG utama + border oranye.
+                            .background(p.bgEnd, RoundedCornerShape(999.dp))
+                            .border(1.dp, Color(0xFFF59E0B), RoundedCornerShape(999.dp))
                             .clickable {
                                 showMvpPanel = !showMvpPanel
                                 if (showMvpPanel) {
@@ -2669,7 +2723,7 @@ fun NfdGroupChat(
                             fontFamily = NeueEinstellung,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 11.sp,
-                            color = Color.White,
+                            color = Color(0xFFF59E0B),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -2702,7 +2756,7 @@ fun NfdGroupChat(
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Text(
-                                        "MVP hari ini · $totalContribution tugas",
+                                        "Minggu ini $totalContribution tugas",
                                         fontFamily = NeueEinstellung,
                                         fontWeight = FontWeight.SemiBold,
                                         fontSize = 11.sp,
@@ -2711,28 +2765,23 @@ fun NfdGroupChat(
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f),
                                     )
+                                    Text(
+                                        "selesai",
+                                        fontFamily = NeueEinstellung,
+                                        fontSize = 9.sp,
+                                        color = p.inkSoft,
+                                        maxLines = 1,
+                                    )
                                     // v0.4.30 (Bos): tombol ✕ panel
                                     // MVP dibuang — nutup cukup
                                     // ketuk pil MVP lagi.
                                 }
-                                // v0.4.25 (Bos): teks "tugas selesai"
-                                // di atas kolom angka (14 dst).
-                                Text(
-                                    "tugas selesai",
-                                    fontFamily = NeueEinstellung,
-                                    fontSize = 9.sp,
-                                    color = p.inkSoft,
-                                    maxLines = 1,
-                                    modifier = Modifier
-                                        .align(Alignment.End)
-                                        .padding(end = 4.dp),
-                                )
                                 val maxContribution = todayContributions
                                     .maxOfOrNull { it.second }
                                     ?.coerceAtLeast(1) ?: 1
                                 if (todayContributions.all { it.second == 0 }) {
                                     Text(
-                                        "Belum ada laporan hari ini.",
+                                        "Belum ada laporan minggu ini.",
                                         fontFamily = NeueEinstellung,
                                         fontSize = 11.sp,
                                         color = p.inkSoft,
@@ -2743,8 +2792,6 @@ fun NfdGroupChat(
                                     // v0.4.16 (Bos): border emas di
                                     // list MVP ini saja — MVP hari
                                     // ini / pemegang titel seminggu.
-                                    val goldBorder = isMvp ||
-                                        isMvpTitle(label)
                                     val barColor = if (isMvp) {
                                         Color(0xFFF59E0B)
                                     } else {
@@ -2753,19 +2800,12 @@ fun NfdGroupChat(
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        // v0.4.57 (Bos): border baris
+                                        // nomor 1 panel MVP dihapus
+                                        // (border chat MVP tetap).
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .then(
-                                                if (goldBorder) Modifier
-                                                    .clip(RoundedCornerShape(10.dp))
-                                                    .border(
-                                                        1.dp,
-                                                        Color(0xFFF59E0B),
-                                                        RoundedCornerShape(10.dp),
-                                                    )
-                                                    .padding(horizontal = 4.dp, vertical = 2.dp)
-                                                else Modifier
-                                            ),
+                                            .padding(horizontal = 4.dp, vertical = 2.dp),
                                     ) {
                                         // v0.4.19 (Bos): titik kelap-kelip,
                                         // tanpa progress bar.
@@ -5542,14 +5582,34 @@ private fun StatsRow(
         set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
     }.timeInMillis
     val todayCount = groupMessages.count { it.epochMs >= todayStart }
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatCard(num = "$active", numSmall = "/${accounts.size}", label = "Akun aktif", modifier = Modifier.weight(1f))
-            StatCard(num = if (avgWeekly == null) "—" else "$avgWeekly%", numSmall = "", label = "Rata-rata kuota Weekly terpakai", modifier = Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatCard(num = "${agents.count { it.on }}", numSmall = "", label = "Agen menyala", modifier = Modifier.weight(1f))
-            StatCard(num = "$todayCount", numSmall = "", label = "Pesan hari ini", modifier = Modifier.weight(1f))
+    // v0.4.57 (Bos): 4 kartu angka jadi satu strip.
+    GlassCard(shape = RoundedCornerShape(16.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            listOf(
+                "$active/${accounts.size}" to "Akun aktif",
+                (if (avgWeekly == null) "—" else "$avgWeekly%") to "Weekly",
+                "${agents.count { it.on }}" to "Agen nyala",
+                "$todayCount" to "Pesan hari ini",
+            ).forEach { (num, label) ->
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = num,
+                        fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
+                        fontSize = 18.sp, color = p.ink, lineHeight = 20.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = label,
+                        fontFamily = NeueEinstellung, fontSize = 10.5.sp,
+                        color = p.inkSoft, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }

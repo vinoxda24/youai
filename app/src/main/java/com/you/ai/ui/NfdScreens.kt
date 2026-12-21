@@ -2194,13 +2194,13 @@ internal fun WideButton(text: String, primary: Boolean, withBg: Boolean = false,
                 else Modifier.nfdGlass(RoundedCornerShape(999.dp), if (primary) p.glassStrong else p.glassSoft)
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 13.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,
             fontFamily = NeueEinstellung, fontWeight = FontWeight.Bold,
-            fontSize = 14.88.sp,
+            fontSize = 13.5.sp,
             color = if (primary) p.ink else p.ink,
             maxLines = 1,
         )
@@ -2303,7 +2303,7 @@ private fun GridGlyph(cols: Int, tint: Color) {
 
 /** Dock setting grid 1/2/3 (pil kaca ikon saja). */
 @Composable
-fun GridDock(gridCols: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier, cellWidth: androidx.compose.ui.unit.Dp = 36.dp) {
+fun GridDock(gridCols: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier, cellWidth: androidx.compose.ui.unit.Dp = 36.dp, maxCols: Int = 4) {
     val p = NfdColors
     Row(
         modifier = modifier
@@ -2318,7 +2318,7 @@ fun GridDock(gridCols: Int, onPick: (Int) -> Unit, modifier: Modifier = Modifier
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        listOf(1, 2, 3, 4).forEach { cols ->
+        (1..maxCols).forEach { cols ->
             val on = cols == gridCols
             Box(
                 modifier = Modifier
@@ -2440,6 +2440,7 @@ private fun AgenPage(
                 gridCols = gridCols,
                 onPick = { gridCols = it },
                 modifier = Modifier.align(Alignment.CenterVertically),
+                maxCols = 3,
             )
         }
         shownAgents.chunked(gridCols).forEach { row ->
@@ -2469,8 +2470,17 @@ private fun AgenPage(
         // Form tambah agen (file: .addpanel) — v0.4.52 hanya
         // tampil saat tombol Tambah agen di atas diketuk
         // (atau Edit dari menu tekan lama).
-        if (showAgentForm) GlassCard(shape = RoundedCornerShape(16.dp)) {
-            Column(modifier = Modifier.padding(16.dp)) {
+        // v0.4.57 (Bos): form Agen baru kedip-kedip — akar
+        // blur Haze GlassCard di dalam scroll; form pakai
+        // permukaan solid + key stabil, tanpa animasi lipat.
+        if (showAgentForm) key(editTarget?.id ?: "baru") {
+        Column(
+            modifier = Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(p.solidSurface, RoundedCornerShape(16.dp))
+                .border(1.dp, p.edgeSoft, RoundedCornerShape(16.dp))
+                .padding(16.dp)
+        ) {
                 SerifTitle("Agen ", "baru")
                 Spacer(modifier = Modifier.height(10.dp))
                 Text("Nama agen", fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = p.inkSoft, letterSpacing = 0.5.sp)
@@ -2575,7 +2585,7 @@ private fun AgenPage(
                         fontFamily = NeueEinstellung, fontSize = 13.sp, color = p.inkSoft,
                     )
                 }
-            }
+        }
         }
         // Ruang di bawah dock kaca melayang (v0.1.3: 150dp — dock ~76dp + gesture bar + jarak aman, supaya item terakhir bisa di-scroll sampai terlihat utuh DI ATAS dock; dock sendiri tidak diubah).
         Spacer(modifier = Modifier.height(28.dp))
@@ -2657,8 +2667,7 @@ private fun AgentCard(
                     Text(text = agent.name, fontFamily = NeueEinstellung,
                         fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = p.ink,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(text = agent.role + " • " + agent.accountLabel.ifBlank { "—" } +
-                        " • " + if (agent.on) "Menyala" else "Mati",
+                    Text(text = agent.role,
                         fontFamily = NeueEinstellung, fontSize = 12.5.sp,
                         color = if (agent.on) p.inkSoft else p.warn,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -2666,7 +2675,7 @@ private fun AgentCard(
                 PillSwitch(checked = agent.on, onCheckedChange = { onToggle() })
             }
         } else {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // Foto akun peta agen (ketuk = ganti foto akun itu);
                 // tanpa foto: inisial di atas warna agen.
@@ -2711,34 +2720,12 @@ private fun AgentCard(
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(9.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Akun ", fontFamily = NeueEinstellung, fontSize = 13.sp, color = p.inkSoft)
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        // v0.1.12: chip akun ikut Glass Lab.
-                        .nfdGlass(RoundedCornerShape(999.dp), p.glassSoft)
-                        .padding(horizontal = 9.dp, vertical = 1.dp),
-                ) {
-                    Text(
-                        text = agent.accountLabel.ifBlank { "—" },
-                        fontFamily = NeueEinstellung, fontSize = 12.sp, color = p.ink,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(9.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = if (agent.on) "Menyala" else "Mati",
-                    fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
-                    fontSize = 11.sp, color = if (agent.on) p.ok else p.warn,
-                )
                 PillSwitch(
                     checked = agent.on,
                     onCheckedChange = { onToggle() },
@@ -2911,7 +2898,7 @@ private fun AkunPage(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     NfdChip(text = "+ Tambah akun", on = false, onClick = { showAdd = true })
-                    GridDock(gridCols = gridCols, onPick = { gridCols = it })
+                    GridDock(gridCols = gridCols, onPick = { gridCols = it }, maxCols = 3)
                 }
             }
         }
@@ -2971,7 +2958,6 @@ private fun AkunPage(
                                 }
                                 StatusPill(status)
                             }
-                            ProfileBadges(account, profileTick)
                         } else {
                         Column(modifier = Modifier.padding(
                             horizontal = if (gridCols >= 4) 8.dp else 12.dp,
@@ -3012,20 +2998,10 @@ private fun AkunPage(
                                     modifier = Modifier.weight(1f),
                                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                                 )
-                            }
-                            Spacer(modifier = Modifier.height(7.dp))
-                            // v0.4.49 (Bos: "Kata muse paket gratis
-                            // hapus"): teks paket di kartu akun
-                            // dihapus, pil status tetap di kanan.
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
+                                // v0.4.57 (Bos): status sejajar nama.
                                 StatusPill(status)
                             }
-                            ProfileBadges(account, profileTick)
-                            Spacer(modifier = Modifier.height(9.dp))
+                            Spacer(modifier = Modifier.height(8.dp))
                             QuotaRow(label = if (gridCols >= 3) "W" else "Weekly",
                                 percent = account.usageQuota?.weeklyUsedPercent,
                                 compact = gridCols >= 3)
@@ -3033,16 +3009,6 @@ private fun AkunPage(
                             QuotaRow(label = if (gridCols >= 3) "A" else "Additional",
                                 percent = account.usageQuota?.additionalUsedPercent,
                                 compact = gridCols >= 3)
-                            if (!account.lastOpenedText.isNullOrBlank() && account.lastOpenedText != "Belum dibuka") {
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = account.lastOpenedText,
-                                    fontFamily = NeueEinstellung,
-                                    fontSize = if (gridCols >= 3) 10.5.sp else 12.sp,
-                                    color = p.inkSoft,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                )
-                            }
                             // Spek simulasi kartu akun: tombol Buka
                             // pil teal terang, teks gelap.
                             Spacer(modifier = Modifier.height(10.dp))
@@ -3790,7 +3756,7 @@ fun GroupCard(
                     fontSize = if (gridCols >= 3) 13.sp else 14.5.sp, color = p.ink,
                     maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             }
-            Text(text = "$memberCount anggota", fontFamily = NeueEinstellung,
+            Text(text = if (memberCount > 1) "$memberCount anggota" else " ", fontFamily = NeueEinstellung,
                 fontSize = 11.sp, color = p.inkSoft, maxLines = 1, softWrap = false,
                 overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
         }
@@ -3851,7 +3817,7 @@ fun GroupCard(
                     )
                 }
                 Text(
-                    text = "$memberCount anggota • " + (lastMessage?.let {
+                    text = (if (memberCount > 1) "$memberCount anggota • " else "") + (lastMessage?.let {
                         "$antrePrefix${it.senderLabel}: ${BridgeQuote.displayText(it.text)}"
                     } ?: "Belum ada pesan"),
                     fontFamily = NeueEinstellung, fontSize = 12.5.sp, color = p.inkSoft,
