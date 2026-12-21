@@ -2559,11 +2559,8 @@ fun NfdGroupChat(
                         // bawah tint, biar kelihatan dan teks
                         // chat di belakang tidak tembus ke pil;
                         // tengah bar tetap transparan.
-                        .background(p.bgEnd, RoundedCornerShape(999.dp))
-                        .background(
-                            headerTaskColor.copy(alpha = 0.35f),
-                            RoundedCornerShape(999.dp),
-                        )
+                        // v0.4.56 (Bos): BG pil Tugas oranye solid.
+                        .background(Color(0xFFF97316), RoundedCornerShape(999.dp))
                         .clickable {
                             // v0.3.62 (Bos): tombol Tugas
                             // ditekan keluar 2 panel — panel
@@ -2588,7 +2585,7 @@ fun NfdGroupChat(
                         fontFamily = NeueEinstellung,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 11.sp,
-                        color = Color(0xFFA78BFA),
+                        color = Color.White,
                         maxLines = 1,
                     )
                 }
@@ -2605,11 +2602,8 @@ fun NfdGroupChat(
                             .clip(RoundedCornerShape(999.dp))
                             // v0.4.34 (Bos): BG pil Note seperti pil lainnya
                             // opak seperti BG utama + tint hijau.
-                            .background(p.bgEnd, RoundedCornerShape(999.dp))
-                            .background(
-                                Color(0xFF22C55E).copy(alpha = 0.35f),
-                                RoundedCornerShape(999.dp),
-                            )
+                            // v0.4.56 (Bos): BG pil Note ijo solid.
+                            .background(Color(0xFF22C55E), RoundedCornerShape(999.dp))
                             .clickable {
                                 showChecklistPanel = !showChecklistPanel
                                 if (showChecklistPanel) {
@@ -2634,7 +2628,7 @@ fun NfdGroupChat(
                             fontFamily = NeueEinstellung,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 11.sp,
-                            color = Color(0xFF22C55E),
+                            color = Color.White,
                             maxLines = 1,
                         )
                     }
@@ -2653,11 +2647,8 @@ fun NfdGroupChat(
                             // v0.4.29 (Bos CF818): BG pil MVP
                             // opak seperti BG utama + tint emas,
                             // tengah bar tetap transparan.
-                            .background(p.bgEnd, RoundedCornerShape(999.dp))
-                            .background(
-                                Color(0xFFF59E0B).copy(alpha = 0.35f), // v0.4.18 BG pil MVP
-                                RoundedCornerShape(999.dp),
-                            )
+                            // v0.4.56 (Bos): BG pil MVP oranye solid.
+                            .background(Color(0xFFF97316), RoundedCornerShape(999.dp))
                             .clickable {
                                 showMvpPanel = !showMvpPanel
                                 if (showMvpPanel) {
@@ -2678,7 +2669,7 @@ fun NfdGroupChat(
                             fontFamily = NeueEinstellung,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 11.sp,
-                            color = Color(0xFFF59E0B),
+                            color = Color.White,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
