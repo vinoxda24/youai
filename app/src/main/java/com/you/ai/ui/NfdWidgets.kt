@@ -655,6 +655,7 @@ fun MessageBubble(
             // (kelap-kelip), merah kosong, abu belum.
             val openTasks = androidx.compose.runtime.remember(displayText) {
                 parseOpenTaskLines(displayText)
+                    .ifEmpty { parseRekapTasks(displayText) }
             }
             val claimLine = androidx.compose.runtime.remember(displayText) {
                 if (openTasks.isEmpty()) parseClaimLine(displayText) else null
@@ -730,7 +731,11 @@ fun MessageBubble(
                 }
                 if (openTasks.isNotEmpty()) {
                     Text(
-                        text = "Daftar tugas",
+                        text = if (displayText.contains("[rekap", true)) {
+                            "Rekap tugas"
+                        } else {
+                            "Daftar tugas"
+                        },
                         fontFamily = NeueEinstellung,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 13.sp,
@@ -740,7 +745,7 @@ fun MessageBubble(
                     openTasks.forEach { t ->
                         TaskLampRow(
                             status = t.status,
-                            title = t.title,
+                            title = t.title.ifBlank { "Tugas T" + t.no },
                             right = when {
                                 t.status == "kosong" -> "T" + t.no + " kosong"
                                 t.owner.isNotBlank() ->

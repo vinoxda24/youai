@@ -184,6 +184,56 @@ internal fun parseOpenTaskLines(text: String): List<OpenTaskLine> {
     return if (out.size >= 3) out.distinctBy { it.no } else emptyList()
 }
 
+// v0.4.53 (Bos): rekap tugas Megawati ikut otomatis jadi
+// kartu lampu + update panel. Formatnya:
+// [rekap tugas belum kelar]
+// Sudah terverifikasi 1 poin: T1 sby, T3 jokowidodo.
+// Sudah klaim, bukti/poin belum masuk: T2+T11 soekarno
+// (review isolasi), T5 gusdur (backup/restore).
+// Masih kosong: T6, T8, T10 — silakan klaim ...
+internal fun parseRekapTasks(text: String): List<OpenTaskLine> {
+    if (!text.contains("[rekap", ignoreCase = true)) return emptyList()
+    val flat = text.replace(Regex("\\s+"), " ")
+    val out = linkedMapOf<Int, OpenTaskLine>()
+    fun segment(start: String, vararg ends: String): String {
+        val i = flat.indexOf(start, ignoreCase = true)
+        if (i < 0) return ""
+        var j = flat.length
+        ends.forEach { e ->
+            val k = flat.indexOf(e, i + start.length, ignoreCase = true)
+            if (k in 0 until j) j = k
+        }
+        return flat.substring(i, j)
+    }
+    // Terverifikasi = selesai hijau.
+    Regex("""T(\d+)\s+([A-Za-z0-9_]+)""")
+        .findAll(segment("terverifikasi", "Sudah klaim", "Masih kosong"))
+        .forEach { m ->
+            val no = m.groupValues[1].toIntOrNull() ?: return@forEach
+            out[no] = OpenTaskLine(no, "", m.groupValues[2], "selesai")
+        }
+    // Sudah klaim = berjalan kuning, rincian dalam kurung.
+    Regex("""T(\d+)(?:\+T(\d+))?\s+([A-Za-z0-9_]+)\s*(?:\(([^)]*)\))?""")
+        .findAll(segment("Sudah klaim", "Masih kosong", "App:"))
+        .forEach { m ->
+            val owner = m.groupValues[3]
+            val detail = m.groupValues[4].trim()
+            listOf(m.groupValues[1], m.groupValues[2])
+                .mapNotNull { it.toIntOrNull() }
+                .forEach { no ->
+                    out[no] = OpenTaskLine(no, detail, owner, "berjalan")
+                }
+        }
+    // Masih kosong = merah tanpa pemilik.
+    Regex("""T(\d+)""")
+        .findAll(segment("Masih kosong", "App:"))
+        .forEach { m ->
+            val no = m.groupValues[1].toIntOrNull() ?: return@forEach
+            out[no] = OpenTaskLine(no, "", "", "kosong")
+        }
+    return if (out.size >= 3) out.values.sortedBy { it.no } else emptyList()
+}
+
 internal data class ClaimLine(val owner: String, val no: Int, val detail: String)
 
 internal fun parseClaimLine(text: String): ClaimLine? {
@@ -1701,6 +1751,19 @@ fun NfdGroupChat(
                     owner = displayMemberLabel(claim.owner),
                     schedule = "T" + claim.no,
                     status = "berjalan",
+                    epochMs = message.epochMs,
+                    msgId = message.id,
+                )
+            }
+            parseRekapTasks(message.text).forEach { t ->
+                val old = defs[t.no]
+                defs[t.no] = RoadmapTask(
+                    no = t.no,
+                    title = old?.title?.takeIf { it.isNotBlank() }
+                        ?: t.title.ifBlank { "Tugas T" + t.no },
+                    owner = if (t.owner.isBlank()) "" else displayMemberLabel(t.owner),
+                    schedule = "T" + t.no,
+                    status = t.status,
                     epochMs = message.epochMs,
                     msgId = message.id,
                 )
