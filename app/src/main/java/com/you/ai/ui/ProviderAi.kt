@@ -138,13 +138,13 @@ fun ProviderAiSection() {
     fun persist(list: List<AiProvider>) { providers = list.toMutableList(); ProviderAiStore.save(context, providers) }
 
     GlassCard(shape = RoundedCornerShape(16.dp)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Provider AI", fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, color = p.ink)
                 Text("Tambah", fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = p.gold2,
                     modifier = Modifier.clickable { editing = AiProvider(System.currentTimeMillis(), "", "https://", "", "") }.padding(4.dp))
             }
-            Text("Key terenkripsi Keystore, lokal, tidak ikut backup. Base URL wajib https.", fontFamily = NeueEinstellung, fontSize = 12.sp, color = p.inkSoft)
+            Text("Key lokal terenkripsi, tidak ikut backup.", fontFamily = NeueEinstellung, fontSize = 12.sp, color = p.inkSoft)
             providers.forEach { provider ->
                 val expanded = expandedId == provider.id
                 Column(Modifier.fillMaxWidth().background(p.field, RoundedCornerShape(12.dp)).clickable { expandedId = if (expanded) null else provider.id }.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

@@ -1824,7 +1824,7 @@ internal fun ToolsServerAutoSection() {
     var autoApproveLevel by remember {
         mutableStateOf(com.you.ai.AutoApproveStore.level(context))
     }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         // --- Server Muse Talk ---
         GlassCard(shape = RoundedCornerShape(ElixirSpec.CardRadius)) {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp)) {
@@ -1838,7 +1838,7 @@ internal fun ToolsServerAutoSection() {
                     fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft,
                 )
                 Spacer(modifier = Modifier.height(10.dp))
-                WideButton(text = "Buka Server Muse Talk", primary = false, withBg = true, onClick = { showServerPanel = true })
+                WideButton(text = "Buka", primary = false, withBg = true, onClick = { showServerPanel = true })
             }
         }
         // --- Auto Approve L2/L3 (Bos v0.1.32) ---

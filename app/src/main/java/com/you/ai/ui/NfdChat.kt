@@ -1033,7 +1033,7 @@ fun AktivitasPage(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // v0.1.7: judul halaman + gerigi Lab Kaca di depannya
         // (perintah Bos) — seperti judul di halaman lain.
@@ -1052,9 +1052,9 @@ fun AktivitasPage(
         ToolsServerAutoSection()
         // Backup & Restore lengkap pindah ke Tools (Bos), dobel Pengaturan dihapus.
         GlassCard(shape = RoundedCornerShape(16.dp)) {
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                 Text("Backup & Restore", fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold, fontSize = 15.2.sp, color = p.ink)
-                Text("Semua akun + sesi login. Drive: pilih akun Google dulu sebelum backup. Offline: Backup File langsung ke Download/YouAi, otomatis mingguan ke folder yang sama.", fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft)
+                Text("Akun + sesi login, Drive atau file.", fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft)
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     WideButton(text = "Backup Drive", primary = true, modifier = Modifier.weight(1f), onClick = onDriveBackup)
