@@ -1627,45 +1627,9 @@ private fun PengaturanPage(
     val p = NfdColors
     val context = LocalContext.current
     val lab = GlassLabState.current
-    // v0.3.6 (Bos): Server Muse Talk menyambung beneran —
-    // Supabase disimpan ke BridgeSettingsStore (dipakai koneksi
-    // realtime/Bridge), Cloudflare & Telegram disimpan di prefs
-    // elixir_server; Simpan = simpan + tes koneksi sungguhan.
-    val bridgeInit = remember { com.you.ai.BridgeSettingsStore.load(context) }
-    val serverPrefs = remember {
-        context.getSharedPreferences("elixir_server", android.content.Context.MODE_PRIVATE)
-    }
+    var showProxyPanel by remember { mutableStateOf(false) }
     val drawerPrefsForAuto = remember {
         context.getSharedPreferences("elixir_drawer", android.content.Context.MODE_PRIVATE)
-    }
-    var serverName by remember { mutableStateOf(serverPrefs.getString("name", "") ?: "") }
-    var serverType by remember {
-        mutableStateOf(
-            serverPrefs.getString("type", null)
-                ?: if (bridgeInit.isConfigured) "Supabase" else "Telegram"
-        )
-    }
-    var supaUrl by remember { mutableStateOf(bridgeInit.supabaseUrl) }
-    var supaAnon by remember { mutableStateOf(bridgeInit.anonKey) }
-    var supaMember by remember { mutableStateOf(bridgeInit.memberName) }
-    var supaToken by remember { mutableStateOf(bridgeInit.token) }
-    var cfUrl by remember { mutableStateOf(serverPrefs.getString("cf_url", "") ?: "") }
-    var solareUrl by remember { mutableStateOf(serverPrefs.getString("solare_url", "") ?: "") }
-    var solareToken by remember { mutableStateOf(serverPrefs.getString("solare_token", "") ?: "") }
-    var cfToken by remember { mutableStateOf(serverPrefs.getString("cf_token", "") ?: "") }
-    var chatId by remember { mutableStateOf(serverPrefs.getString("tg_chat", "") ?: "") }
-    var botToken by remember { mutableStateOf(serverPrefs.getString("tg_token", "") ?: "") }
-    var tokenVisible by remember { mutableStateOf(false) }
-    var serverStatus by remember {
-        mutableStateOf(
-            if (bridgeInit.isConfigured) "Terhubung · Supabase" else "Belum diatur"
-        )
-    }
-    var serverBusy by remember { mutableStateOf(false) }
-    var showServerPanel by remember { mutableStateOf(false) }
-    var showProxyPanel by remember { mutableStateOf(false) }
-    var autoApproveLevel by remember {
-        mutableStateOf(com.you.ai.AutoApproveStore.level(context))
     }
     Column(
         modifier = Modifier
@@ -1792,6 +1756,75 @@ private fun PengaturanPage(
                 )
             }
         }
+        // --- Proxy per Akun (Bos v0.1.32) ---
+        GlassCard(shape = RoundedCornerShape(ElixirSpec.CardRadius)) {
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp)) {
+                Text(
+                    text = "Proxy per Akun",
+                    fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.2.sp, color = p.ink,
+                )
+                val proxyOnCount = accounts.count {
+                    ProxyManager.accountEnabled(context, it.id) &&
+                        ProxyManager.accountHost(context, it.id).isNotBlank()
+                }
+                Text(
+                    text = if (proxyOnCount > 0) "$proxyOnCount akun pakai proxy"
+                    else "Belum ada akun pakai proxy",
+                    fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                WideButton(text = "Buka Proxy per Akun", primary = false, withBg = true, onClick = { showProxyPanel = true })
+            }
+        }
+        Spacer(modifier = Modifier.height(28.dp))
+    }
+    if (showProxyPanel) {
+        ProxyPerAccountDialog(accounts = accounts, onDismiss = { showProxyPanel = false })
+    }
+}
+
+@Composable
+internal fun ToolsServerAutoSection() {
+    val p = NfdColors
+    val context = LocalContext.current
+    // v0.3.6 (Bos): Server Muse Talk menyambung beneran —
+    // Supabase disimpan ke BridgeSettingsStore (dipakai koneksi
+    // realtime/Bridge), Cloudflare & Telegram disimpan di prefs
+    // elixir_server; Simpan = simpan + tes koneksi sungguhan.
+    val bridgeInit = remember { com.you.ai.BridgeSettingsStore.load(context) }
+    val serverPrefs = remember {
+        context.getSharedPreferences("elixir_server", android.content.Context.MODE_PRIVATE)
+    }
+    var serverName by remember { mutableStateOf(serverPrefs.getString("name", "") ?: "") }
+    var serverType by remember {
+        mutableStateOf(
+            serverPrefs.getString("type", null)
+                ?: if (bridgeInit.isConfigured) "Supabase" else "Telegram"
+        )
+    }
+    var supaUrl by remember { mutableStateOf(bridgeInit.supabaseUrl) }
+    var supaAnon by remember { mutableStateOf(bridgeInit.anonKey) }
+    var supaMember by remember { mutableStateOf(bridgeInit.memberName) }
+    var supaToken by remember { mutableStateOf(bridgeInit.token) }
+    var cfUrl by remember { mutableStateOf(serverPrefs.getString("cf_url", "") ?: "") }
+    var solareUrl by remember { mutableStateOf(serverPrefs.getString("solare_url", "") ?: "") }
+    var solareToken by remember { mutableStateOf(serverPrefs.getString("solare_token", "") ?: "") }
+    var cfToken by remember { mutableStateOf(serverPrefs.getString("cf_token", "") ?: "") }
+    var chatId by remember { mutableStateOf(serverPrefs.getString("tg_chat", "") ?: "") }
+    var botToken by remember { mutableStateOf(serverPrefs.getString("tg_token", "") ?: "") }
+    var tokenVisible by remember { mutableStateOf(false) }
+    var serverStatus by remember {
+        mutableStateOf(
+            if (bridgeInit.isConfigured) "Terhubung · Supabase" else "Belum diatur"
+        )
+    }
+    var serverBusy by remember { mutableStateOf(false) }
+    var showServerPanel by remember { mutableStateOf(false) }
+    var autoApproveLevel by remember {
+        mutableStateOf(com.you.ai.AutoApproveStore.level(context))
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // --- Server Muse Talk ---
         GlassCard(shape = RoundedCornerShape(ElixirSpec.CardRadius)) {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp)) {
@@ -1847,31 +1880,6 @@ private fun PengaturanPage(
                 }
             }
         }
-        // --- Proxy per Akun (Bos v0.1.32) ---
-        GlassCard(shape = RoundedCornerShape(ElixirSpec.CardRadius)) {
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp)) {
-                Text(
-                    text = "Proxy per Akun",
-                    fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
-                    fontSize = 15.2.sp, color = p.ink,
-                )
-                val proxyOnCount = accounts.count {
-                    ProxyManager.accountEnabled(context, it.id) &&
-                        ProxyManager.accountHost(context, it.id).isNotBlank()
-                }
-                Text(
-                    text = if (proxyOnCount > 0) "$proxyOnCount akun pakai proxy"
-                    else "Belum ada akun pakai proxy",
-                    fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft,
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                WideButton(text = "Buka Proxy per Akun", primary = false, withBg = true, onClick = { showProxyPanel = true })
-            }
-        }
-        Spacer(modifier = Modifier.height(28.dp))
-    }
-    if (showProxyPanel) {
-        ProxyPerAccountDialog(accounts = accounts, onDismiss = { showProxyPanel = false })
     }
     // v0.4.76 (Bos): Server Muse Talk seperti Glass Lab — di
     // Pengaturan hanya kartu + tombol, klik baru muncul panelnya.

@@ -1049,6 +1049,7 @@ fun AktivitasPage(
         // dihapus dari Tools — tinggal Backup + Restore.
         // Provider AI paling atas Tools (Bos), kartu lipat.
         ProviderAiSection()
+        ToolsServerAutoSection()
         // Backup & Restore lengkap pindah ke Tools (Bos), dobel Pengaturan dihapus.
         GlassCard(shape = RoundedCornerShape(16.dp)) {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp)) {
