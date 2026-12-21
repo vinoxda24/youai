@@ -2460,13 +2460,13 @@ fun NfdGroupChat(
         // hazeChild tint glassSoft tipis + abaikan materialMode,
         // tampil kotak hitam solid opak. nfdGlass = blur Haze
         // latar + tint kaca ikut Glass Lab/material, border tipis.
-        if (pinnedMsg != null) {
+        pinnedMsg?.let { pin ->
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 4.dp)
                     .nfdGlass(RoundedCornerShape(16.dp), p.glass)
-                    .clickable { jumpTarget = pinnedMsg.messageId }
+                    .clickable { jumpTarget = pin.messageId }
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2474,19 +2474,19 @@ fun NfdGroupChat(
                 Text(text = "📌", fontSize = 14.sp)
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Pesan dipin • ${pinnedMsg.label}",
+                        text = "Pesan dipin • ${pin.label}",
                         fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
                         fontSize = 11.sp, color = MemberNameLavender,
                     )
                     Text(
                         // v0.4.4 (Bos): @tag di pin sama — "@"
                         // sembunyi, nama warna dynamic.
-                        text = mentionAnnotated(pinnedMsg.text.ifBlank {
-                            if (pinnedMsg.attachmentName.isNotBlank())
-                                (if (pinnedMsg.attachmentMime.startsWith("video/")) "🎬 " else "📎 ") + pinnedMsg.attachmentName
+                        text = mentionAnnotated(pin.text.ifBlank {
+                            if (pin.attachmentName.isNotBlank())
+                                (if (pin.attachmentMime.startsWith("video/")) "🎬 " else "📎 ") + pin.attachmentName
                             else "(lampiran)"
-                        } + if (pinnedMsg.text.isNotBlank() && pinnedMsg.attachmentName.isNotBlank())
-                            " • 📎 " + pinnedMsg.attachmentName else ""),
+                        } + if (pin.text.isNotBlank() && pin.attachmentName.isNotBlank())
+                            " • 📎 " + pin.attachmentName else ""),
                         fontFamily = NeueEinstellung, fontSize = 12.sp, color = p.ink,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
