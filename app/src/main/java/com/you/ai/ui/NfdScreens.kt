@@ -489,7 +489,6 @@ fun NfdHome(
                                     .putString("drawer_mode", if (bawah) "bawah" else "samping")
                                     .apply()
                             },
-                            accounts = accounts,
                             onOpenGlassLab = { showGlassLab = true },
                         )
                     }
@@ -1667,22 +1666,12 @@ private fun PengaturanPage(
     onTabStyleChange: (String) -> Unit = {},
     drawerBawah: Boolean = false,
     onDrawerBawahChange: (Boolean) -> Unit = {},
-    accounts: List<MuseAccount> = emptyList(),
     onOpenGlassLab: () -> Unit,
 ) {
-    val p = NfdColors
     val context = LocalContext.current
     val lab = GlassLabState.current
-    var showProxyPanel by remember { mutableStateOf(false) }
-    val drawerPrefsForAuto = remember {
-        context.getSharedPreferences("elixir_drawer", android.content.Context.MODE_PRIVATE)
-    }
-    var autoDownload by remember {
-        mutableStateOf(drawerPrefsForAuto.getBoolean("auto_download_attachments", true))
-    }
-    // v0.4.46 (Bos): Pengaturan dirapihin — grup Tampilan/Umum/Koneksi,
-    // label pendek, teks panjang dibuang, pilihan pil segmented.
-    // Server/Auto Approve/Backup tetap di Tools (V200), ngga dobel.
+    // v0.4.47 (Bos): Pengaturan cuma UI/drawer/tema. Update
+    // Otomatis + Proxy pindah Tools, ngga dobel.
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1694,21 +1683,21 @@ private fun PengaturanPage(
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SettingLabel("Tema " + if (lab.darkMode) "Hitam" else "Putih")
-                    Spacer(modifier = Modifier.weight(1f))
-                    PillSwitch(
-                        checked = lab.darkMode,
-                        enabled = !lab.followSystem,
-                        onCheckedChange = { GlassLabState.update(context, lab.copy(darkMode = it)) },
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SettingLabel("Ikut Sistem")
-                    Spacer(modifier = Modifier.weight(1f))
-                    PillSwitch(
-                        checked = lab.followSystem,
-                        onCheckedChange = { GlassLabState.update(context, lab.copy(followSystem = it)) },
+                SettingLabel("Tema")
+                SettingSegmented(
+                    listOf(
+                        "Terang" to (!lab.followSystem && !lab.darkMode),
+                        "Gelap" to (!lab.followSystem && lab.darkMode),
+                        "Sistem" to lab.followSystem,
+                    ),
+                ) { i ->
+                    GlassLabState.update(
+                        context,
+                        when (i) {
+                            0 -> lab.copy(darkMode = false, followSystem = false)
+                            1 -> lab.copy(darkMode = true, followSystem = false)
+                            else -> lab.copy(followSystem = true)
+                        },
                     )
                 }
                 SettingLabel("Drawer")
@@ -1725,53 +1714,62 @@ private fun PengaturanPage(
                 ) { onTabStyleChange(listOf("ikon", "nama", "ikon_nama")[it]) }
             }
         }
-        SettingGroupLabel("Umum")
-        GlassCard(shape = RoundedCornerShape(ElixirSpec.CardRadius)) {
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        SettingLabel("Update Otomatis")
-                        Text(
-                            text = "APK baru terunduh, ketuk notif buat instal",
-                            fontFamily = NeueEinstellung, fontSize = 12.sp, color = p.inkSoft,
-                        )
-                    }
-                    PillSwitch(
-                        checked = autoDownload,
-                        onCheckedChange = { on ->
-                            autoDownload = on
-                            drawerPrefsForAuto.edit()
-                                .putBoolean("auto_download_attachments", on).apply()
-                        },
-                    )
-                }
-            }
-        }
-        SettingGroupLabel("Koneksi")
-        GlassCard(shape = RoundedCornerShape(ElixirSpec.CardRadius)) {
-            Column(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                val proxyOnCount = accounts.count {
-                    ProxyManager.accountEnabled(context, it.id) &&
-                        ProxyManager.accountHost(context, it.id).isNotBlank()
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SettingLabel("Proxy per Akun")
-                    Spacer(modifier = Modifier.weight(1f))
+        Spacer(modifier = Modifier.height(28.dp))
+    }
+}
+
+@Composable
+internal fun ToolsUpdateProxySection(accounts: List<MuseAccount>) {
+    val p = NfdColors
+    val context = LocalContext.current
+    var showProxyPanel by remember { mutableStateOf(false) }
+    val drawerPrefs = remember {
+        context.getSharedPreferences("elixir_drawer", android.content.Context.MODE_PRIVATE)
+    }
+    var autoDownload by remember {
+        mutableStateOf(drawerPrefs.getBoolean("auto_download_attachments", true))
+    }
+    // v0.4.47 (Bos): Update Otomatis + Proxy pindah dari
+    // Pengaturan ke Tools, Pengaturan cuma UI/drawer/tema.
+    GlassCard(shape = RoundedCornerShape(ElixirSpec.CardRadius)) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    SettingLabel("Update Otomatis")
                     Text(
-                        text = if (proxyOnCount > 0) "$proxyOnCount aktif" else "Mati",
-                        fontFamily = NeueEinstellung, fontSize = 12.5.sp, color = p.inkSoft,
+                        text = "APK baru terunduh, ketuk notif buat instal",
+                        fontFamily = NeueEinstellung, fontSize = 12.sp, color = p.inkSoft,
                     )
                 }
-                WideButton(
-                    text = "Buka Proxy", primary = false, withBg = true,
-                    onClick = { showProxyPanel = true },
+                PillSwitch(
+                    checked = autoDownload,
+                    onCheckedChange = { on ->
+                        autoDownload = on
+                        drawerPrefs.edit()
+                            .putBoolean("auto_download_attachments", on).apply()
+                    },
                 )
             }
+            val proxyOnCount = accounts.count {
+                ProxyManager.accountEnabled(context, it.id) &&
+                    ProxyManager.accountHost(context, it.id).isNotBlank()
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SettingLabel("Proxy per Akun")
+                Spacer(modifier = Modifier.weight(1f))
+                Text(
+                    text = if (proxyOnCount > 0) "$proxyOnCount aktif" else "Mati",
+                    fontFamily = NeueEinstellung, fontSize = 12.5.sp, color = p.inkSoft,
+                )
+            }
+            WideButton(
+                text = "Buka Proxy", primary = false, withBg = true,
+                onClick = { showProxyPanel = true },
+            )
         }
-        Spacer(modifier = Modifier.height(28.dp))
     }
     if (showProxyPanel) {
         ProxyPerAccountDialog(accounts = accounts, onDismiss = { showProxyPanel = false })

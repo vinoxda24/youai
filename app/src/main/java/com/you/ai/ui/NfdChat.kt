@@ -1050,6 +1050,7 @@ fun AktivitasPage(
         // Provider AI paling atas Tools (Bos), kartu lipat.
         ProviderAiSection()
         ToolsServerAutoSection()
+        ToolsUpdateProxySection(accounts)
         // Backup & Restore lengkap pindah ke Tools (Bos), dobel Pengaturan dihapus.
         GlassCard(shape = RoundedCornerShape(16.dp)) {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
@@ -1057,7 +1058,7 @@ fun AktivitasPage(
                 Text("Akun + sesi login, Drive atau file.", fontFamily = NeueEinstellung, fontSize = 12.48.sp, color = p.inkSoft)
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WideButton(text = "Backup Drive", primary = true, modifier = Modifier.weight(1f), onClick = onDriveBackup)
+                    WideButton(text = "Backup Drive", primary = false, withBg = true, modifier = Modifier.weight(1f), onClick = onDriveBackup)
                     WideButton(text = "Restore Drive", primary = false, withBg = true, modifier = Modifier.weight(1f), onClick = onDriveRestore)
                 }
                 Spacer(modifier = Modifier.height(8.dp))

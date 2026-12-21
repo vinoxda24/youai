@@ -2,12 +2,14 @@ package com.you.ai.ui
 
 import android.content.Context
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.Color
@@ -148,11 +150,20 @@ fun ProviderAiSection() {
             providers.forEach { provider ->
                 val expanded = expandedId == provider.id
                 Column(Modifier.fillMaxWidth().background(p.field, RoundedCornerShape(12.dp)).clickable { expandedId = if (expanded) null else provider.id }.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(provider.name.ifBlank { "Tanpa nama" }, fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        Text(if (provider.apiKey.isBlank()) "Key kosong" else "Key terisi", fontFamily = NeueEinstellung, fontSize = 12.sp, color = p.inkSoft, maxLines = 1)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            provider.name.ifBlank { "Tanpa nama" } +
+                                if (provider.model.isBlank()) "" else " \u00b7 " + provider.model,
+                            fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            if (provider.apiKey.isBlank()) "Key kosong" else "Key terisi",
+                            fontFamily = NeueEinstellung, fontSize = 11.5.sp, color = p.inkSoft, maxLines = 1,
+                            modifier = Modifier.background(p.glassSoft, RoundedCornerShape(999.dp))
+                                .border(1.dp, p.edge, RoundedCornerShape(999.dp))
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
                     }
-                    Text(provider.model, fontFamily = NeueEinstellung, fontSize = 12.sp, color = p.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (expanded) {
                     Text(provider.baseUrl, fontFamily = NeueEinstellung, fontSize = 12.sp, color = p.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
