@@ -1243,7 +1243,7 @@ class MainActivity : ComponentActivity() {
             }
             Toast.makeText(
                 this@MainActivity,
-                if (ok) "Backup tersimpan: Download/YouAi/youai-backup.json"
+                if (ok) "Backup tersimpan: Download/YouAi/youai-backup.zip"
                 else "Backup gagal",
                 Toast.LENGTH_LONG
             ).show()
@@ -1312,15 +1312,15 @@ class MainActivity : ComponentActivity() {
                     val email = DriveOAuth.exchange(this@MainActivity, code)
                     when (DriveOAuth.pendingAction(this@MainActivity)) {
                         "restore" -> {
-                            val text = DriveOAuth.download(this@MainActivity)
-                            if (!BackupManager.importText(this@MainActivity, text))
+                            val bytes = DriveOAuth.download(this@MainActivity)
+                            if (!BackupManager.importBytes(this@MainActivity, bytes))
                                 throw Exception("Restore Drive gagal")
                             "restore" to email
                         }
                         else -> {
-                            val json = BackupManager.exportJson(this@MainActivity)
+                            val bytes = BackupManager.exportBytes(this@MainActivity)
                                 ?: throw Exception("Backup gagal dibuat")
-                            DriveOAuth.upload(this@MainActivity, json)
+                            DriveOAuth.upload(this@MainActivity, bytes)
                             "backup" to email
                         }
                     }

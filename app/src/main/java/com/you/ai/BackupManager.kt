@@ -166,10 +166,16 @@ object BackupManager {
         "youai_employee_profiles"
     )
 
-    fun exportTo(context: Context, uri: Uri): Boolean = runCatching {
+    // v0.4.59 (Bos): backup ramping = ZIP beneran, bukan JSON
+    // base64. Isi: backup.json (prefs+cookie, ringkas tanpa
+    // indent), wallpaper.jpg mentah, webview/<path> file sesi
+    // mentah — semua DEFLATED. Data sama persis, cuma kompres:
+    // base64 (+33%) dan indent hilang, teks riwayat chat ikut
+    // terkompresi. Restore JSON lama tetap jalan (importFrom).
+    private fun prefsJson(context: Context): JSONObject {
         val root = JSONObject()
         root.put("app", "muse-multi")
-        root.put("backupVersion", 1)
+        root.put("backupVersion", 2)
         val prefsJson = JSONObject()
         PREF_FILES.forEach { name ->
             val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
@@ -193,7 +199,6 @@ object BackupManager {
             prefsJson.put(name, entries)
         }
         root.put("prefs", prefsJson)
-        // v0.3.49 (Bos): sesi login WebView ikut backup (cookie).
         runCatching {
             val cm = android.webkit.CookieManager.getInstance()
             val cookies = JSONObject()
@@ -202,54 +207,46 @@ object BackupManager {
             }
             if (cookies.length() > 0) root.put("webCookies", cookies)
         }
-        // v0.3.6 (Bos): gambar wallpaper ikut backup (base64).
-        val wallpaper = java.io.File(context.filesDir, "elixir_wallpaper.jpg")
-        if (wallpaper.exists()) {
-            root.put(
-                "wallpaperJpegBase64",
-                android.util.Base64.encodeToString(
-                    wallpaper.readBytes(), android.util.Base64.NO_WRAP,
-                ),
-            )
-        }
-        // v0.3.50 (Bos): file sesi WebView (Cookies + Local Storage
-        // tiap profil) ikut backup sebagai zip base64.
-        runCatching { android.webkit.CookieManager.getInstance().flush() }
-        runCatching {
-            val baos = java.io.ByteArrayOutputStream()
-            java.util.zip.ZipOutputStream(baos).use { zip ->
-                val dataDir = context.dataDir
-                dataDir.listFiles()?.filter {
-                    it.isDirectory && it.name.startsWith("app_webview")
-                }?.forEach { dir ->
-                    dir.walkTopDown().filter { f ->
-                        f.isFile && !f.path.contains("Cache") && !f.name.endsWith("-journal")
-                    }.forEach { f ->
-                        val rel = f.relativeTo(dataDir).path
-                        zip.putNextEntry(java.util.zip.ZipEntry(rel))
-                        f.inputStream().use { it.copyTo(zip) }
-                        zip.closeEntry()
-                    }
+        return root
+    }
+
+    fun exportTo(context: Context, uri: Uri): Boolean = runCatching {
+        val out = context.contentResolver.openOutputStream(uri, "wt")
+            ?: return false
+        java.util.zip.ZipOutputStream(out).use { zip ->
+            zip.setLevel(9)
+            fun add(name: String, bytes: ByteArray) {
+                zip.putNextEntry(java.util.zip.ZipEntry(name))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+            add("backup.json", prefsJson(context).toString().toByteArray(Charsets.UTF_8))
+            val wallpaper = java.io.File(context.filesDir, "elixir_wallpaper.jpg")
+            if (wallpaper.exists()) add("wallpaper.jpg", wallpaper.readBytes())
+            runCatching { android.webkit.CookieManager.getInstance().flush() }
+            context.dataDir.listFiles()?.filter {
+                it.isDirectory && it.name.startsWith("app_webview")
+            }?.forEach { dir ->
+                dir.walkTopDown().filter { f ->
+                    f.isFile && !f.path.contains("Cache") && !f.name.endsWith("-journal")
+                }.forEach { f ->
+                    val rel = f.relativeTo(context.dataDir).path
+                    zip.putNextEntry(java.util.zip.ZipEntry("webview/" + rel))
+                    f.inputStream().use { it.copyTo(zip) }
+                    zip.closeEntry()
                 }
             }
-            if (baos.size() > 22) root.put(
-                "webSessionZipBase64",
-                android.util.Base64.encodeToString(baos.toByteArray(), android.util.Base64.NO_WRAP),
-            )
         }
-        context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
-            out.write(root.toString(2).toByteArray(Charsets.UTF_8))
-        } ?: return false
         true
     }.getOrDefault(false)
 
     // v0.4.27 (Bos): backup file langsung ke Download/YouAi saja,
     // tanpa pemilih lokasi. Nama tetap, ditimpa tiap backup baru,
     // tidak bikin duplikat.
-    fun exportToDownloads(context: Context, name: String = "youai-backup.json"): Boolean {
+    fun exportToDownloads(context: Context, name: String = "youai-backup.zip"): Boolean {
         val tmp = java.io.File(context.filesDir, name)
         if (!exportTo(context, Uri.fromFile(tmp))) return false
-        return PublicDownloads.publish(context, tmp, name, "application/json", overwrite = true)
+        return PublicDownloads.publish(context, tmp, name, "application/zip", overwrite = true)
     }
 
     // v0.1.91 (Bos): backup offline otomatis mingguan ke
@@ -261,7 +258,7 @@ object BackupManager {
     fun autoBackupIfDue(context: Context): Boolean {
         val prefs = context.getSharedPreferences("youai_backup", Context.MODE_PRIVATE)
         val last = prefs.getLong("last_auto_ms", 0L)
-        val name = "youai-backup-otomatis.json"
+        val name = "youai-backup-otomatis.zip"
         val due = last == 0L ||
             System.currentTimeMillis() - last >= 7L * 24 * 3600_000L ||
             !PublicDownloads.exists(context, name)
@@ -271,24 +268,52 @@ object BackupManager {
         return ok
     }
 
-    /** Backup sebagai teks JSON (buat upload Drive). */
-    fun exportJson(context: Context): String? = runCatching {
-        val tmp = java.io.File(context.cacheDir, "youai-backup-drive.json")
+    /** Backup sebagai bytes zip (buat upload Drive). */
+    fun exportBytes(context: Context): ByteArray? = runCatching {
+        val tmp = java.io.File(context.cacheDir, "youai-backup-drive.zip")
         if (!exportTo(context, Uri.fromFile(tmp))) return null
-        tmp.readText()
+        tmp.readBytes()
     }.getOrNull()
 
-    /** Restore dari teks JSON (hasil download Drive). */
-    fun importText(context: Context, text: String): Boolean = runCatching {
-        val tmp = java.io.File(context.cacheDir, "youai-restore-drive.json")
-        tmp.writeText(text)
+    /** Restore dari bytes (zip baru atau JSON lama dari Drive). */
+    fun importBytes(context: Context, bytes: ByteArray): Boolean = runCatching {
+        val tmp = java.io.File(context.cacheDir, "youai-restore-drive.bin")
+        tmp.writeBytes(bytes)
         importFrom(context, Uri.fromFile(tmp))
     }.getOrDefault(false)
 
     fun importFrom(context: Context, uri: Uri): Boolean = runCatching {
-        val text = context.contentResolver.openInputStream(uri)?.use {
-            it.readBytes().toString(Charsets.UTF_8)
+        val bytes = context.contentResolver.openInputStream(uri)?.use {
+            it.readBytes()
         } ?: return false
+        // v0.4.59: zip baru dibongkar dulu; JSON lama langsung jalan.
+        var zipWallpaper: ByteArray? = null
+        val zipWebView = mutableListOf<Pair<String, ByteArray>>()
+        val text: String
+        if (bytes.size > 2 && bytes[0] == 'P'.code.toByte() &&
+            bytes[1] == 'K'.code.toByte()
+        ) {
+            var jsonText: String? = null
+            java.util.zip.ZipInputStream(java.io.ByteArrayInputStream(bytes)).use { zip ->
+                var entry = zip.nextEntry
+                while (entry != null) {
+                    if (!entry.isDirectory) {
+                        val data = zip.readBytes()
+                        when {
+                            entry.name == "backup.json" ->
+                                jsonText = data.toString(Charsets.UTF_8)
+                            entry.name == "wallpaper.jpg" -> zipWallpaper = data
+                            entry.name.startsWith("webview/") ->
+                                zipWebView += entry.name.removePrefix("webview/") to data
+                        }
+                    }
+                    entry = zip.nextEntry
+                }
+            }
+            text = jsonText ?: return false
+        } else {
+            text = bytes.toString(Charsets.UTF_8)
+        }
         val root = JSONObject(text)
         if (root.optString("app") != "muse-multi") return false
         val prefsJson = root.optJSONObject("prefs") ?: return false
@@ -352,6 +377,23 @@ object BackupManager {
                         entry = zip.nextEntry
                     }
                 }
+            }
+        }
+        // File mentah dari zip baru (kalau backup-nya format zip).
+        zipWebView.forEach { (rel, data) ->
+            runCatching {
+                val target = java.io.File(context.dataDir, rel)
+                if (target.canonicalPath.startsWith(context.dataDir.canonicalPath)) {
+                    target.parentFile?.mkdirs()
+                    target.writeBytes(data)
+                }
+            }
+        }
+        if (zipWallpaper != null) {
+            runCatching {
+                java.io.File(context.filesDir, "elixir_wallpaper.jpg")
+                    .writeBytes(zipWallpaper!!)
+                com.you.ai.ui.CustomWallpaper.reload(context)
             }
         }
         val wallpaperB64 = root.optString("wallpaperJpegBase64", "")

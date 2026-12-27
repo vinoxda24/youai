@@ -36,7 +36,8 @@ object DriveOAuthConfig {
 object DriveOAuth {
     private const val PREFS = "youai_drive_oauth"
     private const val FOLDER = "YouAi"
-    private const val FILE = "youai-backup.json"
+    private const val FILE = "youai-backup.zip"
+    private const val FILE_OLD = "youai-backup.json"
 
     private fun b64url(b: ByteArray): String =
         Base64.encodeToString(b, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
@@ -162,6 +163,18 @@ object DriveOAuth {
         return text
     }
 
+    private fun apiBytes(token: String, url: String): ByteArray {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.requestMethod = "GET"
+        conn.connectTimeout = 15000; conn.readTimeout = 60000
+        conn.setRequestProperty("Authorization", "Bearer $token")
+        val stream = if (conn.responseCode in 200..299) conn.inputStream else conn.errorStream
+        val bytes = stream?.readBytes() ?: ByteArray(0)
+        if (conn.responseCode !in 200..299)
+            throw Exception("Drive HTTP ${conn.responseCode}")
+        return bytes
+    }
+
     private fun findFile(token: String, query: String): String? {
         val url = "https://www.googleapis.com/drive/v3/files" +
             "?q=${enc(query)}&fields=files(id,name)&pageSize=5"
@@ -183,8 +196,8 @@ object DriveOAuth {
         ).getString("id")
     }
 
-    /** Upload backup ke folder YouAi akun pilihan Bos. IO thread. */
-    fun upload(ctx: Context, json: String): String {
+    /** Upload backup zip ke folder YouAi akun pilihan Bos. IO thread. */
+    fun upload(ctx: Context, bytes: ByteArray): String {
         val token = accessToken(ctx)
         val folder = folderId(token)
         val existing = findFile(
@@ -193,29 +206,32 @@ object DriveOAuth {
         if (existing != null) {
             api(token, "PATCH",
                 "https://www.googleapis.com/upload/drive/v3/files/$existing?uploadType=media",
-                json.toByteArray(Charsets.UTF_8), "application/json")
+                bytes, "application/zip")
         } else {
             val boundary = "youai-backup-boundary"
             val meta = JSONObject().put("name", FILE)
                 .put("parents", JSONArray().put(folder)).toString()
-            val body = ("--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" +
-                meta + "\r\n--$boundary\r\nContent-Type: application/json\r\n\r\n" +
-                json + "\r\n--$boundary--\r\n").toByteArray(Charsets.UTF_8)
+            val head = ("--$boundary\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" +
+                meta + "\r\n--$boundary\r\nContent-Type: application/zip\r\n\r\n")
+                .toByteArray(Charsets.UTF_8)
+            val tail = "\r\n--$boundary--\r\n".toByteArray(Charsets.UTF_8)
             api(token, "POST",
                 "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart",
-                body, "multipart/related; boundary=$boundary")
+                head + bytes + tail, "multipart/related; boundary=$boundary")
         }
         return savedEmail(ctx)
     }
 
-    /** Download backup dari folder YouAi akun pilihan Bos. IO thread. */
-    fun download(ctx: Context): String {
+    /** Download backup (zip baru, fallback JSON lama). IO thread. */
+    fun download(ctx: Context): ByteArray {
         val token = accessToken(ctx)
         val folder = folderId(token)
         val id = findFile(
             token, "name='$FILE' and '$folder' in parents and trashed=false"
+        ) ?: findFile(
+            token, "name='$FILE_OLD' and '$folder' in parents and trashed=false"
         ) ?: throw Exception("File backup belum ada di Drive akun ini")
-        return api(token, "GET",
+        return apiBytes(token,
             "https://www.googleapis.com/drive/v3/files/$id?alt=media")
     }
 }
