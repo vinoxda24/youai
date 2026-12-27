@@ -223,6 +223,44 @@ object BackupManager {
             add("backup.json", prefsJson(context).toString().toByteArray(Charsets.UTF_8))
             val wallpaper = java.io.File(context.filesDir, "elixir_wallpaper.jpg")
             if (wallpaper.exists()) add("wallpaper.jpg", wallpaper.readBytes())
+            // v0.4.60 (Bos: PP hilang sesudah restore): file foto
+            // profil ikut backup zip — dulu cuma URI file:// di
+            // prefs yang ikut, file-nya tertinggal dan sesudah
+            // uninstall semua PP jadi inisial. Kumpulkan semua
+            // file:// di bawah filesDir yang dirujuk prefs
+            // (photos_json anggota/grup + avatarUri akun Bos).
+            val photoFiles = linkedSetOf<java.io.File>()
+            val fileUriRegex = Regex("file://[^\"\\s]+")
+            PREF_FILES.forEach { name ->
+                context.getSharedPreferences(name, Context.MODE_PRIVATE)
+                    .all.values.filterIsInstance<String>().forEach { value ->
+                        fileUriRegex.findAll(value).forEach { match ->
+                            val path = runCatching {
+                                Uri.parse(match.value).path
+                            }.getOrNull()
+                            if (path != null) {
+                                val f = java.io.File(path)
+                                if (f.isFile && f.length() > 0L &&
+                                    f.canonicalPath.startsWith(
+                                        context.filesDir.canonicalPath
+                                    )
+                                ) photoFiles += f
+                            }
+                        }
+                    }
+            }
+            // Jaring pengaman: folder PP yang dikenal ikut semua.
+            listOf("avatars", "group_photos").forEach { dirName ->
+                java.io.File(context.filesDir, dirName).listFiles()
+                    ?.filter { it.isFile && it.length() > 0L }
+                    ?.forEach { photoFiles += it }
+            }
+            val usedNames = mutableSetOf<String>()
+            photoFiles.forEach { f ->
+                if (usedNames.add(f.name)) {
+                    add("profile-photos/" + f.name, f.readBytes())
+                }
+            }
             runCatching { android.webkit.CookieManager.getInstance().flush() }
             context.dataDir.listFiles()?.filter {
                 it.isDirectory && it.name.startsWith("app_webview")
@@ -289,6 +327,7 @@ object BackupManager {
         // v0.4.59: zip baru dibongkar dulu; JSON lama langsung jalan.
         var zipWallpaper: ByteArray? = null
         val zipWebView = mutableListOf<Pair<String, ByteArray>>()
+        val zipProfilePhotos = mutableListOf<Pair<String, ByteArray>>()
         val text: String
         if (bytes.size > 2 && bytes[0] == 'P'.code.toByte() &&
             bytes[1] == 'K'.code.toByte()
@@ -305,6 +344,9 @@ object BackupManager {
                             entry.name == "wallpaper.jpg" -> zipWallpaper = data
                             entry.name.startsWith("webview/") ->
                                 zipWebView += entry.name.removePrefix("webview/") to data
+                            entry.name.startsWith("profile-photos/") ->
+                                zipProfilePhotos +=
+                                    entry.name.removePrefix("profile-photos/") to data
                         }
                     }
                     entry = zip.nextEntry
@@ -394,6 +436,74 @@ object BackupManager {
                 java.io.File(context.filesDir, "elixir_wallpaper.jpg")
                     .writeBytes(zipWallpaper!!)
                 com.you.ai.ui.CustomWallpaper.reload(context)
+            }
+        }
+        // v0.4.60 (Bos): PP dari zip ditulis ke filesDir app baru
+        // lalu URI file:// lama di prefs di-remap ke path baru
+        // (cocokkan nama file) supaya PP langsung tampil.
+        runCatching {
+            val remap = mutableMapOf<String, String>()
+            zipProfilePhotos.forEach { (name, data) ->
+                val safeName = java.io.File(name).name
+                if (safeName.isBlank()) return@forEach
+                val dirName = if (safeName.startsWith("group_"))
+                    "group_photos" else "avatars"
+                val dir = java.io.File(context.filesDir, dirName)
+                    .apply { mkdirs() }
+                val target = java.io.File(dir, safeName)
+                target.writeBytes(data)
+                remap[safeName] = Uri.fromFile(target).toString()
+            }
+            if (remap.isNotEmpty()) {
+                val fileUriRegex = Regex("file://[^\"\\s]+")
+                PREF_FILES.forEach { name ->
+                    val prefs = context.getSharedPreferences(
+                        name, Context.MODE_PRIVATE)
+                    val editor = prefs.edit()
+                    var changed = false
+                    prefs.all.forEach { (key, value) ->
+                        if (value is String && value.contains("file://")) {
+                            val replaced = fileUriRegex.replace(value) { m ->
+                                val base = runCatching {
+                                    java.io.File(
+                                        Uri.parse(m.value).path ?: ""
+                                    ).name
+                                }.getOrDefault("")
+                                remap[base] ?: m.value
+                            }
+                            if (replaced != value) {
+                                editor.putString(key, replaced)
+                                changed = true
+                            }
+                        }
+                    }
+                    if (changed) editor.commit()
+                }
+            }
+            // PP yang file-nya tetap tidak ada (restore JSON lama:
+            // file PP tidak ikut backup lama) — bersihkan dedup
+            // marker supaya rescan riwayat/relay mengunduh ulang
+            // [foto-profil:] anggota. PP manual Bos tanpa marker
+            // tidak bisa kembali dari JSON lama.
+            val photosPrefs = context.getSharedPreferences(
+                "muse_multi_profile_photos", Context.MODE_PRIVATE)
+            val photosRaw = photosPrefs.getString("photos_json", null)
+            val anyMissing = photosRaw != null && runCatching {
+                val obj = JSONObject(photosRaw)
+                obj.keys().asSequence().any { key ->
+                    val uri = obj.optString(key)
+                    uri.startsWith("file://") && runCatching {
+                        val path = Uri.parse(uri).path
+                        path == null || !java.io.File(path).exists()
+                    }.getOrDefault(true)
+                }
+            }.getOrDefault(false)
+            if (anyMissing) {
+                photosPrefs.edit()
+                    .remove("applied_marker_url_json")
+                    .remove("failed_marker_url_json")
+                    .remove("applied_marker_ids_json")
+                    .commit()
             }
         }
         val wallpaperB64 = root.optString("wallpaperJpegBase64", "")
