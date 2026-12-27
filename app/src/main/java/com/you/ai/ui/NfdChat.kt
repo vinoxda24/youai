@@ -143,7 +143,17 @@ internal data class RoadmapTask(
     val status: String,
     val epochMs: Long,
     val msgId: String,
-)
+) {
+    // v0.4.59 (Bos, ala Muse4AI): kode tugas stabil V-0001 dst,
+    // dari nomor roadmap yang sama di semua laporan.
+    val code: String get() = "V-" + no.toString().padStart(4, '0')
+    // Board ala AugentFlow: antre / jalan / selesai.
+    val board: String get() = when (status) {
+        "selesai" -> "Selesai"
+        "berjalan", "stuk", "gagal" -> "Jalan"
+        else -> "Antre"
+    }
+}
 
 // v0.4.52 (Bos): format daftar tugas terbuka Megawati —
 // "T1 judul — kosong" / "T5 judul — diklaim gusdur", klaim
@@ -1167,6 +1177,7 @@ fun AktivitasPage(
         // dihapus dari Tools — tinggal Backup + Restore.
         // Provider AI paling atas Tools (Bos), kartu lipat.
         ProviderAiSection()
+        EmployeeProfileSection()
         ToolsServerAutoSection()
         ToolsUpdateProxySection(accounts)
         // Backup & Restore lengkap pindah ke Tools (Bos), dobel Pengaturan dihapus.
@@ -3984,7 +3995,23 @@ fun NfdGroupChat(
                                     color = p.inkSoft,
                                 )
                             }
-                            roadmapTasks.forEach { task ->
+                            val boardOrder = listOf("Antre", "Jalan", "Selesai")
+                            val boardTasks = roadmapTasks.sortedWith(
+                                compareBy({ boardOrder.indexOf(it.board) }, { it.no })
+                            )
+                            var lastBoard = ""
+                            boardTasks.forEach { task ->
+                                if (task.board != lastBoard) {
+                                    lastBoard = task.board
+                                    Text(
+                                        task.board + " · " +
+                                            boardTasks.count { it.board == task.board },
+                                        fontFamily = NeueEinstellung,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 12.sp,
+                                        color = p.inkSoft,
+                                    )
+                                }
                                 val taskKey = task.msgId + "#" + task.no + "#" + task.title
                                 val taskColor = taskStatusColor(task.status)
                                 val blinking = task.status == "berjalan"
@@ -4057,6 +4084,7 @@ fun NfdGroupChat(
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                             val detail = listOf(
+                                                task.code,
                                                 task.owner,
                                                 task.schedule,
                                             ).filter { it.isNotBlank() }

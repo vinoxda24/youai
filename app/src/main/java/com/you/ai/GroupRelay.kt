@@ -30,20 +30,15 @@ object GroupRelay {
             val shown = if (label == "Kamu") "Pengguna (pemilik grup)" else label
             "[$shown]: $text"
         }
+        // v0.4.59 (Bos, ala Pi): prompt ramping, aturan sama.
         return buildString {
-            append("Kamu adalah \"$memberLabel\", salah satu anggota diskusi grup \"$groupName\" ")
-            append("bersama akun Muse lain")
-            if (others.isNotEmpty()) {
-                append(": ")
-                append(others.joinToString(", "))
-            }
-            append(". Berikut pesan-pesan terbaru di grup:\n\n")
+            append("Kamu \"$memberLabel\" di grup \"$groupName\"")
+            if (others.isNotEmpty()) append(" bersama " + others.joinToString(", "))
+            append(". Pesan terbaru:\n\n")
             append(transcript)
-            append("\n\nSekarang giliranmu menanggapi. Tulis balasanmu sebagai satu pesan grup: ")
-            append("tanggapi isi percakapan (setuju, bantah, atau tambahkan hal baru), ")
-            append("singkat dan padat (maksimal sekitar 150 kata), tanpa sapaan pembuka yang berulang. ")
-            append("Bila balasanmu menanggapi satu pesan tertentu, sebut nama pengirimnya di awal ")
-            append("(misalnya \"Menanggapi ferrdo: ...\"), supaya topiknya tidak berantakan.")
+            append("\n\nGiliranmu: satu pesan grup, tanggapi isi (setuju/bantah/tambah), ")
+            append("singkat padat maks ±150 kata, tanpa sapaan berulang. ")
+            append("Menanggapi pesan tertentu: sebut nama pengirim di awal.")
         }
     }
 
@@ -53,16 +48,10 @@ object GroupRelay {
      * menanggapi jawaban anggota lain. Dipakai saat qaMode aktif: satu
      * putaran, tiap anggota dapat pertanyaan yang sama.
      */
-    fun buildQaPrompt(memberLabel: String, groupName: String, question: String): String {
-        return buildString {
-            append("Kamu adalah \"$memberLabel\", salah satu anggota grup \"$groupName\". ")
-            append("Jawab pertanyaan berikut secara langsung dan lengkap, dari sudut pandangmu sendiri:\n\n")
-            append(question)
-            append("\n\nTulis jawabanmu sebagai satu pesan: langsung ke jawaban, jelas dan padat ")
-            append("(maksimal sekitar 150 kata), tanpa sapaan pembuka yang berulang. ")
-            append("Jangan menanggapi jawaban anggota lain — jawab pertanyaannya saja.")
-        }
-    }
+    fun buildQaPrompt(memberLabel: String, groupName: String, question: String): String =
+        "Kamu \"$memberLabel\" di grup \"$groupName\". Jawab langsung dari sudut " +
+            "pandangmu, satu pesan, jelas padat maks ±150 kata, tanpa sapaan " +
+            "berulang, jangan tanggapi jawaban anggota lain:\n\n" + question
 
     /** Menjalankan JS di WebView (thread utama) dan mengembalikan string hasilnya. */
     suspend fun evalJs(webView: WebView, script: String): String? =

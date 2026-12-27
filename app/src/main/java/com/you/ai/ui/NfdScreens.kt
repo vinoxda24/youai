@@ -1864,6 +1864,18 @@ internal fun ToolsServerAutoSection() {
                     fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold,
                     fontSize = 15.2.sp, color = p.ink,
                 )
+                Text(
+                    text = "L2: aksi berisiko (hapus/bayar/kirim/token) nunggu Bos · L3: semua otomatis",
+                    fontFamily = NeueEinstellung, fontSize = 12.sp, color = p.inkSoft,
+                )
+                val checkpoint = remember(autoApproveLevel) {
+                    com.you.ai.AutoApproveStore.lastCheckpoint(context)
+                }
+                if (checkpoint.isNotBlank()) Text(
+                    text = "Checkpoint terakhir: $checkpoint",
+                    fontFamily = NeueEinstellung, fontSize = 12.sp, color = p.inkSoft,
+                    maxLines = 2,
+                )
                 // v0.3.82 (Bos): L2/L3 sebaris kanan-kiri,
                 // rincian di bawahnya dihapus.
                 Row(modifier = Modifier.fillMaxWidth()) {

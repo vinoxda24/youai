@@ -63,6 +63,12 @@ object ProviderAiStore {
             }
             // Tulis ulang langsung (commit sinkron di save) supaya key plain
             // lama terhapus dari SharedPreferences dan base URL tersimpan https.
+            // v0.4.59: preset baru (Orbio) ikut muncul di instalasi lama.
+            presets().forEach { preset ->
+                if (list.none { it.name.equals(preset.name, true) }) {
+                    list.add(preset); needsMigration = true
+                }
+            }
             if (needsMigration) save(context, list)
             list
         }.getOrElse { presets() }
@@ -101,6 +107,8 @@ object ProviderAiStore {
         AiProvider(1, "Fosta", "https://codex.fosta.app/v1", "", "gpt-6-luna"),
         AiProvider(2, "Relay", "https://codex-relay.codes/v1", "", "glm-5.3-flash-uncensored"),
         AiProvider(3, "Bansos", "https://bansos.gratis/v1", "", "glm-5.4"),
+        // v0.4.59 (Bos): preset Orbio, key kosong (saldo Bos $0).
+        AiProvider(4, "Orbio", "https://api.orbio.so/api/v1", "", ""),
     )
 }
 
@@ -124,6 +132,38 @@ private fun httpJson(provider: AiProvider, path: String, body: JSONObject?): Pai
     val code = conn.responseCode
     val stream = if (code in 200..299) conn.inputStream else conn.errorStream
     return code to (stream?.bufferedReader()?.readText() ?: "")
+}
+
+// v0.4.59 (Bos, ala OpenCode): fallback berurutan. Mulai dari
+// provider pilihan, lanjut ke provider berikutnya yang key-nya
+// terisi bila gagal jaringan / 401 / 402 / 403 / 429 / 5xx.
+internal fun chatWithFallback(
+    providers: List<AiProvider>, start: AiProvider, prompt: String,
+): String {
+    val ordered = (listOf(start) + providers.filter { it.id != start.id })
+        .filter { it.apiKey.isNotBlank() && it.model.isNotBlank() }
+    if (ordered.isEmpty()) return "Belum ada provider dengan key + model terisi"
+    val errors = mutableListOf<String>()
+    for (provider in ordered) {
+        try {
+            val body = JSONObject().put("model", provider.model)
+                .put("messages", JSONArray().put(
+                    JSONObject().put("role", "user").put("content", prompt)))
+                .put("max_tokens", 50)
+            val (code, text) = httpJson(provider, "/chat/completions", body)
+            if (code in 200..299) {
+                val content = JSONObject(text).getJSONArray("choices")
+                    .getJSONObject(0).getJSONObject("message").optString("content")
+                return if (provider.id == start.id) content
+                    else "[" + provider.name + "] " + content
+            }
+            errors += provider.name + " HTTP " + code
+            if (code !in listOf(401, 402, 403, 404, 408, 429) && code < 500) break
+        } catch (e: Exception) {
+            errors += provider.name + ": " + safeText(provider, e.message ?: "gagal")
+        }
+    }
+    return "Semua provider gagal: " + errors.joinToString(" · ")
 }
 
 @Composable
@@ -159,13 +199,13 @@ fun ProviderAiSection() {
                 }
             }
             if (sectionOpen) {
-            Text("Key lokal terenkripsi, tidak ikut backup.", fontFamily = NeueEinstellung, fontSize = 12.sp, color = p.inkSoft)
-            providers.forEach { provider ->
+            Text("Key lokal terenkripsi, tidak ikut backup. Urutan = urutan fallback otomatis.", fontFamily = NeueEinstellung, fontSize = 12.sp, color = p.inkSoft)
+            providers.forEachIndexed { index, provider ->
                 val expanded = expandedId == provider.id
                 Column(Modifier.fillMaxWidth().background(p.field, RoundedCornerShape(12.dp)).clickable { expandedId = if (expanded) null else provider.id }.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            provider.name.ifBlank { "Tanpa nama" } +
+                            "#" + (index + 1) + " " + provider.name.ifBlank { "Tanpa nama" } +
                                 if (provider.model.isBlank()) "" else " \u00b7 " + provider.model,
                             fontFamily = NeueEinstellung, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = p.ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
                         )
@@ -181,6 +221,10 @@ fun ProviderAiSection() {
                     Text(provider.baseUrl, fontFamily = NeueEinstellung, fontSize = 12.sp, color = p.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         Text("Edit", color = p.gold2, fontSize = 13.sp, modifier = Modifier.clickable { editing = provider.copy() }.padding(2.dp))
+                        if (index > 0) Text("Naik", color = p.gold2, fontSize = 13.sp, modifier = Modifier.clickable {
+                            val reordered = providers.toMutableList()
+                            val item = reordered.removeAt(index); reordered.add(index - 1, item); persist(reordered)
+                        }.padding(2.dp))
                         Text("Hapus", color = p.gold2, fontSize = 13.sp, modifier = Modifier.clickable { if (editing?.id == provider.id) editing = null; persist(providers.filter { it.id != provider.id }) }.padding(2.dp))
                         Text("Tes Koneksi", color = p.gold2, fontSize = 13.sp, modifier = Modifier.clickable {
                             if (!busy) { busy = true; status = "Tes koneksi " + provider.name + "..."
@@ -193,14 +237,9 @@ fun ProviderAiSection() {
                         }.padding(2.dp))
                         Text("Chat Tes", color = p.gold2, fontSize = 13.sp, modifier = Modifier.clickable {
                             if (!busy) { busy = true; status = "Chat tes " + provider.name + "..."
-                                scope.launch { status = withContext(Dispatchers.IO) { runCatching {
-                                    val body = JSONObject().put("model", provider.model)
-                                        .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", "Balas singkat: jalan")))
-                                        .put("max_tokens", 50)
-                                    val (code, text) = httpJson(provider, "/chat/completions", body)
-                                    if (code in 200..299) JSONObject(text).getJSONArray("choices").getJSONObject(0).getJSONObject("message").optString("content")
-                                    else "Chat " + provider.name + " gagal HTTP " + code + ": " + safeText(provider, text).take(80)
-                                }.getOrElse { "Chat " + provider.name + " gagal: " + safeText(provider, it.message ?: "") } }; busy = false }
+                                scope.launch { status = withContext(Dispatchers.IO) {
+                                    chatWithFallback(providers, provider, "Balas singkat: jalan")
+                                }; busy = false }
                             }
                         }.padding(2.dp))
                     }

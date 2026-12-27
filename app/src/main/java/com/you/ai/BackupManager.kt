@@ -161,7 +161,9 @@ object BackupManager {
         "elixir_scroll",
         "muse_multi_profile_photos",
         "elixir_member_aliases",
-        "muse_multi_usage"
+        "muse_multi_usage",
+        // v0.4.59: profil karyawan per anggota ikut backup.
+        "youai_employee_profiles"
     )
 
     fun exportTo(context: Context, uri: Uri): Boolean = runCatching {

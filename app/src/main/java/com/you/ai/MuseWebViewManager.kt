@@ -88,6 +88,25 @@ object AutoApproveStore {
                 .apply()
         }
     }
+
+    // v0.4.59 (Bos, ala Cline): checkpoint aksi berisiko yang
+    // ditahan gate di L2, biar Bos bisa lihat terakhir apa.
+    fun recordCheckpoint(context: Context, text: String) {
+        runCatching {
+            context.applicationContext
+                .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putString("last_checkpoint", text.take(160))
+                .putLong("last_checkpoint_ms", System.currentTimeMillis())
+                .apply()
+        }
+    }
+
+    fun lastCheckpoint(context: Context): String = runCatching {
+        context.applicationContext
+            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString("last_checkpoint", "") ?: ""
+    }.getOrDefault("")
 }
 
 /** v0.4.67 (Bos: "Tambahin di tols"): saklar on/off WebView di
@@ -649,6 +668,17 @@ class MuseWebViewManager {
             cachedWebViews[accountId]?.context?.let { AutoApproveStore.isEnabled(it) } ?: false
 
         @JavascriptInterface
+        fun autoApproveLevel(): Int =
+            cachedWebViews[accountId]?.context?.let { AutoApproveStore.level(it) } ?: 2
+
+        @JavascriptInterface
+        fun onApprovalGated(text: String) {
+            cachedWebViews[accountId]?.context?.let {
+                AutoApproveStore.recordCheckpoint(it, text)
+            }
+        }
+
+        @JavascriptInterface
         fun getCachedActionId(): String =
             runCatching { usagePrefs()?.getString("sub_action_id", "") ?: "" }
                 .getOrDefault("")
@@ -809,6 +839,23 @@ class MuseWebViewManager {
                 }
                 return false;
               }
+              function level() {
+                try {
+                  return (window.MuseContainerBridge &&
+                    window.MuseContainerBridge.autoApproveLevel &&
+                    window.MuseContainerBridge.autoApproveLevel()) || 2;
+                } catch (e) { return 2; }
+              }
+              var RISKY = /delete|hapus|remove|pay|bayar|purchase|beli|transfer|password|token|secret|publish|posting|kirim email|send email|install|uninstall|format|reset|revoke|cabut/i;
+              function cardText(el) {
+                var node = el;
+                for (var i = 0; i < 8 && node; i++) {
+                  var text = (node.textContent || '').replace(/\s+/g, ' ').trim();
+                  if (text.length > 40) return text.slice(0, 400);
+                  node = node.parentElement;
+                }
+                return '';
+              }
               function scan() {
                 if (!enabled()) return;
                 var buttons = document.querySelectorAll(
@@ -827,6 +874,21 @@ class MuseWebViewManager {
                   if (!always) always = b;
                 }
                 var target = allow || always;
+                // v0.4.59 gate: di L2 aksi berisiko TIDAK diklik
+                // otomatis, berhenti nunggu Bos (checkpoint dicatat
+                // sekali per kartu). L3 = perilaku lama, semua jalan.
+                if (target && level() < 3) {
+                  var text = cardText(target);
+                  if (RISKY.test(text)) {
+                    if (!target.__elixirGated) {
+                      target.__elixirGated = true;
+                      try {
+                        window.MuseContainerBridge.onApprovalGated(text);
+                      } catch (e) {}
+                    }
+                    return;
+                  }
+                }
                 if (target) {
                   target.__elixirAutoApproved = true;
                   target.click();
