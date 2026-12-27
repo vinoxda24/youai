@@ -132,10 +132,6 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission()
     ) { permissionRefreshTick++ }
 
-    private val imagePermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { permissionRefreshTick++ }
-
     private val cameraStartupPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { permissionRefreshTick++ }
@@ -170,11 +166,6 @@ class MainActivity : ComponentActivity() {
     private val audioPickerLauncher = registerForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri -> uri?.let { handlePickedAttachment(it) } }
-
-    // v1.9.82: izin baca media HP (READ_MEDIA_* / READ_EXTERNAL_STORAGE).
-    private val mediaPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { permissionRefreshTick++ }
 
     private val cameraPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -536,10 +527,9 @@ class MainActivity : ComponentActivity() {
             runCatching { MuseNotificationHelper.ensureChannels(this@MainActivity) }
         }
         requestNotificationPermissionIfNeeded()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_IMAGES) != PackageManager.PERMISSION_GRANTED
-        ) imagePermissionLauncher.launch(Manifest.permission.READ_MEDIA_IMAGES)
-        else if (!isCameraGranted()) cameraStartupPermissionLauncher.launch(Manifest.permission.CAMERA)
+        // v0.4.60 (Bos): izin READ_MEDIA_* dihapus — lampiran pakai
+        // picker sistem (PickVisualMedia/GetContent), tanpa izin media.
+        if (!isCameraGranted()) cameraStartupPermissionLauncher.launch(Manifest.permission.CAMERA)
         runCatching { handleNotificationIntent(intent) }
         runCatching { handleShareIntent(intent) }
         ContextCompat.registerReceiver(
@@ -579,7 +569,7 @@ class MainActivity : ComponentActivity() {
             AutoRelayService.processQueue(this)
         }
         showPermissionsOnboarding = !isPermissionsOnboarded()
-        maybeRequestBubblePermissionFirstLaunch()
+        maybeRequestBatteryAutostartFirstLaunch()
 
         if (!webViewManager.isMultiProfileSupported) {
             Toast.makeText(
@@ -829,8 +819,6 @@ class MainActivity : ComponentActivity() {
                             onRequestBattery = { BatteryOpt.requestExemption(this@MainActivity) },
                             cameraGranted = isCameraGranted(),
                             onRequestCamera = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
-                            mediaGranted = isMediaGranted(),
-                            onRequestMedia = { mediaPermissionLauncher.launch(mediaPermissions()) },
                             onContinue = {
                                 markPermissionsOnboarded()
                                 showPermissionsOnboarding = false
@@ -2526,22 +2514,6 @@ class MainActivity : ComponentActivity() {
             this, Manifest.permission.CAMERA
         ) == PackageManager.PERMISSION_GRANTED
 
-    private fun mediaPermissions(): Array<String> =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            arrayOf(
-                Manifest.permission.READ_MEDIA_IMAGES,
-                Manifest.permission.READ_MEDIA_VIDEO,
-                Manifest.permission.READ_MEDIA_AUDIO
-            )
-        } else {
-            arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
-        }
-
-    private fun isMediaGranted(): Boolean =
-        mediaPermissions().all {
-            ContextCompat.checkSelfPermission(this, it) == PackageManager.PERMISSION_GRANTED
-        }
-
     private fun isPermissionsOnboarded(): Boolean =
         getSharedPreferences("nfd_prefs", Context.MODE_PRIVATE)
             .getBoolean("permissions_onboarded", false)
@@ -3340,52 +3312,6 @@ class MainActivity : ComponentActivity() {
         val targetAccountId = intent?.getStringExtra(MuseNotificationHelper.EXTRA_ACCOUNT_ID) ?: return
         val target = accounts.firstOrNull { it.id == targetAccountId } ?: return
         openAccount(target)
-    }
-
-    /**
-     * v0.1.50 (Bos): izin bubble diminta saat pertama kali buka
-     * app sesudah instal — sekali saja, sesudah itu tombol Izin
-     * Bubble di Pengaturan. Bubble tidak punya izin runtime,
-     * jalannya lewat pengaturan bubble sistem.
-     */
-    private fun maybeRequestBubblePermissionFirstLaunch() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
-        val prefs = getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
-        if (prefs.getBoolean("bubble_permission_asked", false)) {
-            maybeRequestBatteryAutostartFirstLaunch()
-            return
-        }
-        prefs.edit().putBoolean("bubble_permission_asked", true).apply()
-        val manager = getSystemService(Context.NOTIFICATION_SERVICE)
-            as? android.app.NotificationManager
-        if (manager?.areBubblesAllowed() == true) {
-            maybeRequestBatteryAutostartFirstLaunch()
-            return
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Izinkan Bubble Chat")
-            .setMessage("Biar chat grup muncul sebagai bubble melayang kayak Messenger, izinkan bubble buat You Ai di pengaturan sistem.")
-            .setPositiveButton("Izinkan") { _, _ ->
-                runCatching {
-                    startActivity(
-                        Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_BUBBLE_SETTINGS)
-                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
-                    )
-                }.onFailure {
-                    runCatching {
-                        startActivity(
-                            Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
-                        )
-                    }
-                }
-                maybeRequestBatteryAutostartFirstLaunch()
-            }
-            .setNegativeButton("Nanti") { _, _ ->
-                maybeRequestBatteryAutostartFirstLaunch()
-            }
-            .setOnCancelListener { maybeRequestBatteryAutostartFirstLaunch() }
-            .show()
     }
 
     /**

@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Layar perizinan saat fresh install (notifikasi, baterai, kamera, media).
+ * Layar perizinan saat fresh install (notifikasi, baterai, kamera).
  * Gaya Kaca Elegan; fungsi sama seperti dialog lama.
  */
 @Composable
@@ -37,8 +37,6 @@ fun PermissionsOnboardingDialog(
     onRequestBattery: () -> Unit,
     cameraGranted: Boolean,
     onRequestCamera: () -> Unit,
-    mediaGranted: Boolean,
-    onRequestMedia: () -> Unit,
     onContinue: () -> Unit,
 ) {
     val p = NfdColors
@@ -72,12 +70,6 @@ fun PermissionsOnboardingDialog(
                     desc = "Foto langsung untuk lampiran grup.",
                     granted = cameraGranted,
                     onRequest = onRequestCamera,
-                )
-                PermissionRow(
-                    label = "Media",
-                    desc = "Memilih foto/video/file dari HP.",
-                    granted = mediaGranted,
-                    onRequest = onRequestMedia,
                 )
             }
     }
