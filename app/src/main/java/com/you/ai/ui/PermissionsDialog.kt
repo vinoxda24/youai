@@ -26,8 +26,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Layar perizinan saat fresh install (notifikasi, baterai, kamera).
- * Gaya Kaca Elegan; fungsi sama seperti dialog lama.
+ * Satu halaman izin saat fresh install: notifikasi, baterai
+ * tanpa batas, autostart, kamera — acc sekali di sini
+ * (v0.4.62, Bos), tidak ada dialog pop-up satu-satu.
  */
 @Composable
 fun PermissionsOnboardingDialog(
@@ -37,6 +38,8 @@ fun PermissionsOnboardingDialog(
     onRequestBattery: () -> Unit,
     cameraGranted: Boolean,
     onRequestCamera: () -> Unit,
+    autostartOpened: Boolean,
+    onOpenAutostart: () -> Unit,
     onContinue: () -> Unit,
 ) {
     val p = NfdColors
@@ -49,7 +52,7 @@ fun PermissionsOnboardingDialog(
     ) {
             Column {
                 Text(
-                    "Elixir butuh beberapa izin supaya rotasi, notifikasi, dan lampiran berjalan:",
+                    "You Ai butuh beberapa izin supaya rotasi, notifikasi, dan lampiran berjalan:",
                     fontFamily = NeueEinstellung, fontSize = 15.sp, color = p.inkSoft, lineHeight = 22.sp,
                 )
                 Spacer(modifier = Modifier.height(16.dp))
@@ -61,9 +64,15 @@ fun PermissionsOnboardingDialog(
                 )
                 PermissionRow(
                     label = "Baterai",
-                    desc = "Berjalan di latar belakang saat rotasi.",
+                    desc = "Baterai tanpa batas: relay & notifikasi tetap jalan walau app tidak dibuka.",
                     granted = batteryExempt,
                     onRequest = onRequestBattery,
+                )
+                PermissionRow(
+                    label = "Autostart",
+                    desc = "Relay grup jalan sendiri & notifikasi masuk tanpa membuka app (Phone Master).",
+                    granted = autostartOpened,
+                    onRequest = onOpenAutostart,
                 )
                 PermissionRow(
                     label = "Kamera",

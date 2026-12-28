@@ -132,10 +132,6 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission()
     ) { permissionRefreshTick++ }
 
-    private val cameraStartupPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { permissionRefreshTick++ }
-
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -227,12 +223,9 @@ class MainActivity : ComponentActivity() {
     // --- Mode Otomatis (cermin status service, seperti rotasi) ---
     private var autoRunningGroupId by mutableStateOf<String?>(null)
 
-    // --- Perizinan baterai (v1.9.82): ditawarkan sekali per sesi aplikasi
-    // saat rotasi/otomatis dimulai. ---
-    private var batteryPromptShownThisSession = false
-
-    // --- Onboarding perizinan (v1.9.82): sekali saat fresh install. ---
+    // --- Onboarding perizinan: satu halaman, sekali saat fresh install. ---
     private var showPermissionsOnboarding by mutableStateOf(false)
+    private var autostartOpened by mutableStateOf(false)
     private var permissionRefreshTick by mutableIntStateOf(0)
 
     private val stopAutoReceiver = object : BroadcastReceiver() {
@@ -526,10 +519,11 @@ class MainActivity : ComponentActivity() {
             runCatching { PushWake.refreshToken(this@MainActivity) }
             runCatching { MuseNotificationHelper.ensureChannels(this@MainActivity) }
         }
-        requestNotificationPermissionIfNeeded()
         // v0.4.60 (Bos): izin READ_MEDIA_* dihapus — lampiran pakai
         // picker sistem (PickVisualMedia/GetContent), tanpa izin media.
-        if (!isCameraGranted()) cameraStartupPermissionLauncher.launch(Manifest.permission.CAMERA)
+        // v0.4.62 (Bos): semua izin digabung satu halaman izin,
+        // acc sekali di situ — tidak ada pop-up izin satu-satu
+        // saat app dibuka.
         runCatching { handleNotificationIntent(intent) }
         runCatching { handleShareIntent(intent) }
         ContextCompat.registerReceiver(
@@ -569,7 +563,6 @@ class MainActivity : ComponentActivity() {
             AutoRelayService.processQueue(this)
         }
         showPermissionsOnboarding = !isPermissionsOnboarded()
-        maybeRequestBatteryAutostartFirstLaunch()
 
         if (!webViewManager.isMultiProfileSupported) {
             Toast.makeText(
@@ -819,6 +812,11 @@ class MainActivity : ComponentActivity() {
                             onRequestBattery = { BatteryOpt.requestExemption(this@MainActivity) },
                             cameraGranted = isCameraGranted(),
                             onRequestCamera = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
+                            autostartOpened = autostartOpened,
+                            onOpenAutostart = {
+                                autostartOpened = true
+                                BatteryOpt.openAutostartSettings(this@MainActivity)
+                            },
                             onContinue = {
                                 markPermissionsOnboarded()
                                 showPermissionsOnboarding = false
@@ -2501,25 +2499,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** v1.9.82: sebelum lari pertama tiap sesi aplikasi, tawarkan
-     *  pengecualian optimasi baterai supaya service bisa restart setelah
-     *  di-swipe. Tidak memblokir lari — "Nanti" tetap lanjut seperti biasa. */
+    /** v0.4.62 (Bos): tidak ada dialog izin terpisah lagi —
+     *  baterai tanpa batas acc sekali di halaman izin. */
     private fun maybeRequestBatteryExemption(onContinue: () -> Unit) {
-        if (batteryPromptShownThisSession || BatteryOpt.isExempt(this)) {
-            onContinue()
-            return
-        }
-        batteryPromptShownThisSession = true
-        AlertDialog.Builder(this)
-            .setTitle("Izinkan berjalan di latar belakang")
-            .setMessage("Biar rotasi tetap jalan setelah aplikasi di-swipe dari recents, izinkan Elixir mengabaikan optimasi baterai.")
-            .setPositiveButton("Izinkan") { _, _ ->
-                BatteryOpt.requestExemption(this)
-                onContinue()
-            }
-            .setNegativeButton("Nanti") { _, _ -> onContinue() }
-            .setOnCancelListener { onContinue() }
-            .show()
+        onContinue()
     }
 
     /** Status izin untuk layar onboarding perizinan (v1.9.82). */
@@ -3333,43 +3316,6 @@ class MainActivity : ComponentActivity() {
         val targetAccountId = intent?.getStringExtra(MuseNotificationHelper.EXTRA_ACCOUNT_ID) ?: return
         val target = accounts.firstOrNull { it.id == targetAccountId } ?: return
         openAccount(target)
-    }
-
-    /**
-     * v0.1.50 (Bos): bubble tidak muncul kalau app tidak dibuka
-     * karena dibunuh baterai/autostart TECNO — minta izin
-     * baterai unrestricted + autostart saat pertama buka, sekali
-     * saja berurutan sesudah izin bubble.
-     */
-    private fun maybeRequestBatteryAutostartFirstLaunch() {
-        val prefs = getSharedPreferences("youai_bubble", Context.MODE_PRIVATE)
-        if (prefs.getBoolean("battery_autostart_asked", false)) return
-        prefs.edit().putBoolean("battery_autostart_asked", true).apply()
-        runCatching {
-            AlertDialog.Builder(this)
-                .setTitle("Baterai Tanpa Batas")
-                .setMessage("Biar bubble chat tetap muncul walau app tidak dibuka, izinkan You Ai mengabaikan optimasi baterai (unrestricted).")
-                .setPositiveButton("Izinkan") { _, _ ->
-                    BatteryOpt.requestExemption(this)
-                    showAutostartDialog()
-                }
-                .setNegativeButton("Nanti") { _, _ -> showAutostartDialog() }
-                .setOnCancelListener { showAutostartDialog() }
-                .show()
-        }
-    }
-
-    private fun showAutostartDialog() {
-        runCatching {
-            AlertDialog.Builder(this)
-                .setTitle("Izinkan Autostart")
-                .setMessage("Nyalakan autostart You Ai di Phone Master (Auto-start management) biar app bisa jalan sendiri dan bubble muncul tanpa membuka app dulu.")
-                .setPositiveButton("Buka Autostart") { _, _ ->
-                    BatteryOpt.openAutostartSettings(this)
-                }
-                .setNegativeButton("Nanti", null)
-                .show()
-        }
     }
 
     private fun requestNotificationPermissionIfNeeded() {

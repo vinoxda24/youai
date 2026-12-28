@@ -133,7 +133,7 @@
             android:exported="false">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Menjaga koneksi chat grup realtime supaya bubble chat muncul tanpa membuka app (pilihan pengguna)" />
+                android:value="Menjaga koneksi chat grup realtime supaya relay dan notifikasi jalan tanpa membuka app (pilihan pengguna)" />
         </service>
         <!-- v0.1.99 (Bos Gas FCM): data-only wake -> bangunkan
              BridgePollingService, bubble tanpa buka app. -->
