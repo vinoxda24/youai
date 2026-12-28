@@ -812,6 +812,7 @@ class MainActivity : ComponentActivity() {
                             onRequestBattery = { BatteryOpt.requestExemption(this@MainActivity) },
                             cameraGranted = isCameraGranted(),
                             onRequestCamera = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
+                            showAutostart = BatteryOpt.hasAutostartSettings(this@MainActivity),
                             autostartOpened = autostartOpened,
                             onOpenAutostart = {
                                 autostartOpened = true

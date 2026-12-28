@@ -38,6 +38,7 @@ fun PermissionsOnboardingDialog(
     onRequestBattery: () -> Unit,
     cameraGranted: Boolean,
     onRequestCamera: () -> Unit,
+    showAutostart: Boolean,
     autostartOpened: Boolean,
     onOpenAutostart: () -> Unit,
     onContinue: () -> Unit,
@@ -68,12 +69,14 @@ fun PermissionsOnboardingDialog(
                     granted = batteryExempt,
                     onRequest = onRequestBattery,
                 )
-                PermissionRow(
-                    label = "Autostart",
-                    desc = "Relay grup jalan sendiri & notifikasi masuk tanpa membuka app (Phone Master).",
-                    granted = autostartOpened,
-                    onRequest = onOpenAutostart,
-                )
+                if (showAutostart) {
+                    PermissionRow(
+                        label = "Autostart",
+                        desc = "Relay grup jalan sendiri & notifikasi masuk tanpa membuka app.",
+                        granted = autostartOpened,
+                        onRequest = onOpenAutostart,
+                    )
+                }
                 PermissionRow(
                     label = "Kamera",
                     desc = "Foto langsung untuk lampiran grup.",

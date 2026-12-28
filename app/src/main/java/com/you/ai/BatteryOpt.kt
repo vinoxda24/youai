@@ -25,34 +25,34 @@ object BatteryOpt {
         return pm.isIgnoringBatteryOptimizations(context.packageName)
     }
 
+    private val autostartCandidates = listOf(
+        ComponentName("com.transsion.phonemaster", "com.cyin.himgr.autostart.AutoStartActivity"),
+        ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
+        ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
+        ComponentName("com.oppo.safe", "com.oppo.safe.permission.startup.StartupAppListActivity"),
+        ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
+        ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
+    )
+
     /**
-     * v0.1.50 (Bos): buka pengaturan autostart OEM (TECNO/HiOS:
-     * Phone Master Auto-start management) — tanpa ini bubble
-     * tidak muncul kalau app belum dibuka/dibunuh sistem.
-     * Komponen OEM tidak resmi, dicek resolve dulu, gagal ->
-     * halaman info app.
+     * v0.4.62 (Bos: "Auto star ngga ada di hp gw"): autostart OEM
+     * tidak ada di semua HP — baris Autostart di halaman izin
+     * cuma ditampilkan bila halaman autostart-nya benar-benar
+     * tersedia di perangkat ini.
      */
+    fun hasAutostartSettings(context: Context): Boolean =
+        autostartCandidates.any { component ->
+            val intent = Intent().apply { this.component = component }
+            context.packageManager.resolveActivity(intent, 0) != null
+        }
+
+    /** Buka pengaturan autostart OEM yang tersedia di perangkat. */
     fun openAutostartSettings(activity: Activity) {
-        val candidates = listOf(
-            ComponentName("com.transsion.phonemaster", "com.cyin.himgr.autostart.AutoStartActivity"),
-            ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
-            ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
-            ComponentName("com.oppo.safe", "com.oppo.safe.permission.startup.StartupAppListActivity"),
-            ComponentName("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
-            ComponentName("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
-        )
-        for (component in candidates) {
+        for (component in autostartCandidates) {
             val intent = Intent().apply { this.component = component }
             if (activity.packageManager.resolveActivity(intent, 0) != null) {
                 if (runCatching { activity.startActivity(intent) }.isSuccess) return
             }
-        }
-        runCatching {
-            activity.startActivity(
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                    data = Uri.parse("package:" + activity.packageName)
-                }
-            )
         }
     }
 
