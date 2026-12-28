@@ -23,18 +23,18 @@ jobs:
           path: |
             app/build/outputs/apk/release/app-release-unsigned.apk
 
-      - name: Sign APK key denz (otomatis bila secret terpasang)
+      - name: Sign APK key denz (satu secret sekali tempel)
         if: github.ref == 'refs/heads/main'
         env:
           DENZ_KEYSTORE_BASE64: ${{ secrets.DENZ_KEYSTORE_BASE64 }}
-          DENZ_KEY_PASSWORD: ${{ secrets.DENZ_KEY_PASSWORD }}
-          DENZ_KEY_ALIAS: ${{ secrets.DENZ_KEY_ALIAS }}
         run: |
-          if [ -z "$DENZ_KEYSTORE_BASE64" ]; then echo "Secret denz belum terpasang, APK tetap unsigned"; exit 0; fi
-          echo "$DENZ_KEYSTORE_BASE64" | base64 -d > /tmp/denz.jks
+          # Satu secret sekali tempel: base64(password).base64(keystore), alias denz
+          case "$DENZ_KEYSTORE_BASE64" in *.*) ;; *) echo "Secret denz format sekali-tempel belum terpasang, APK tetap unsigned"; exit 0;; esac
+          DENZ_KEY_PASSWORD=$(printf '%s' "${DENZ_KEYSTORE_BASE64%%.*}" | base64 -d)
+          printf '%s' "${DENZ_KEYSTORE_BASE64#*.}" | base64 -d > /tmp/denz.jks
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$BT/zipalign" -f 4 app/build/outputs/apk/release/app-release-unsigned.apk /tmp/aligned.apk
-          "$BT/apksigner" sign --ks /tmp/denz.jks --ks-key-alias "${DENZ_KEY_ALIAS:-denz}" --ks-pass "pass:$DENZ_KEY_PASSWORD" --key-pass "pass:$DENZ_KEY_PASSWORD" --out /tmp/app-release-signed.apk /tmp/aligned.apk
+          "$BT/apksigner" sign --ks /tmp/denz.jks --ks-key-alias denz --ks-pass "pass:$DENZ_KEY_PASSWORD" --key-pass "pass:$DENZ_KEY_PASSWORD" --out /tmp/app-release-signed.apk /tmp/aligned.apk
           "$BT/apksigner" verify --print-certs /tmp/app-release-signed.apk | head -2
           rm -f /tmp/denz.jks
       # v0.1.37: repo private, PAT lama tidak bisa download artifact.
