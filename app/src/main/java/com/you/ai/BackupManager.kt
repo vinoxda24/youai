@@ -166,6 +166,42 @@ object BackupManager {
         "youai_employee_profiles"
     )
 
+    // v0.4.61 (Bos: restore zip mengaku selesai tapi akun/grup/
+    // chat kosong): hasil restore membawa hitungan akun+grup
+    // supaya toast jujur, dan backup berisi 0 akun + 0 grup
+    // ditolak SEBELUM prefs sekarang dihapus.
+    data class RestoreResult(
+        val ok: Boolean,
+        val accounts: Int,
+        val groups: Int,
+        val message: String,
+    )
+
+    private fun countJsonArray(raw: String?): Int = runCatching {
+        if (raw.isNullOrBlank()) 0 else JSONArray(raw).length()
+    }.getOrDefault(0)
+
+    /** Hitung akun/grup di dalam prefs backup (sebelum diterapkan). */
+    private fun backupCounts(prefsJson: JSONObject): Pair<Int, Int> {
+        fun value(prefsName: String, key: String): String? =
+            prefsJson.optJSONObject(prefsName)
+                ?.optJSONObject(key)
+                ?.optString("value")
+        return countJsonArray(value("muse_multi_accounts", "accounts_json")) to
+            countJsonArray(value("muse_multi_groups", "groups_json"))
+    }
+
+    /** Hitung akun/grup yang benar-benar ada di prefs sekarang. */
+    private fun currentCounts(context: Context): Pair<Int, Int> {
+        val accounts = context.getSharedPreferences(
+            "muse_multi_accounts", Context.MODE_PRIVATE)
+            .getString("accounts_json", null)
+        val groups = context.getSharedPreferences(
+            "muse_multi_groups", Context.MODE_PRIVATE)
+            .getString("groups_json", null)
+        return countJsonArray(accounts) to countJsonArray(groups)
+    }
+
     // v0.4.59 (Bos): backup ramping = ZIP beneran, bukan JSON
     // base64. Isi: backup.json (prefs+cookie, ringkas tanpa
     // indent), wallpaper.jpg mentah, webview/<path> file sesi
@@ -211,6 +247,13 @@ object BackupManager {
     }
 
     fun exportTo(context: Context, uri: Uri): Boolean = runCatching {
+        val root = prefsJson(context)
+        val (accountCount, groupCount) =
+            backupCounts(root.optJSONObject("prefs") ?: JSONObject())
+        // v0.4.61: backup 0 akun + 0 grup tidak diterbitkan —
+        // dulu zip kosong bisa menimpa backup bagus, lalu restore
+        // mengaku selesai padahal tidak ada data yang kembali.
+        if (accountCount == 0 && groupCount == 0) return false
         val out = context.contentResolver.openOutputStream(uri, "wt")
             ?: return false
         java.util.zip.ZipOutputStream(out).use { zip ->
@@ -220,7 +263,7 @@ object BackupManager {
                 zip.write(bytes)
                 zip.closeEntry()
             }
-            add("backup.json", prefsJson(context).toString().toByteArray(Charsets.UTF_8))
+            add("backup.json", root.toString().toByteArray(Charsets.UTF_8))
             val wallpaper = java.io.File(context.filesDir, "elixir_wallpaper.jpg")
             if (wallpaper.exists()) add("wallpaper.jpg", wallpaper.readBytes())
             // v0.4.60 (Bos: PP hilang sesudah restore): file foto
@@ -301,6 +344,8 @@ object BackupManager {
             System.currentTimeMillis() - last >= 7L * 24 * 3600_000L ||
             !PublicDownloads.exists(context, name)
         if (!due) return false
+        val (accountCount, groupCount) = currentCounts(context)
+        if (accountCount <= 1 && groupCount == 0) return false
         val ok = exportToDownloads(context, name)
         if (ok) prefs.edit().putLong("last_auto_ms", System.currentTimeMillis()).apply()
         return ok
@@ -314,51 +359,61 @@ object BackupManager {
     }.getOrNull()
 
     /** Restore dari bytes (zip baru atau JSON lama dari Drive). */
-    fun importBytes(context: Context, bytes: ByteArray): Boolean = runCatching {
-        val tmp = java.io.File(context.cacheDir, "youai-restore-drive.bin")
-        tmp.writeBytes(bytes)
-        importFrom(context, Uri.fromFile(tmp))
-    }.getOrDefault(false)
+    fun importBytes(context: Context, bytes: ByteArray): RestoreResult =
+        runCatching {
+            val tmp = java.io.File(context.cacheDir, "youai-restore-drive.bin")
+            tmp.writeBytes(bytes)
+            importFrom(context, Uri.fromFile(tmp))
+        }.getOrDefault(
+            RestoreResult(false, 0, 0, "Restore gagal dibaca")
+        )
 
-    fun importFrom(context: Context, uri: Uri): Boolean = runCatching {
-        val bytes = context.contentResolver.openInputStream(uri)?.use {
-            it.readBytes()
-        } ?: return false
-        // v0.4.59: zip baru dibongkar dulu; JSON lama langsung jalan.
-        var zipWallpaper: ByteArray? = null
-        val zipWebView = mutableListOf<Pair<String, ByteArray>>()
-        val zipProfilePhotos = mutableListOf<Pair<String, ByteArray>>()
+    fun importFrom(context: Context, uri: Uri): RestoreResult = runCatching {
+        fun openStream() = context.contentResolver.openInputStream(uri)
+        // v0.4.61: streaming dua pass. Dulu seluruh zip (59 MB di
+        // HP Bos) + semua entry WebView dimuat ke memori sekaligus
+        // sebelum prefs diterapkan. Pass 1 hanya mengambil
+        // backup.json; pass 2 mengekstrak file sesi/PP/wallpaper
+        // langsung ke disk. JSON lama tetap jalan.
+        val first = openStream() ?: return RestoreResult(
+            false, 0, 0, "Restore gagal: file tidak bisa dibuka")
+        val buffered = java.io.BufferedInputStream(first)
+        buffered.mark(4)
+        val magic = ByteArray(2)
+        val magicRead = buffered.read(magic)
+        buffered.reset()
+        val isZip = magicRead == 2 &&
+            magic[0] == 'P'.code.toByte() && magic[1] == 'K'.code.toByte()
         val text: String
-        if (bytes.size > 2 && bytes[0] == 'P'.code.toByte() &&
-            bytes[1] == 'K'.code.toByte()
-        ) {
+        if (isZip) {
             var jsonText: String? = null
-            java.util.zip.ZipInputStream(java.io.ByteArrayInputStream(bytes)).use { zip ->
+            java.util.zip.ZipInputStream(buffered).use { zip ->
                 var entry = zip.nextEntry
-                while (entry != null) {
-                    if (!entry.isDirectory) {
-                        val data = zip.readBytes()
-                        when {
-                            entry.name == "backup.json" ->
-                                jsonText = data.toString(Charsets.UTF_8)
-                            entry.name == "wallpaper.jpg" -> zipWallpaper = data
-                            entry.name.startsWith("webview/") ->
-                                zipWebView += entry.name.removePrefix("webview/") to data
-                            entry.name.startsWith("profile-photos/") ->
-                                zipProfilePhotos +=
-                                    entry.name.removePrefix("profile-photos/") to data
-                        }
+                while (entry != null && jsonText == null) {
+                    if (!entry.isDirectory && entry.name == "backup.json") {
+                        jsonText = zip.readBytes().toString(Charsets.UTF_8)
                     }
                     entry = zip.nextEntry
                 }
             }
-            text = jsonText ?: return false
+            text = jsonText ?: return RestoreResult(
+                false, 0, 0, "Restore gagal: backup.json tidak ada di zip")
         } else {
-            text = bytes.toString(Charsets.UTF_8)
+            text = buffered.use { it.readBytes().toString(Charsets.UTF_8) }
         }
         val root = JSONObject(text)
-        if (root.optString("app") != "muse-multi") return false
-        val prefsJson = root.optJSONObject("prefs") ?: return false
+        if (root.optString("app") != "muse-multi") return RestoreResult(
+            false, 0, 0, "Restore gagal: bukan file backup You Ai")
+        val prefsJson = root.optJSONObject("prefs") ?: return RestoreResult(
+            false, 0, 0, "Restore gagal: backup tidak berisi data")
+        val (backupAccounts, backupGroups) = backupCounts(prefsJson)
+        // v0.4.61: backup kosong ditolak sebelum menghapus data
+        // sekarang — jangan mengaku selesai kalau tidak ada
+        // akun/grup yang bisa kembali.
+        if (backupAccounts == 0 && backupGroups == 0) return RestoreResult(
+            false, 0, 0,
+            "Restore dibatalkan: backup berisi 0 akun dan 0 grup, " +
+                "data sekarang tidak diubah")
         PREF_FILES.forEach { name ->
             if (!prefsJson.has(name)) return@forEach
             val entries = prefsJson.optJSONObject(name) ?: return@forEach
@@ -380,14 +435,17 @@ object BackupManager {
                     }
                 }
             }
-            // v0.4.5: commit() sinkron. Dulu apply() (async) lalu
-            // proses langsung exit(0) untuk restart — prefs hasil
-            // restore hilang sebelum sempat tertulis ke disk.
-            if (!editor.commit()) return false
+            // commit() sinkron: proses direstart sesudah restore,
+            // apply() async bisa hilang sebelum tertulis ke disk.
+            if (!editor.commit()) return RestoreResult(
+                false, backupAccounts, backupGroups,
+                "Restore gagal menulis data $name")
         }
-        // v0.3.6 (Bos): wallpaper dari backup dipulihkan +
-        // langsung dimuat ulang tanpa restart app.
-        // v0.3.49 (Bos): cookie sesi dipulihkan.
+        // Verifikasi: hitung ulang dari prefs yang baru ditulis.
+        val (restoredAccounts, restoredGroups) = currentCounts(context)
+        if (restoredAccounts == 0 && restoredGroups == 0) return RestoreResult(
+            false, backupAccounts, backupGroups,
+            "Restore gagal: data backup tidak terbaca sesudah ditulis")
         runCatching {
             val cookies = root.optJSONObject("webCookies")
             if (cookies != null) {
@@ -402,59 +460,84 @@ object BackupManager {
                 cm.flush()
             }
         }
-        // v0.3.50 (Bos): file sesi WebView dipulihkan.
+        // File sesi WebView format lama (base64 di JSON).
         runCatching {
             val zipB64 = root.optString("webSessionZipBase64", "")
             if (zipB64.isNotBlank()) {
-                val bytes = android.util.Base64.decode(zipB64, android.util.Base64.DEFAULT)
-                java.util.zip.ZipInputStream(java.io.ByteArrayInputStream(bytes)).use { zip ->
+                val sessionBytes = android.util.Base64.decode(
+                    zipB64, android.util.Base64.DEFAULT)
+                java.util.zip.ZipInputStream(
+                    java.io.ByteArrayInputStream(sessionBytes)).use { zip ->
                     var entry = zip.nextEntry
                     while (entry != null) {
-                        if (entry.isDirectory) { entry = zip.nextEntry; continue }
-                        val target = java.io.File(context.dataDir, entry.name)
-                        if (target.canonicalPath.startsWith(context.dataDir.canonicalPath)) {
-                            target.parentFile?.mkdirs()
-                            target.writeBytes(zip.readBytes())
+                        if (!entry.isDirectory) {
+                            val target = java.io.File(context.dataDir, entry.name)
+                            if (target.canonicalPath.startsWith(
+                                    context.dataDir.canonicalPath)) {
+                                target.parentFile?.mkdirs()
+                                target.outputStream().use { zip.copyTo(it) }
+                            }
                         }
                         entry = zip.nextEntry
                     }
                 }
             }
         }
-        // File mentah dari zip baru (kalau backup-nya format zip).
-        zipWebView.forEach { (rel, data) ->
-            runCatching {
-                val target = java.io.File(context.dataDir, rel)
-                if (target.canonicalPath.startsWith(context.dataDir.canonicalPath)) {
-                    target.parentFile?.mkdirs()
-                    target.writeBytes(data)
+        // Pass 2 zip: ekstrak file mentah langsung ke disk.
+        val profilePhotoRemap = mutableMapOf<String, String>()
+        if (isZip) {
+            openStream()?.let { raw ->
+                java.util.zip.ZipInputStream(
+                    java.io.BufferedInputStream(raw)).use { zip ->
+                    var entry = zip.nextEntry
+                    while (entry != null) {
+                        if (!entry.isDirectory) {
+                            when {
+                                entry.name == "wallpaper.jpg" -> runCatching {
+                                    java.io.File(
+                                        context.filesDir, "elixir_wallpaper.jpg")
+                                        .outputStream().use { zip.copyTo(it) }
+                                    com.you.ai.ui.CustomWallpaper.reload(context)
+                                }
+                                entry.name.startsWith("webview/") -> runCatching {
+                                    val rel = entry.name.removePrefix("webview/")
+                                    val target = java.io.File(context.dataDir, rel)
+                                    if (target.canonicalPath.startsWith(
+                                            context.dataDir.canonicalPath)) {
+                                        target.parentFile?.mkdirs()
+                                        target.outputStream().use { zip.copyTo(it) }
+                                    }
+                                }
+                                entry.name.startsWith("profile-photos/") ->
+                                    runCatching {
+                                        val safeName = java.io.File(
+                                            entry.name.removePrefix(
+                                                "profile-photos/")).name
+                                        if (safeName.isNotBlank()) {
+                                            val dirName =
+                                                if (safeName.startsWith("group_"))
+                                                    "group_photos" else "avatars"
+                                            val dir = java.io.File(
+                                                context.filesDir, dirName)
+                                                .apply { mkdirs() }
+                                            val target =
+                                                java.io.File(dir, safeName)
+                                            target.outputStream()
+                                                .use { zip.copyTo(it) }
+                                            profilePhotoRemap[safeName] =
+                                                Uri.fromFile(target).toString()
+                                        }
+                                    }
+                            }
+                        }
+                        entry = zip.nextEntry
+                    }
                 }
             }
         }
-        if (zipWallpaper != null) {
-            runCatching {
-                java.io.File(context.filesDir, "elixir_wallpaper.jpg")
-                    .writeBytes(zipWallpaper!!)
-                com.you.ai.ui.CustomWallpaper.reload(context)
-            }
-        }
-        // v0.4.60 (Bos): PP dari zip ditulis ke filesDir app baru
-        // lalu URI file:// lama di prefs di-remap ke path baru
-        // (cocokkan nama file) supaya PP langsung tampil.
+        // PP dari zip: remap URI file:// lama ke path baru.
         runCatching {
-            val remap = mutableMapOf<String, String>()
-            zipProfilePhotos.forEach { (name, data) ->
-                val safeName = java.io.File(name).name
-                if (safeName.isBlank()) return@forEach
-                val dirName = if (safeName.startsWith("group_"))
-                    "group_photos" else "avatars"
-                val dir = java.io.File(context.filesDir, dirName)
-                    .apply { mkdirs() }
-                val target = java.io.File(dir, safeName)
-                target.writeBytes(data)
-                remap[safeName] = Uri.fromFile(target).toString()
-            }
-            if (remap.isNotEmpty()) {
+            if (profilePhotoRemap.isNotEmpty()) {
                 val fileUriRegex = Regex("file://[^\"\\s]+")
                 PREF_FILES.forEach { name ->
                     val prefs = context.getSharedPreferences(
@@ -469,7 +552,7 @@ object BackupManager {
                                         Uri.parse(m.value).path ?: ""
                                     ).name
                                 }.getOrDefault("")
-                                remap[base] ?: m.value
+                                profilePhotoRemap[base] ?: m.value
                             }
                             if (replaced != value) {
                                 editor.putString(key, replaced)
@@ -480,11 +563,9 @@ object BackupManager {
                     if (changed) editor.commit()
                 }
             }
-            // PP yang file-nya tetap tidak ada (restore JSON lama:
-            // file PP tidak ikut backup lama) — bersihkan dedup
-            // marker supaya rescan riwayat/relay mengunduh ulang
-            // [foto-profil:] anggota. PP manual Bos tanpa marker
-            // tidak bisa kembali dari JSON lama.
+            // PP yang file-nya tetap tidak ada (restore JSON lama):
+            // bersihkan dedup marker supaya rescan mengunduh ulang
+            // [foto-profil:] anggota.
             val photosPrefs = context.getSharedPreferences(
                 "muse_multi_profile_photos", Context.MODE_PRIVATE)
             val photosRaw = photosPrefs.getString("photos_json", null)
@@ -510,10 +591,16 @@ object BackupManager {
         if (wallpaperB64.isNotBlank()) {
             runCatching {
                 java.io.File(context.filesDir, "elixir_wallpaper.jpg")
-                    .writeBytes(android.util.Base64.decode(wallpaperB64, android.util.Base64.DEFAULT))
+                    .writeBytes(android.util.Base64.decode(
+                        wallpaperB64, android.util.Base64.DEFAULT))
                 com.you.ai.ui.CustomWallpaper.reload(context)
             }
         }
-        true
-    }.getOrDefault(false)
+        RestoreResult(
+            true, restoredAccounts, restoredGroups,
+            "Restore selesai: $restoredAccounts akun, " +
+                "$restoredGroups grup — memuat ulang data…")
+    }.getOrDefault(
+        RestoreResult(false, 0, 0, "Restore gagal: file rusak/tidak terbaca")
+    )
 }

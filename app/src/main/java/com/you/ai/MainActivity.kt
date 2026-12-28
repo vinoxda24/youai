@@ -1238,22 +1238,36 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // v0.4.61 (Bos: restore zip mengaku selesai tapi data
+    // kosong): selama restore berjalan, simpan state layar
+    // (akun awal/grup kosong app baru install) diblokir supaya
+    // tidak menimpa prefs hasil restore sebelum restart.
+    @Volatile
+    private var restoringBackup = false
+
     private val restoreLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
+            restoringBackup = true
+            saveAccountsJob?.cancel()
+            accountsSavePending = false
             lifecycleScope.launch {
-                val ok = withContext(Dispatchers.IO) { BackupManager.importFrom(this@MainActivity, uri) }
+                val result = withContext(Dispatchers.IO) {
+                    BackupManager.importFrom(this@MainActivity, uri)
+                }
                 Toast.makeText(
                     this@MainActivity,
-                    if (ok) "Restore selesai — memuat ulang data…" else "Restore gagal",
+                    result.message,
                     Toast.LENGTH_LONG
                 ).show()
-                if (ok) {
+                if (result.ok) {
                     val intent = packageManager.getLaunchIntentForPackage(packageName)
                     intent?.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
                     startActivity(intent)
                     Runtime.getRuntime().exit(0)
+                } else {
+                    restoringBackup = false
                 }
             }
         }
@@ -1300,9 +1314,16 @@ class MainActivity : ComponentActivity() {
                     val email = DriveOAuth.exchange(this@MainActivity, code)
                     when (DriveOAuth.pendingAction(this@MainActivity)) {
                         "restore" -> {
+                            restoringBackup = true
+                            saveAccountsJob?.cancel()
+                            accountsSavePending = false
                             val bytes = DriveOAuth.download(this@MainActivity)
-                            if (!BackupManager.importBytes(this@MainActivity, bytes))
-                                throw Exception("Restore Drive gagal")
+                            val restored = BackupManager.importBytes(
+                                this@MainActivity, bytes)
+                            if (!restored.ok) {
+                                restoringBackup = false
+                                throw Exception(restored.message)
+                            }
                             "restore" to email
                         }
                         else -> {
@@ -3367,6 +3388,7 @@ class MainActivity : ComponentActivity() {
     private var accountsSavePending = false
 
     private fun scheduleSaveAccounts() {
+        if (restoringBackup) return
         accountsSavePending = true
         saveAccountsJob?.cancel()
         saveAccountsJob = lifecycleScope.launch(Dispatchers.IO) {
@@ -3396,7 +3418,7 @@ class MainActivity : ComponentActivity() {
         runCatching { unregisterReceiver(bridgeMessagesReceiver) }
         // v1.9.206 (P6): flush simpan akun yang masih ter-debounce.
         saveAccountsJob?.cancel()
-        if (accountsSavePending) {
+        if (accountsSavePending && !restoringBackup) {
             runCatching { accountRepository.saveAccounts(accounts) }
             accountsSavePending = false
         }
